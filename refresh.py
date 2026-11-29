@@ -280,6 +280,8 @@ def main():
     # Retain only events useful to this Central Jersey audience.
     catalog['events'] = [e for e in catalog['events'] if e['kind'] in {'online', 'national'}
                          or e['state'] in {'NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA'}]
+    from mosque_affiliations import apply
+    apply(catalog)
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     catalog['sources'] = [s for s in catalog['sources'] if s['id'] != 'icna-georgia']

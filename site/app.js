@@ -23,7 +23,7 @@ function render() {
   const now = new Date();
   const titles = {central: 'Around Central Jersey', regional: 'Regional trips',
     national: 'National gatherings', online: 'Join online', jummah: 'Central Jersey Jummah', all: 'All listings for our community'};
-  const notes = {central: 'Selected mosque and community events in Central Jersey. No location or radius needed.',
+  const notes = {central: 'Selected traditional Sunni mosque and community events in Central Jersey. Mosque cards link to directory evidence. No radius needed.',
     regional: 'Other New Jersey and Mid-Atlantic events worth considering for a trip.',
     national: 'National gatherings open to visitors from Central Jersey.',
     online: 'Online programs you can join from Central Jersey. Check registration and session times.',
@@ -57,6 +57,12 @@ function render() {
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
+    if (event.affiliation_url) {
+      const affiliation = node('a', event.affiliation_label || 'Mosque directory evidence');
+      affiliation.href = event.affiliation_url;
+      affiliation.rel = 'noreferrer';
+      card.append(node('br'), affiliation);
+    }
     box.append(card);
   }
   if (!events.length) {
@@ -81,6 +87,8 @@ function renderSources() {
     link.href = source.url;
     link.rel = 'noreferrer';
     entry.append(link, node('p', [source.state, checkedText(source.last_success)].filter(Boolean).join(' · ')));
+    const held = catalog.mosque_scope?.held_for_affiliation_review?.[source.id] || 0;
+    if (held) entry.append(node('p', held + ' listings held pending mosque-affiliation review. This is not a denomination judgment.'));
     if (source.id === 'daily-discovery') {
       entry.append(node('p', source.status !== 'ok'
         ? 'Daily discovery data needs attention. Retained events keep their actual verification dates.'

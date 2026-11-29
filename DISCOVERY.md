@@ -130,3 +130,22 @@ No outreach, messages, registrations, form submissions, new accounts, purchases,
 paid APIs or services. Target $0 new cash cost; preserve the $50 ceiling and ask
 before spending over $1. Leave the independent Reddit brief and other schedules
 unchanged. Coverage is selected and growing, never every internet/social event.
+
+## Mosque eligibility
+
+Mosque listings require linked evidence of traditional Sunni affiliation. The
+reviewed Zabihah categories and exact listing links are in
+`data/mosque-affiliations.json`. Shia and Salafi mosque listings are outside this
+tracker's scope. Unknown or conflicting affiliations are held for review, not
+assigned a denomination. Directory classifications are attributed to their source
+and may need correction; they are not an independent theological determination.
+
+The publisher applies this scope after fallback recovery, so old cached listings
+cannot bypass it. Newly discovered mosque identities remain pending until their
+affiliation evidence is reviewed. Non-mosque civic/community publishers retain
+their separate event scope. The mixed Ummah feed, Al Falah and Freehaven remain
+held pending sufficient affiliation review; omission does not classify them as
+Shia or Salafi. The existing private direct mosque readers are NBIC, MCMC and ICEB,
+which have matching reviewed directory evidence. Public imports receive the same
+filtered catalog on the next successful private refresh. Previously cached private
+imports still require that refresh before this rule is fully effective there.
