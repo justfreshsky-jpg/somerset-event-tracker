@@ -1,80 +1,205 @@
+"""Build a public catalog while retaining each organizer's last verified snapshot."""
+import hashlib
 import json
-import re
-from datetime import datetime, timezone
-from html.parser import HTMLParser
+from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
-from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
-URL = "https://www.nbic.org/"
-AGENT = "FreshSkyEventTracker/1.0 (+https://freshskyllc.org)"
-ZONE = ZoneInfo("America/New_York")
+ROOT = Path(__file__).resolve().parent
+OUTPUT = ROOT / "site/events.json"
+LIVE_CATALOG = "https://justfreshsky-jpg.github.io/somerset-event-tracker/events.json"
+KINDS = {"local", "regional", "national", "online", "jummah"}
+STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 
 
-class Paragraphs(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = None
-        self.rows = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "p":
-            self.parts = []
-
-    def handle_data(self, text):
-        if self.parts is not None:
-            self.parts.append(text)
-
-    def handle_endtag(self, tag):
-        if tag == "p" and self.parts is not None:
-            self.rows.append(" ".join("".join(self.parts).split()))
-            self.parts = None
+def stamp(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
-def read(url):
-    with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
-        return response.read(2_000_001).decode()
+def public_url(value):
+    parsed = urlsplit(value)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Expected a public HTTPS organizer URL")
+    return value
 
 
-def refresh():
-    rules = RobotFileParser()
-    rules.parse(read(URL + "robots.txt").splitlines())
-    if not rules.can_fetch(AGENT, URL):
-        raise ValueError("Organizer disallows this fetch")
-    html = read(URL)
-    parser = Paragraphs()
-    block = html.split('id="block-yui_3_17_2_1_1781711974837_2620"', 1)
-    if len(block) != 2:
-        raise ValueError("On-site event section changed")
-    parser.feed(block[1].split("</div>", 1)[0])
-    venue = re.search(r'"mapLat":([-\d.]+),"mapLng":([-\d.]+),"addressTitle":"New Brunswick Islamic Center\s*","addressLine1":"1330 Livingston', html, re.I)
-    if not venue:
-        raise ValueError("Organizer venue changed")
+def normalize(event, source, checked):
+    """Whitelist the public schema; reject malformed facts instead of guessing."""
+    status = event.get("status", "scheduled")
+    if status not in {"scheduled", "cancelled", "postponed", "rescheduled"}:
+        raise ValueError("Unknown event status")
+    if status in {"cancelled", "postponed"}:
+        return None
+    first = date.fromisoformat(event["start"])
+    last = date.fromisoformat(event.get("end") or event["start"])
+    if last < first:
+        raise ValueError("Event ends before it starts")
+    title = str(event["title"]).strip()
+    if not title or len(title) > 160:
+        raise ValueError("Invalid event title")
+    kind = event.get("kind", "local")
+    state = event.get("state", source.get("state", ""))
+    if kind not in KINDS or (state not in STATES and kind != "online"):
+        raise ValueError("Invalid event scope")
+    tz = event.get("tz", source["tz"])
+    ZoneInfo(tz)
+    coords = event.get("coords")
+    if coords is not None:
+        if (not isinstance(coords, (list, tuple)) or len(coords) != 2
+                or not all(isinstance(n, (int, float)) for n in coords)
+                or not -90 <= coords[0] <= 90 or not -180 <= coords[1] <= 180):
+            raise ValueError("Invalid venue coordinates")
+        coords = list(coords)
+    result = {"source_id": source["id"], "title": title, "start": first.isoformat(),
+              "end": last.isoformat(), "time": str(event.get("time") or "Confirm time with organizer")[:300],
+              "tz": tz, "kind": kind, "state": state, "city": str(event.get("city", ""))[:100],
+              "venue": str(event.get("venue", ""))[:160], "coords": coords,
+              "organizer": source["name"], "url": public_url(event.get("url") or source["url"]),
+              "checked": checked, "status": status}
+    if event.get("note"):
+        result["note"] = str(event["note"])[:300]
+    if "validUntil" in event:
+        result["validUntil"] = date.fromisoformat(event["validUntil"]).isoformat()
+    if kind == "jummah" and "validUntil" not in result:
+        raise ValueError("Friday times need an explicit validity date")
+    identity = str(event.get("id") or "|".join(str(result[k]) for k in
+                   ("title", "start", "end", "time", "venue", "city", "kind")))
+    result["id"] = (identity if event.get("source_id") == source["id"] and identity.startswith(source["id"] + ":")
+                    else source["id"] + ":" + hashlib.sha256(identity.encode()).hexdigest()[:20])
+    return result
+
+
+def snapshots(catalog):
+    """Accept the original beta catalog as a dated NBIC fallback during migration."""
+    if not isinstance(catalog, dict):
+        return {}
+    if catalog.get("version") == 2:
+        return {s["id"]: {"last_success": s.get("last_success"),
+                          "events": [e for e in catalog.get("events", []) if e.get("source_id") == s["id"]]}
+                for s in catalog.get("sources", []) if s.get("id") and s.get("last_success")}
+    if catalog.get("checked") and isinstance(catalog.get("events"), list):
+        return {"nbic": {"last_success": catalog["checked"], "events": [
+            dict(e, start=e["date"], end=e["date"], state="NJ", tz="America/New_York", kind="local")
+            for e in catalog["events"]]}}
+    return {}
+
+
+def validate_live_catalog(catalog):
+    """A readable JSON response is not necessarily a usable live fallback."""
+    if not isinstance(catalog, dict):
+        raise ValueError("Malformed live catalog")
+    if catalog.get("version") == 2:
+        sources, events = catalog["sources"], catalog["events"]
+        if not isinstance(sources, list) or not sources or not isinstance(events, list):
+            raise ValueError("Malformed live catalog collections")
+        by_id = {}
+        for source in sources:
+            key = source["id"]
+            if not isinstance(key, str) or not key or key in by_id:
+                raise ValueError("Malformed live source ID")
+            by_id[key] = source
+            if source["last_success"] is not None:
+                stamp(source["last_success"])
+        for event in events:
+            source = by_id[event["source_id"]]
+            if not source["last_success"]:
+                raise ValueError("Live event has no verified snapshot")
+            normalize(event, source, source["last_success"])
+    else:
+        previous = snapshots(catalog)["nbic"]
+        stamp(previous["last_success"])
+        source = {"id": "nbic", "name": "New Brunswick Islamic Center",
+                  "url": "https://www.nbic.org/", "tz": "America/New_York"}
+        for event in previous["events"]:
+            normalize(event, source, previous["last_success"])
+
+
+def previous_catalogs(path=OUTPUT, live_url=LIVE_CATALOG):
+    catalogs = []
+    live_available = False
+    try:
+        catalogs.append(json.loads(path.read_text()))
+    except (OSError, ValueError):
+        pass
+    if live_url:
+        try:
+            with urlopen(Request(live_url, headers={"User-Agent": "FreshSkyEventTracker/1.0"}), timeout=15) as response:
+                raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise ValueError("Oversize catalog")
+            live = json.loads(raw)
+            validate_live_catalog(live)
+            catalogs.append(live)
+            live_available = True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            print("Previous live catalog unavailable; using the dated local fallback.")
+    return catalogs, live_available
+
+
+def build_catalog(sources, fetcher, catalogs, now):
+    checked = now.astimezone(timezone.utc).isoformat()
+    previous = {}
+    for catalog in catalogs:
+        try:
+            candidates = snapshots(catalog)
+        except (KeyError, TypeError, AttributeError):
+            continue
+        for key, snapshot in candidates.items():
+            try:
+                if stamp(snapshot["last_success"]) > now:
+                    continue
+                if key not in previous or stamp(snapshot["last_success"]) > stamp(previous[key]["last_success"]):
+                    previous[key] = snapshot
+            except (AttributeError, TypeError, ValueError):
+                continue
+    result = {"version": 2, "generated_at": checked, "sources": [], "events": []}
+    for source in sources:
+        record = {k: source[k] for k in ("id", "name", "url", "state", "tz", "reuse_basis") if k in source}
+        record.update(last_attempt=checked, last_success=None, status="error", event_count=0)
+        try:
+            rows = fetcher(source["id"], now)
+            if not isinstance(rows, list):
+                raise ValueError("Adapter did not return a verified snapshot")
+            events = [item for row in rows if (item := normalize(row, source, checked))]
+            record.update(last_success=checked, status="ok")
+        except Exception as error:
+            print(f"{source['id']}: check failed ({type(error).__name__}); retaining original verification dates.")
+            events = []
+            old = previous.get(source["id"])
+            if old:
+                try:
+                    events = [item for row in old["events"] if (item := normalize(row, source, old["last_success"]))]
+                    record["last_success"] = old["last_success"]
+                except (KeyError, TypeError, ValueError):
+                    events = []
+            record["message"] = "Organizer check unavailable. Confirm current details directly."
+        # Exact duplicates disappear even if an organizer gives them different IDs.
+        unique = {}
+        for event in events:
+            key = tuple(str(event[k]).casefold() for k in
+                        ("title", "start", "end", "time", "venue", "city", "kind"))
+            unique[key] = event
+        record["event_count"] = len(unique)
+        result["sources"].append(record)
+        result["events"].extend(unique.values())
+    result["events"].sort(key=lambda e: (e["start"], e["title"], e["source_id"]))
+    return result
+
+
+def main():
+    from public_sources import SOURCES, fetch_events
     now = datetime.now(timezone.utc)
-    events = []
-    recognized = 0
-    for row in parser.rows:
-        match = re.fullmatch(r'([A-Za-z]{3}) (\d{1,2})(?:,? (20\d\d))?\s*[-–]\s*(.{1,120})', row)
-        if not match:
-            continue
-        month, day, year, details = match.groups()
-        if re.search(r'cancel|postpone|reschedul|off.site|virtual|zoom', details, re.I):
-            continue
-        date = datetime.strptime(f"{month} {day} {year or '2026'}", "%b %d %Y").date()
-        recognized += 1
-        if date < now.astimezone(ZONE).date():
-            continue
-        clock = re.search(r'\s+(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap]m)$', details, re.I)
-        title = re.split(r'\s+(?:with\s|\d{1,2}(?=[:ap]))', details, maxsplit=1, flags=re.I)[0].strip()
-        events.append({"title": title, "date": date.isoformat(),
-                       "time": f"{clock[1]}:{clock[2] or '00'} {clock[3].upper()}" if clock else "Confirm time with organizer",
-                       "city": "North Brunswick, NJ", "organizer": "New Brunswick Islamic Center",
-                       "coords": [float(venue[1]), float(venue[2])], "url": URL})
-    if not recognized:
-        raise ValueError("Could not verify the organizer schedule")
-    Path("site/events.json").write_text(json.dumps({"checked": now.isoformat(), "events": events}))
+    previous, live_available = previous_catalogs()
+    catalog = build_catalog(SOURCES, fetch_events, previous, now)
+    if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
+        raise RuntimeError("Live catalog and an organizer check are unavailable; preserving the published catalog.")
+    temporary = OUTPUT.with_suffix(".tmp")
+    temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
+    temporary.replace(OUTPUT)
+    print(f"Built catalog: {len(catalog['events'])} dated records from {len(catalog['sources'])} organizer sources.")
 
 
 if __name__ == "__main__":
-    refresh()
+    main()
