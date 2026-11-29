@@ -1,0 +1,2 @@
+# Somerset-area Islamic Event Tracker
+A free community calendar. City centers use the US Census Places Gazetteer; device coordinates stay in the browser. The nightly refresh reads the public organizer homepage, honors robots.txt, and publishes only dated event facts and source links. Yearless NBIC dates are limited to the verified 2026 season. Review any new organizer or season before extending coverage. Failed builds keep the previous deployment; the website shows its last successful check.
