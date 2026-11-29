@@ -12,6 +12,9 @@ from zoneinfo import ZoneInfo
 
 from nbic_source import fetch_nbic
 from listing_sources import LISTINGS, fetch_listing
+from calendar_sources import SOURCES as CALENDARS, fetch_calendar
+from community_sources import SOURCES as COMMUNITY, fetch_community, HEDGES_FORM
+from mosque_sources import SOURCES as MOSQUES, fetch_mosque
 
 AGENT = "FreshSkyEventTracker/1.0 (+https://justfreshsky-jpg.github.io/somerset-event-tracker/)"
 LIMIT = 2_000_000
@@ -25,6 +28,9 @@ SOURCES = [
     {"id": "icna-national", "name": "ICNA-MAS Annual Convention", "url": "https://icnaconvention.org/", "state": "MD", "tz": "America/New_York"},
 ]
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in LISTINGS)
+SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in CALENDARS)
+SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in COMMUNITY)
+SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in MOSQUES)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
 
@@ -46,8 +52,11 @@ def _read(url, binary=False):
 
 def read_public(url, binary=False):
     parsed = urlsplit(url)
+    if parsed.hostname == 'docs.google.com' and url != HEDGES_FORM:
+        raise ValueError('Unreviewed public registration page')
     if parsed.scheme != "https" or parsed.hostname not in {
         "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
+        "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org"
     }:
         raise ValueError("Unreviewed organizer endpoint")
@@ -239,6 +248,12 @@ def parse_jummah(source_id, body, now):
 
 
 def fetch_events(source_id, now):
+    if source_id in {source['id'] for source in MOSQUES}:
+        return fetch_mosque(source_id, now, read_public)
+    if source_id in {source['id'] for source in COMMUNITY}:
+        return fetch_community(source_id, now, read_public)
+    if source_id in {source['id'] for source in CALENDARS}:
+        return fetch_calendar(source_id, now, read_public)
     if source_id in {source["id"] for source in LISTINGS}:
         return fetch_listing(source_id, now, read_public)
     if source_id == "nbic":

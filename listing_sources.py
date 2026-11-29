@@ -15,6 +15,10 @@ ICMC_URLS = [
     'https://www.eventbrite.com/e/sisters-tea-halaqa-with-sr-medina-kandil-certified-life-coach-tickets-2005421243925',
     'https://www.eventbrite.com/e/read-your-favorite-surah-with-imam-adel-elmorsi-tickets-2005483449985',
     'https://www.eventbrite.com/e/quran-stories-and-lessons-with-imam-adel-elmorsi-tickets-2005483895317',
+    'https://www.eventbrite.com/e/family-night-quranic-night-tickets-2005056661449',
+    'https://www.eventbrite.com/e/family-night-quranic-night-tickets-2005057078697',
+    'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005060869034',
+    'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005061618275',
 ]
 
 
@@ -107,7 +111,19 @@ def fetch_listing(source_id, now, read):
                     kind='regional', city='Bridgewater', venue='Al Falah Center, 881 Route 206', url=source['url'])
         row['note'] = 'Free; registration required through the organizer post.'
         return [row]
-    urls = ICMC_URLS if source_id == 'icmc-listings' else [source['url']]
+    if source_id == 'icmc-listings':
+        # Discover the organizer's newly published cards every night, in addition
+        # to reviewed later dates that fall beyond Eventbrite's first page.
+        index = read(source['url'])
+        found = set(re.findall(r'https://www.eventbrite.com/e/[a-z0-9-]+-tickets-\d+', index))
+        if not found and 'No upcoming events' not in index:
+            raise ValueError('ICMC organizer discovery changed')
+        urls = sorted(found | set(ICMC_URLS))
+        urls = [url for url in urls if '/jummah-prayer-' not in url]
+        if len(urls) > 40:
+            raise ValueError('ICMC listing count needs review')
+    else:
+        urls = [source['url']]
     return [row for url in urls for row in parse_listing(read(url), source_id, url, now)]
 
 
