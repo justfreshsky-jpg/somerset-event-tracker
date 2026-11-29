@@ -273,6 +273,8 @@ def main():
     now = datetime.now(timezone.utc)
     previous, live_available = previous_catalogs()
     catalog = build_catalog(SOURCES, fetch_events, previous, now)
+    from cloud_discovery import REPORT
+    catalog['discovery'] = dict(REPORT)
     if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
         raise RuntimeError("Live catalog and an organizer check are unavailable; preserving the published catalog.")
     # Retain only events useful to this Central Jersey audience.

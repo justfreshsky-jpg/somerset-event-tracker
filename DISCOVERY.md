@@ -1,13 +1,48 @@
 # Daily event and source discovery
 
-The daily discovery job runs at 8 a.m. America/New_York. It researches public
-websites and accessible public social posts, verifies short event facts, and
-publishes approved additions through the branch/PR workflow. The existing
-07:17 UTC GitHub schedule continues checking deterministic adapters. Rebuilding
-a manifest never verifies an event again. The private planner consumes this
-public catalog at its existing nightly refresh; private data never comes here.
+## Activation status — November 29, 2026
 
-## Daily procedure
+The cloud test wrote a research batch after user approval. The independent
+validator accepted one event and rejected 19 suggestions. Studio still classifies
+the published Sheet as external sharing and requires an approval for each write.
+The flow remains off. No approval policy has been weakened, and no unattended
+scheduled discovery has been verified. The existing local discovery task remains
+active until a replacement works. This branch is a draft, not a production receipt.
+
+## Proposed cloud flow
+
+The daily discovery job is configured in FreshSky Google Workspace Studio at 8 a.m.
+America/New_York, with no scheduled end date. Web search is enabled and private
+Workspace context is disabled. It writes public research to the isolated intake
+configured in `cloud_discovery.py`. The owner is the sole writer; anonymous access
+is read-only. No private planner information enters this flow.
+
+This branch moves the existing publisher to 14:17 UTC, after discovery. It rereads the latest
+seven intake rows, checks at most 80 distinct candidates with four workers, and
+independently opens their official websites and announcements. Events require
+matching title, explicit full date including year, venue, town/state and time
+evidence. Cross-host announcements require a direct official-site link. Routine
+Friday prayers stay with dedicated adapters. Missing, blocked, cancelled,
+conflicting or unsupported facts are omitted. Only schema-whitelisted short facts
+and public links reach the catalog; AI text alone is not verification.
+
+Studio inserts each batch after the header, so the public CSV read stays bounded
+as the research history grows. A missing/invalid intake or no cloud run within
+36 hours fails the discovery source and preserves its previously verified dates.
+Rejected suggestions are counted in `events.json` under `discovery`; they do not
+become cards. A valid empty discovery result is possible and is not full coverage.
+Checks cover public text pages; login-only social posts and image-only dates are
+coverage gaps. Website verification cannot guarantee an organizer never changes
+details later. Readers should follow the source links.
+
+The private planner consumes the same public catalog at its existing 9 p.m.
+Eastern refresh. Its private school/family feeds and sharing are separate.
+There is no new paid API, infrastructure subscription or company-backend change.
+Workspace quotas can interrupt runs; no paid fallback or auto-upgrade is enabled.
+Source changes still use the branch/PR workflow. The local reviewed manifest is
+retained for deliberate corrections; rebuilding it never renews verification.
+
+## Manual research and corrections
 
 1. Read README.md, this file, the manifest, live catalog and any open discovery
    PR. Fetch main and use a clean feature branch or isolated worktree. Preserve
