@@ -1,5 +1,6 @@
 import json
 import unittest
+from urllib.error import HTTPError
 from datetime import datetime, timezone
 from unittest.mock import patch
 
@@ -9,6 +10,25 @@ NOW = datetime(2026, 11, 28, 22, tzinfo=timezone.utc)
 
 
 class OrganizerReaders(unittest.TestCase):
+    def test_unavailable_robots_allows_public_page_but_not_rate_limits_or_server_failures(self):
+        url = 'https://www.icebnj.net/events/'
+        for status in (403, 404, 410):
+            sources._robots.clear()
+            with patch.object(sources, '_read', side_effect=[HTTPError(url, status, '', None, None), 'public page']) as read:
+                self.assertEqual(sources.read_public(url), 'public page')
+                self.assertEqual(read.call_count, 2)
+        for status in (429, 500, 503):
+            sources._robots.clear()
+            with patch.object(sources, '_read', side_effect=HTTPError(url, status, '', None, None)) as read:
+                with self.assertRaises(HTTPError):
+                    sources.read_public(url)
+                self.assertEqual(read.call_count, 1)
+        sources._robots.clear()
+        with patch.object(sources, '_read', side_effect=['User-agent: *\nAllow: /', HTTPError(url,403,'',None,None)]):
+            with self.assertRaises(HTTPError):
+                sources.read_public(url)
+        sources._robots.clear()
+
     def test_mcmc_converts_utc_to_organizer_date_and_omits_description(self):
         body = json.dumps({"status": "connected", "events": [
             {"title": "(GYM) Activity", "datetime": "2026-11-30T01:00:00Z", "location": "", "description": "Private contact example"},

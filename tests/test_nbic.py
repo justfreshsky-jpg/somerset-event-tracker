@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
-from unittest.mock import patch
-from nbic_source import SECTION, fetch_nbic, parse_nbic
+from unittest.mock import patch, MagicMock
+from nbic_source import SECTION, LIMIT, fetch_nbic, parse_nbic, read
 
 NOW = datetime(2026, 11, 29, 7, 17, tzinfo=timezone.utc)
 VENUE = '"mapLat":40.4618055,"mapLng":-74.4772909,"addressTitle":"New Brunswick Islamic Center","addressLine1":"1330 Livingston'
@@ -12,6 +12,18 @@ def html(rows, heading=""):
 
 
 class NbicTests(unittest.TestCase):
+    def test_large_public_response_stays_bounded(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.url = 'https://www.nbic.org/'
+        with patch('nbic_source.urlopen', return_value=response):
+            response.read.return_value = b' ' * 3_000_000
+            self.assertEqual(len(read(response.url)), 3_000_000)
+            response.read.assert_called_with(LIMIT + 1)
+            response.read.return_value = b' ' * (LIMIT + 1)
+            with self.assertRaises(ValueError):
+                read(response.url)
+
     def test_current_dated_facts(self):
         result = parse_nbic(html(['Dec 2 - Ladies Night 7:30pm', 'Dec 12 - Mommy &amp; Me 1pm']), NOW)
         self.assertEqual([(e['title'], e['start'], e['time']) for e in result],
