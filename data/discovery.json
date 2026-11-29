@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "iceb-official",
+      "name": "Islamic Center of East Brunswick",
+      "url": "https://www.icebnj.net/",
+      "identity_url": "https://www.icebnj.net/locations/402-new-brunswick-ave-east-brunswick-nj-08816/",
+      "reviewed_at": "2026-11-29T20:40:20.391001+00:00"
+    }
+  ],
+  "candidates": [],
+  "events": [
+    {
+      "id": "iceb-qabeelah-chai-2026-12-03",
+      "registry_id": "iceb-official",
+      "organizer": "Islamic Center of East Brunswick",
+      "source_url": "https://www.icebnj.net/",
+      "identity_url": "https://www.icebnj.net/locations/402-new-brunswick-ave-east-brunswick-nj-08816/",
+      "evidence_url": "https://www.icebnj.net/events/qabeelah-chai-shai-sisters-only-2026-09-24-2026-10-08-2026-10-22-2026-11-05-2026-11-19-2026-12-03/",
+      "url": "https://www.icebnj.net/events/qabeelah-chai-shai-sisters-only-2026-09-24-2026-10-08-2026-10-22-2026-11-05-2026-11-19-2026-12-03/",
+      "title": "Qabeelah – Chai Shai – Sisters Only",
+      "start": "2026-12-03",
+      "end": "2026-12-03",
+      "time": "7:30 PM",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "East Brunswick",
+      "venue": "ICEB, 402 New Brunswick Avenue",
+      "coords": [40.41525, -74.41068],
+      "status": "scheduled",
+      "verified_at": "2026-11-29T20:40:16.026814+00:00",
+      "note": "End time is not confirmed by the organizer listing."
+    },
+    {
+      "id": "iceb-qiblah-fiqh-2026-12-02",
+      "registry_id": "iceb-official",
+      "organizer": "Islamic Center of East Brunswick",
+      "source_url": "https://www.icebnj.net/",
+      "identity_url": "https://www.icebnj.net/locations/402-new-brunswick-ave-east-brunswick-nj-08816/",
+      "evidence_url": "https://www.icebnj.net/events/qiblah-the-fiqh-of-worship-after-isha-2026-09-16-2026-09-23-2026-09-30-2026-10-07-2026-10-14-2026-10-21-2026-10-28-2026-11-04-2026-11-11-2026-11-18-2026-11-25-2026-12-02/",
+      "url": "https://www.icebnj.net/events/qiblah-the-fiqh-of-worship-after-isha-2026-09-16-2026-09-23-2026-09-30-2026-10-07-2026-10-14-2026-10-21-2026-10-28-2026-11-04-2026-11-11-2026-11-18-2026-11-25-2026-12-02/",
+      "title": "Qiblah – The Fiqh of Worship",
+      "start": "2026-12-02",
+      "end": "2026-12-02",
+      "time": "After Isha — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "East Brunswick",
+      "venue": "ICEB, 402 New Brunswick Avenue",
+      "coords": [40.41525, -74.41068],
+      "status": "scheduled",
+      "verified_at": "2026-11-29T20:40:18.173269+00:00",
+      "note": "The title specifies a prayer-relative start; the listing's fixed clock may differ. End time is unconfirmed."
+    }
+  ]
+}

@@ -15,6 +15,7 @@ from listing_sources import LISTINGS, fetch_listing
 from calendar_sources import SOURCES as CALENDARS, fetch_calendar
 from community_sources import SOURCES as COMMUNITY, fetch_community, HEDGES_FORM
 from mosque_sources import SOURCES as MOSQUES, fetch_mosque
+from discovery import SOURCE as DISCOVERY, load_manifest
 
 AGENT = "FreshSkyEventTracker/1.0 (+https://justfreshsky-jpg.github.io/somerset-event-tracker/)"
 LIMIT = 2_000_000
@@ -33,6 +34,7 @@ SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in COM
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in MOSQUES)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
+SOURCES.append(DISCOVERY)
 
 _robots = {}
 
@@ -248,6 +250,8 @@ def parse_jummah(source_id, body, now):
 
 
 def fetch_events(source_id, now):
+    if source_id == DISCOVERY['id']:
+        return load_manifest(now)
     if source_id in {source['id'] for source in MOSQUES}:
         return fetch_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in COMMUNITY}:

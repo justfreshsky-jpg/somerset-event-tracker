@@ -36,6 +36,7 @@ function render() {
   box.replaceChildren();
   for (const event of events) {
     const source = catalog.sources.find(item => item.id === event.source_id);
+    const verification = {last_success: event.checked || source?.last_success};
     const card = node('article', '', 'event');
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
@@ -47,11 +48,11 @@ function render() {
     if (event.status === 'rescheduled') card.append(node('p', 'Rescheduled — confirm the updated details.', 'caution'));
     if (source?.status !== 'ok') {
       card.append(node('p', 'Latest organizer check unavailable. Confirm before travelling.', 'caution'));
-    } else if (Tracker.ageHours(source, now) > 36) {
+    } else if (Tracker.ageHours(verification, now) > 36) {
       card.append(node('p', 'This organizer has not been verified recently. Confirm before travelling.', 'caution'));
     }
     if (event.kind === 'jummah') card.append(node('p', 'For this Friday only. Check the organizer for changes.', 'where'));
-    card.append(node('small', event.organizer + ' · ' + checkedText(source?.last_success), 'verified'));
+    card.append(node('small', event.organizer + ' · ' + checkedText(verification.last_success), 'verified'));
     const link = node('a', 'View event and organizer details');
     link.href = event.url;
     link.rel = 'noreferrer';
@@ -80,12 +81,20 @@ function renderSources() {
     link.href = source.url;
     link.rel = 'noreferrer';
     entry.append(link, node('p', [source.state, checkedText(source.last_success)].filter(Boolean).join(' · ')));
+    if (source.id === 'daily-discovery') {
+      entry.append(node('p', source.status !== 'ok'
+        ? 'Daily discovery data needs attention. Retained events keep their actual verification dates.'
+        : 'Events found through daily website and public social-media research. Each card shows its own verification date; unrechecked listings expire after seven days.'));
+      sources.append(entry);
+      continue;
+    }
     if (source.status !== 'ok') entry.append(node('p', 'Latest check unavailable; any retained listings keep their original verification date.'));
     else if (Tracker.ageHours(source, now) > 36) entry.append(node('p', 'A fresh check is overdue. Confirm details with this organizer.'));
     else entry.append(node('p', 'Organizer checked successfully.'));
     sources.append(entry);
   }
-  const overdue = catalog.sources.filter(source => source.status !== 'ok' || Tracker.ageHours(source, now) > 36);
+  const overdue = catalog.sources.filter(source => source.status !== 'ok' ||
+    ((source.id !== 'daily-discovery' || source.event_count > 0) && Tracker.ageHours(source, now) > 36));
   const freshness = get('freshness');
   freshness.classList.toggle('warning', !!overdue.length);
   const times = catalog.sources.map(source => Date.parse(source.last_success)).filter(Number.isFinite);

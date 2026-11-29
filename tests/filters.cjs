@@ -25,3 +25,11 @@ test('Friday needs fresh source, expiry, Central Jersey venue and own view',()=>
  assert.equal(filter([friday],'jummah',[{...source,last_success:'2026-11-20T07:00:00Z'}]).length,0);
 });
 test('age tracks actual source receipt',()=>assert.equal(ageHours({last_success:'2026-11-27T07:17:00Z'},now),48));
+test('discovery listings expire even when a build or research run is missed',()=>{
+ const found={...event,source_id:'daily-discovery',checked:'2026-11-28T08:00:00Z',expires_at:'2026-12-05T08:00:00Z'};
+ assert.equal(filter([found]).length,1);
+ assert.equal(filter([{...found,expires_at:now.toISOString()}]).length,0);
+ assert.equal(filter([{...found,expires_at:'2026-12-30T08:00:00Z'}]).length,0);
+ assert.equal(filter([{...found,checked:'2026-12-01T08:00:00Z'}]).length,0);
+ assert.equal(filter([{...found,expires_at:undefined}]).length,0);
+});
