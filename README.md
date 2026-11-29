@@ -1,2 +1,94 @@
-# Somerset-area Islamic Event Tracker
-A free community calendar. City centers use the US Census Places Gazetteer; device coordinates stay in the browser. The nightly refresh reads the public organizer homepage, honors robots.txt, and publishes only dated event facts and source links. Yearless NBIC dates are limited to the verified 2026 season. Review any new organizer or season before extending coverage. Failed builds keep the previous deployment; the website shows its last successful check.
+# Islamic Event Tracker
+
+A free, anonymous event finder for the Somerset area and selected US organizers.
+The city selector covers the 50 states and DC; event coverage is limited to the
+reviewed organizers shown on the website. It is not a complete national directory.
+
+Visitors can browse within 15 miles of a city center or their device, including
+across state borders, or browse a state, Census region, national gathering, online
+event, or nearby Jummah. Device coordinates stay in the browser. City centers come
+from the US Census Places Gazetteer. No account, analytics, paid API, or build
+framework is required.
+
+## Checks and local preview
+
+```sh
+python3 -m unittest discover -s tests -v
+node --test tests/filters.cjs
+node --check site/app.js
+node --check site/filters.js
+python3 -m http.server --bind 127.0.0.1 --directory site 8769
+```
+
+The Python tests use fixture facts and mocked source reads. They do not refresh
+the catalog or contact organizers. Open `http://127.0.0.1:8769` for a local preview.
+After deliberately verifying the source set, `python3 refresh.py` reads the public
+sources and prepares `site/events.json`. A manual build is not evidence that the
+scheduled workflow ran.
+
+## Refresh and deployment
+
+`.github/workflows/pages.yml` has one nightly schedule, **07:17 UTC** (2:17 a.m.
+Eastern Standard Time; 3:17 a.m. Eastern Daylight Time). GitHub may start scheduled
+runs later than their target minute. Pull requests run tests only. Main-branch
+pushes, the existing manual trigger, and the nightly schedule run tests, refresh
+the catalog, and publish the `site/` directory to GitHub Pages.
+
+Publish source changes through a branch and pull request. Review the diff and
+passing checks before merging. Source publication and a successful public Pages
+deployment are separate milestones. Verify the workflow's event type, run result,
+live catalog timestamp, organizer facts, and signed-out desktop/mobile behavior
+after deployment. Do not add another scheduler to prove the existing one works.
+
+## Source contract and outages
+
+`public_sources.py` declares the reviewed organizers and dispatches adapters;
+`nbic_source.py` handles the NBIC homepage. Each successful adapter returns the
+complete current snapshot for its source. An empty, recognized schedule is a
+successful result, including when every event was cancelled. Unrecognized markup,
+blocked requests, or network failures raise an error.
+
+`refresh.py` validates and whitelists public event fields, removes cancelled and
+postponed entries, deduplicates identical facts, and replaces a source's previous
+snapshot after success. Updated dates replace the old snapshot after a verified
+reschedule. Ambiguous reschedule text is suppressed rather than guessed.
+
+Before refreshing, the builder reads the existing live public catalog and its
+local fallback. When an individual organizer is unavailable, it retains that
+source's newest verified snapshot with its **original** `last_success` timestamp,
+records the failed attempt, and still updates other sources. The website warns
+about an unavailable check or a verification older than 36 hours. A failed build
+or deployment leaves the previous website in place; its age warning still works.
+If the live catalog cannot be read or validated and any organizer check also
+fails, the build stops before writing or deploying. This prevents an older
+committed fallback from replacing newer published facts. A complete successful
+refresh can still publish when the previous live catalog is unavailable.
+
+Friday schedules require an explicit validity date and disappear after that date
+or after seven days without a successful source check. Dates without a year in
+NBIC's reviewed Fall Schedule belong only to 2026. The adapter never rolls those
+dates forward to a new season. Unclear times are labeled for organizer confirmation.
+
+## Adding and correcting sources
+
+Use an organizer's official public source; verify its identity, dates, timezone,
+venue, event scope, robots rules, and applicable reuse restrictions before adding
+an adapter. Publish short event facts and source links, not copied descriptions,
+flyers, photographs, or attendee information. Preserve source disagreements as
+uncertainty or omit the disputed entry until resolved.
+
+Adapters expose `fetch_events(source_id, now)` and return public records with
+`title`, `start`, `end`, `time`, `tz`, `kind`, `state`, `city`, `venue`, `coords`, and
+`url`. Optional fields are a stable `id`, `status`, `note`, and `validUntil`.
+Kinds are `local`, `regional`, `national`, `online`, and `jummah`. The builder owns
+verification timestamps and source IDs. Keep online events separate from physical
+venue distance filters. Add a focused fixture test for each source format.
+
+Visitors can use the correction email link on the site. Verify a reported change
+against the organizer before changing the adapter or data. Do not automatically
+send messages, import unreviewed research samples, or add a payment service.
+
+Only the static `site/` directory is deployed. Keep credentials, account records,
+permission correspondence, personal information, and local machine files outside
+this public repository. The intended new operating cost is $0; changing providers
+or introducing a paid service requires a separate review of cost and approval.
