@@ -22,7 +22,6 @@ SOURCES = [
     {"id": "mcmc-jummah", "name": "MCMC Friday schedule", "url": "https://mcmcnj.org/wp-content/uploads/2025/12/Mcmc-Prayer-TT_2026_251127_pdf.pdf", "state": "NJ", "tz": "America/New_York"},
     {"id": "iceb-jummah", "name": "ICEB Friday schedule", "url": "https://www.icebnj.net/", "state": "NJ", "tz": "America/New_York"},
     {"id": "myna", "name": "Muslim Youth of North America", "url": "https://os.myna.org/embed/events", "state": "", "tz": "America/New_York"},
-    {"id": "icna-georgia", "name": "ICNA Georgia", "url": "https://icnaga.org/", "state": "GA", "tz": "America/New_York"},
     {"id": "icna-national", "name": "ICNA-MAS Annual Convention", "url": "https://icnaconvention.org/", "state": "MD", "tz": "America/New_York"},
 ]
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in LISTINGS)
@@ -48,7 +47,7 @@ def _read(url, binary=False):
 def read_public(url, binary=False):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname not in {
-        "ummahx.org", "www.eventbrite.com", "uecnj.org",
+        "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org"
     }:
         raise ValueError("Unreviewed organizer endpoint")

@@ -5,6 +5,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 LISTINGS = [
+    {'id': 'ummah-nj', 'name': 'Ummah public event discovery', 'url': 'https://ummahapp.io/events/city/newark-us'},
     {'id': 'mcnj-community', 'name': 'MCNJ · public community post', 'url': 'https://ummahx.org/event/event-y32xxg'},
     {'id': 'icmc-listings', 'name': 'Islamic Center of Morris County', 'url': 'https://www.eventbrite.com/o/islamic-center-of-morris-county-107861857511'},
     {'id': 'alfalah-community', 'name': 'Al Falah Center · public community post', 'url': 'https://ummahx.org/snl/snl-aahrqi'},
@@ -27,6 +28,8 @@ def structured_events(body):
             if value.get('@type') in ('Event', 'SocialEvent', 'EducationEvent'):
                 result.append(value)
             visit(value.get('@graph'))
+            visit(value.get('itemListElement'))
+            visit(value.get('item'))
     for script in re.findall(r'<script[^>]+type=[\"\x27]application/ld\+json[\"\x27][^>]*>(.*?)</script>', body, re.S | re.I):
         visit(json.loads(script))
     if not result:
@@ -86,6 +89,8 @@ def parse_listing(body, source_id, url, now):
 def fetch_listing(source_id, now, read):
     from public_sources import event, plain, cancelled
     source = next(s for s in LISTINGS if s['id'] == source_id)
+    if source_id == 'ummah-nj':
+        return parse_ummah(read(source['url']), now)
     if source_id == 'alfalah-community':
         body = plain(read(source['url']))
         heading = 'AN EVENING OF REFLECTION WITH IMAM SIRAJ WAHHAJ'
@@ -100,7 +105,48 @@ def fetch_listing(source_id, now, read):
             return []
         row = event('Evening of Reflection with Imam Siraj Wahhaj', '2026-11-29', time='2:30 PM',
                     kind='regional', city='Bridgewater', venue='Al Falah Center, 881 Route 206', url=source['url'])
-        row['note'] = 'Free; registration required through the organizer post. Venue distance not yet mapped.'
+        row['note'] = 'Free; registration required through the organizer post.'
         return [row]
     urls = ICMC_URLS if source_id == 'icmc-listings' else [source['url']]
     return [row for url in urls for row in parse_listing(read(url), source_id, url, now)]
+
+
+def parse_ummah(body, now):
+    """Discover current programs from Ummah's public page, never its private API."""
+    from public_sources import event, cancelled
+    zone = ZoneInfo('America/New_York')
+    today = now.astimezone(zone).date().isoformat()
+    # Reviewed US organizations; the NJ discovery page also includes overseas programs.
+    online_hosts = {'The Productive Muslim Company', 'Roots Community', 'Jamaica Muslim Center',
+                    'The Preservers', 'KHALIL CENTER', 'Al-Aqsa Islamic Society', 'Masjid Omar'}
+    rows = []
+    for item in structured_events(body):
+        if item.get('eventStatus', '').rsplit('/', 1)[-1] != 'EventScheduled' or cancelled(item['name']):
+            continue
+        host = item.get('organizer', {}).get('name', '')
+        location = item.get('location', {})
+        address = location.get('address', {})
+        online = location.get('@type') == 'VirtualLocation'
+        if online:
+            if host not in online_hosts:
+                continue
+        elif address.get('addressCountry') != 'US' or address.get('addressRegion') not in {'NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA'}:
+            continue
+        url = item.get('url', '')
+        if not re.fullmatch(r'https://ummahapp\.io/events/[a-f0-9-]+', url):
+            continue
+        first = datetime.fromisoformat(item['startDate'].replace('Z', '+00:00'))
+        if first.tzinfo is None:
+            continue
+        first = first.astimezone(zone)
+        end = str(item.get('endDate') or item['startDate'])
+        last = end if re.fullmatch(r'\d{4}-\d\d-\d\d', end) else datetime.fromisoformat(end.replace('Z', '+00:00')).astimezone(zone).date().isoformat()
+        if last < today or last < first.date().isoformat():
+            continue
+        row = event(item['name'], first.date().isoformat(), end=last,
+                    time='Confirm session times with organizer', kind='online' if online else 'regional',
+                    state='' if online else address['addressRegion'], city=address.get('addressLocality', ''),
+                    venue='' if online else address.get('streetAddress', ''), url=url)
+        row['note'] = host + ' · Listed on Ummah. Date ranges may cover a series; check individual sessions and registration.'
+        rows.append(row)
+    return rows

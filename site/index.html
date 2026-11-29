@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Find Islamic gatherings near Somerset and browse selected verified US events. Official organizer links, free access, and private device location.">
-  <title>Islamic gatherings near you</title>
+  <meta name="description" content="Islamic events for Central Jersey residents: local mosques, regional trips, national gatherings and online programs, with source links.">
+  <title>Central Jersey Islamic events</title>
   <style>
     :root{color-scheme:light;--ink:#183c34;--muted:#50675e;--green:#17664f;--line:#c8d7cc;--paper:#f5f7f0}
     *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 system-ui,sans-serif}
@@ -22,40 +22,37 @@
 <main>
   <header>
     <p class="eyebrow">Gather with your community</p>
-    <h1>Islamic gatherings<br>near you.</h1>
-    <p class="intro">Choose a city or use your location to find gatherings within 15 miles. Browse farther afield when you want to make a day of it.</p>
-    <p class="scope">Somerset-area beta, with selected US listings. Coverage is growing; this is not a complete directory.</p>
+    <h1>Islamic events for<br>Central Jersey.</h1>
+    <p class="intro">Mosque programs and community gatherings close to home, plus regional trips, national gatherings and online events.</p>
+    <p class="scope">For Central Jersey residents. Selected public sources; coverage is growing and is not complete.</p>
   </header>
   <section class="controls" aria-label="Find events">
-    <div class="location-fields">
-      <label for="state">State<select id="state"></select></label>
-      <label for="city">City<input id="city" list="cities" autocomplete="off" placeholder="Choose a city"></label>
-      <datalist id="cities"></datalist>
-      <button id="loc" class="primary" type="button">Use my location</button>
-    </div>
-    <p id="origin" role="status"></p>
     <label class="browse" for="mode">Browse<select id="mode">
-      <option value="near">Nearby · within 15 miles</option>
-      <option value="state">Selected state</option>
-      <option value="region">Selected region</option>
+      <option value="central">Central Jersey events</option>
+      <option value="regional">Regional trips</option>
       <option value="national">National gatherings</option>
       <option value="online">Online events</option>
-      <option value="jummah">Nearby Jummah · within 15 miles</option>
-      <option value="all">All verified listings</option>
+      <option value="jummah">Central Jersey Jummah</option>
+      <option value="all">All community listings</option>
     </select></label>
   </section>
   <div id="freshness" class="status" role="status">Checking the event catalog…</div>
-  <div class="result-heading"><h2 id="view-title">Upcoming nearby</h2><span id="result-count"></span></div>
+  <div class="result-heading"><h2 id="view-title">Around Central Jersey</h2><span id="result-count"></span></div>
   <p id="view-note"></p>
   <section id="events" aria-live="polite" aria-label="Event results">Loading events…</section>
-  <details><summary>Organizers and coverage</summary><p class="scope">Only reviewed public organizer sources appear here. A state or city selector is a way to browse; it does not mean every area has listings.</p><div id="sources"></div></details>
+  <details><summary>Organizers and coverage</summary><p class="scope">Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.</p><div id="sources"></div></details>
+  <details><summary>More public events and mosque directories</summary>
+    <p><a href="https://ummahapp.io/events/city/newark-us" rel="noreferrer">Ummah: New Jersey event discovery</a> · <a href="https://ummahx.org/events" rel="noreferrer">UmmahX community posts and events</a></p>
+    <p><a href="https://www.zabihah.com/mosques/13300b9e-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-central-jersey-south-brunswick-township-nj" rel="noreferrer">Zabihah: ISCJ mosque directory entry</a> · <a href="https://www.iscj.org/" rel="noreferrer">ISCJ official website and social links</a></p>
+    <p>Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.</p>
+  </details>
   <footer>
     <p>Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.</p>
-    <p>Free to browse. No account or tracking cookies. Your device location stays in this browser.</p>
-    <div class="footer-links"><a href="mailto:admin@freshskyllc.org?subject=Event%20listing%20correction">Suggest an event or correction</a><a href="https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html" rel="noreferrer">City data: US Census</a></div>
+    <p>Free to browse. No account or tracking cookies. No location permission needed.</p>
+    <div class="footer-links"><a href="mailto:admin@freshskyllc.org?subject=Event%20listing%20correction">Suggest an event or correction</a></div>
   </footer>
 </main>
-<script src="places.js"></script>
+
 <script src="filters.js"></script>
 <script src="app.js"></script>
 </body>

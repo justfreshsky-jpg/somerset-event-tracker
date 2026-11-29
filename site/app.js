@@ -1,7 +1,6 @@
 const get = id => document.getElementById(id);
-const state = get('state'), city = get('city'), mode = get('mode'), box = get('events');
-const cities = new Map();
-let center = null, catalog = null, locationRequest = 0;
+const mode = get('mode'), box = get('events');
+let catalog = null;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -21,23 +20,20 @@ function dateText(date) {
 
 function render() {
   if (!catalog) return;
-  const now = new Date(), region = Tracker.regions[state.value];
-  const titles = {near: 'Upcoming nearby', state: 'Events in ' + state.value, region: 'Across the ' + region,
-    national: 'National gatherings', online: 'Join from anywhere', jummah: 'Nearby Jummah', all: 'All verified listings'};
+  const now = new Date();
+  const titles = {central: 'Around Central Jersey', regional: 'Regional trips',
+    national: 'National gatherings', online: 'Join online', jummah: 'Central Jersey Jummah', all: 'All listings for our community'};
+  const notes = {central: 'Selected mosque and community events in Central Jersey. No location or radius needed.',
+    regional: 'Other New Jersey and Mid-Atlantic events worth considering for a trip.',
+    national: 'National gatherings open to visitors from Central Jersey.',
+    online: 'Online programs you can join from Central Jersey. Check registration and session times.',
+    jummah: 'Reviewed Central Jersey Friday schedules. Confirm with the mosque.',
+    all: 'Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.'};
   get('view-title').textContent = titles[mode.value];
-  const nearby = ['near', 'jummah'].includes(mode.value);
-  get('view-note').textContent = nearby ? 'Distance is straight-line from your chosen location, including across state borders.'
-    : mode.value === 'national' ? 'Gatherings the organizer identifies as national. Browse all listings for local and regional events.'
-    : mode.value === 'online' ? 'Only events explicitly offered online by their organizer.'
-    : mode.value === 'all' ? 'Selected sources across the US. Jummah times have their own nearby view.'
-    : 'Based on the event venue, with coverage limited to the organizers below.';
-  const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, state: state.value, center, now});
+  get('view-note').textContent = notes[mode.value];
+  const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now});
   get('result-count').textContent = events.length + (events.length === 1 ? ' listing' : ' listings');
   box.replaceChildren();
-  if (nearby && !center) {
-    box.append(node('p', 'Choose a listed city or use your location to see nearby gatherings.', 'empty'));
-    return;
-  }
   for (const event of events) {
     const source = catalog.sources.find(item => item.id === event.source_id);
     const card = node('article', '', 'event');
@@ -46,7 +42,7 @@ function render() {
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
     card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', event.title));
     const where = event.kind === 'online' ? 'Online' : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
-    card.append(node('p', where + (nearby && event.coords ? ' · ' + Tracker.miles(center, event.coords).toFixed(1) + ' miles' : ''), 'where'));
+    card.append(node('p', where, 'where'));
     if (event.note) card.append(node('p', event.note, 'where'));
     if (event.status === 'rescheduled') card.append(node('p', 'Rescheduled — confirm the updated details.', 'caution'));
     if (source?.status !== 'ok') {
@@ -56,7 +52,7 @@ function render() {
     }
     if (event.kind === 'jummah') card.append(node('p', 'For this Friday only. Check the organizer for changes.', 'where'));
     card.append(node('small', event.organizer + ' · ' + checkedText(source?.last_success), 'verified'));
-    const link = node('a', 'View organizer details →');
+    const link = node('a', 'View event and organizer details');
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
@@ -98,53 +94,7 @@ function renderSources() {
     : 'Organizer checks run nightly. ' + (times.length ? 'Latest successful check: ' + new Date(Math.max(...times)).toLocaleString() + '.' : 'No successful check yet.');
 }
 
-function chooseCity() {
-  locationRequest++;
-  center = cities.get(city.value.trim()) || null;
-  get('origin').textContent = center ? 'Within 15 miles of ' + city.value + ' city center.' : 'Choose a city from the list, or use your location.';
-  render();
-}
-
-function populate() {
-  cities.clear();
-  get('cities').replaceChildren();
-  for (const [name, area, lat, lon, id] of places) if (area === state.value) {
-    const key = cities.has(name) ? name + ' (' + id + ')' : name;
-    cities.set(key, [lat, lon]);
-    get('cities').append(new Option(key, key));
-  }
-  city.value = '';
-  chooseCity();
-}
-
-for (const area of Object.keys(Tracker.regions).sort()) state.add(new Option(area, area));
-state.value = 'NJ';
-populate();
-city.value = 'Somerset';
-chooseCity();
-state.onchange = populate;
-city.oninput = chooseCity;
 mode.onchange = render;
-get('loc').onclick = () => {
-  const request = ++locationRequest;
-  get('origin').textContent = 'Finding your location…';
-  function fail() {
-    if (request !== locationRequest) return;
-    center = null;
-    city.value = '';
-    get('origin').textContent = 'Location unavailable. Choose a city and state instead.';
-    render();
-  }
-  if (!navigator.geolocation) return fail();
-  navigator.geolocation.getCurrentPosition(position => {
-    if (request !== locationRequest) return;
-    center = [position.coords.latitude, position.coords.longitude];
-    city.value = '';
-    if (mode.value !== 'jummah') mode.value = 'near';
-    get('origin').textContent = 'Within 15 miles of your device. Choose a state separately for State or Region browsing.';
-    render();
-  }, fail, {timeout: 10000, maximumAge: 300000});
-};
 
 fetch('events.json', {cache: 'no-cache'}).then(response => {
   if (!response.ok) throw Error('Catalog unavailable');

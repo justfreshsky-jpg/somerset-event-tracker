@@ -1,14 +1,14 @@
 # Islamic Event Tracker
 
-A free, anonymous event finder for the Somerset area and selected US organizers.
-The city selector covers the 50 states and DC; event coverage is limited to the
-reviewed organizers shown on the website. It is not a complete national directory.
+A free, anonymous event finder for Central Jersey residents. The default view shows
+reviewed Central Jersey mosque and community events without city, device-location,
+or radius controls. Other views cover regional trips (other NJ and Mid-Atlantic
+venues), national gatherings, online programs and Central Jersey Jummah.
 
-Visitors can browse within 15 miles of a city center or their device, including
-across state borders, or browse a state, Census region, national gathering, online
-event, or nearby Jummah. Device coordinates stay in the browser. City centers come
-from the US Census Places Gazetteer. No account, analytics, paid API, or build
-framework is required.
+Local venue towns are explicitly listed in `site/filters.js`; this is selected
+coverage, not a complete county or mosque directory. National and online programs
+can be elsewhere. Unrelated distant local programs are excluded. No account,
+location permission, analytics, paid API or build framework is required.
 
 ## Checks and local preview
 
@@ -101,6 +101,14 @@ Each nightly run rereads these public pages; the URLs are a curated source set,
 not a claim of exhaustive social-media discovery. Only short event facts and
 links are stored. No social account, attendee data, flyer or description is imported.
 MCNJ uses explicitly listed dates through December 27, 2026 and prayer-relative
-timing. Unmapped venues appear in state/region views, not distance results.
+timing. Unmapped venues are classified by their reviewed town, never guessed distance.
 The UECNJ session uses its explicit Zoom venue instead of its generic offline
 schema label. Add newly reviewed event URLs as organizers publish them.
+
+Ummah's public New Jersey discovery page is reread nightly to find new listed
+programs. Online imports are limited to reviewed US hosts; physical listings
+must have a US Mid-Atlantic venue. Session times remain explicitly unconfirmed
+when the platform represents a series or ambiguous time window. Ummah and UmmahX
+are distinct services. Zabihah is linked as a mosque-discovery resource, not an
+event feed or proof of an organizer affiliation. Organizer websites and their
+public social links remain the final source for registration and changes.
