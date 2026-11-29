@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "generated_at": "2026-11-29T06:06:33.908377+00:00",
+  "generated_at": "2026-11-29T07:27:05.689019+00:00",
   "sources": [
     {
       "id": "nbic",
@@ -9,8 +9,8 @@
       "state": "NJ",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 6
     },
@@ -21,8 +21,8 @@
       "state": "NJ",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 10
     },
@@ -33,8 +33,8 @@
       "state": "NJ",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 6
     },
@@ -45,8 +45,8 @@
       "state": "NJ",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 1
     },
@@ -57,8 +57,8 @@
       "state": "NJ",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 1
     },
@@ -69,8 +69,8 @@
       "state": "",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 6
     },
@@ -81,8 +81,8 @@
       "state": "GA",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 1
     },
@@ -93,8 +93,56 @@
       "state": "MD",
       "tz": "America/New_York",
       "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T06:06:33.908377+00:00",
-      "last_success": "2026-11-29T06:06:33.908377+00:00",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
+      "status": "ok",
+      "event_count": 1
+    },
+    {
+      "id": "mcnj-community",
+      "name": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "state": "NJ",
+      "tz": "America/New_York",
+      "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
+      "status": "ok",
+      "event_count": 5
+    },
+    {
+      "id": "icmc-listings",
+      "name": "Islamic Center of Morris County",
+      "url": "https://www.eventbrite.com/o/islamic-center-of-morris-county-107861857511",
+      "state": "NJ",
+      "tz": "America/New_York",
+      "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
+      "status": "ok",
+      "event_count": 3
+    },
+    {
+      "id": "alfalah-community",
+      "name": "Al Falah Center · public community post",
+      "url": "https://ummahx.org/snl/snl-aahrqi",
+      "state": "NJ",
+      "tz": "America/New_York",
+      "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
+      "status": "ok",
+      "event_count": 1
+    },
+    {
+      "id": "iltdp-online",
+      "name": "ILTDP · listed by UECNJ",
+      "url": "https://uecnj.org/event/iltdp-informational-meeting-islamic-leadership-training-development-program/",
+      "state": "NJ",
+      "tz": "America/New_York",
+      "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
+      "last_attempt": "2026-11-29T07:27:05.689019+00:00",
+      "last_success": "2026-11-29T07:27:05.689019+00:00",
       "status": "ok",
       "event_count": 1
     }
@@ -117,10 +165,50 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:f6aa54f0c2a1a5962201"
+    },
+    {
+      "source_id": "mcnj-community",
+      "title": "Cocoa & Connection: Sunday Game Nights at the Masjid",
+      "start": "2026-11-29",
+      "end": "2026-11-29",
+      "time": "After Maghrib — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "Woodbridge Township",
+      "venue": "15 S 2nd St, Woodbridge Township NJ, 08863",
+      "coords": [
+        40.5298305,
+        -74.3151899
+      ],
+      "organizer": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "mcnj-community:549a74db425bdf71afe7"
+    },
+    {
+      "source_id": "alfalah-community",
+      "title": "Evening of Reflection with Imam Siraj Wahhaj",
+      "start": "2026-11-29",
+      "end": "2026-11-29",
+      "time": "2:30 PM",
+      "tz": "America/New_York",
+      "kind": "regional",
+      "state": "NJ",
+      "city": "Bridgewater",
+      "venue": "Al Falah Center, 881 Route 206",
+      "coords": null,
+      "organizer": "Al Falah Center · public community post",
+      "url": "https://ummahx.org/snl/snl-aahrqi",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "note": "Free; registration required through the organizer post. Venue distance not yet mapped.",
+      "id": "alfalah-community:8a295f42f243dfa93a70"
     },
     {
       "source_id": "iceb",
@@ -139,7 +227,7 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/qabeelah-the-hear-of-quran-sisters-only-after-asr-2026-11-29/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "The program names a prayer-relative start; the calendar's fixed clock may differ.",
       "id": "iceb:c7f2e503c462413a7869"
@@ -161,7 +249,7 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/qalam-reading-writing-club-2026-09-13-2026-09-20-2026-09-27-2026-10-04-2026-10-11-2026-10-18-2026-10-25-2026-11-01-2026-11-08-2026-11-15-2026-11-22-2026-11-29/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "iceb:9e2debc37ff22c1c7245"
     },
@@ -182,7 +270,7 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/qamus-the-quran-behald-2026-09-13-2026-09-20-2026-09-27-2026-10-04-2026-10-11-2026-10-18-2026-10-25-2026-11-01-2026-11-08-2026-11-15-2026-11-22-2026-11-29/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "iceb:195de9dc248df88a3572"
     },
@@ -203,7 +291,7 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/qanaah-foundations-of-faith-after-maghrib-2026-09-13-2026-09-20-2026-09-27-2026-10-04-2026-10-11-2026-10-18-2026-10-25-2026-11-01-2026-11-08-2026-11-15-2026-11-22-2026-11-29/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "The program names a prayer-relative start; the calendar's fixed clock may differ.",
       "id": "iceb:7e6c5760ae53360b2391"
@@ -225,7 +313,7 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/qurb-loving-the-prophet-bpbuh-after-isha-2026-11-29/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "The program names a prayer-relative start; the calendar's fixed clock may differ.",
       "id": "iceb:4c5f039116d19ee30a2a"
@@ -247,7 +335,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:6798cd7c31ed0132b2a7"
@@ -269,7 +357,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "mcmc:e5563fef41b93bf62ee4"
     },
@@ -290,9 +378,27 @@
       ],
       "organizer": "Islamic Center of East Brunswick",
       "url": "https://www.icebnj.net/events/quran-for-kids-under-13-2026-09-15-2026-09-22-2026-09-29-2026-10-06-2026-10-13-2026-10-20-2026-10-27-2026-11-03-2026-11-10-2026-11-17-2026-11-24-2026-12-01/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "iceb:1e3861ab898c6e3d5269"
+    },
+    {
+      "source_id": "icmc-listings",
+      "title": "Read Your Favorite Surah with Imam Adel Elmorsi",
+      "start": "2026-12-01",
+      "end": "2026-12-01",
+      "time": "7:30 PM",
+      "tz": "America/New_York",
+      "kind": "regional",
+      "state": "NJ",
+      "city": "Rockaway",
+      "venue": "1 Mannino Drive, Rockaway, NJ 07866",
+      "coords": null,
+      "organizer": "Islamic Center of Morris County",
+      "url": "https://www.eventbrite.com/e/read-your-favorite-surah-with-imam-adel-elmorsi-tickets-2005483449985",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "icmc-listings:1f5b69fbd896df57fc21"
     },
     {
       "source_id": "mcmc",
@@ -311,7 +417,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:7dc05d0c6cd0d5cc3c40"
@@ -333,9 +439,45 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "nbic:db32160742b0c2175cb8"
+    },
+    {
+      "source_id": "icmc-listings",
+      "title": "Quran: Stories and Lessons with Imam Adel Elmorsi",
+      "start": "2026-12-02",
+      "end": "2026-12-02",
+      "time": "7:30 PM",
+      "tz": "America/New_York",
+      "kind": "regional",
+      "state": "NJ",
+      "city": "Rockaway",
+      "venue": "1 Mannino Drive, Rockaway, NJ 07866",
+      "coords": null,
+      "organizer": "Islamic Center of Morris County",
+      "url": "https://www.eventbrite.com/e/quran-stories-and-lessons-with-imam-adel-elmorsi-tickets-2005483895317",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "icmc-listings:d97315862e300333dd90"
+    },
+    {
+      "source_id": "icmc-listings",
+      "title": "Sisters Tea & Halaqa with Sr Medina Kandil , Certified Life Coach",
+      "start": "2026-12-02",
+      "end": "2026-12-02",
+      "time": "6:15 PM",
+      "tz": "America/New_York",
+      "kind": "regional",
+      "state": "NJ",
+      "city": "Rockaway",
+      "venue": "1 Mannino Drive, Rockaway, NJ 07866",
+      "coords": null,
+      "organizer": "Islamic Center of Morris County",
+      "url": "https://www.eventbrite.com/e/sisters-tea-halaqa-with-sr-medina-kandil-certified-life-coach-tickets-2005421243925",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "icmc-listings:f6c978c2f7bf0c061cb7"
     },
     {
       "source_id": "mcmc",
@@ -354,7 +496,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:8a6a7548cc981eeff461"
@@ -376,7 +518,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "The program names a prayer-relative start; the calendar's fixed clock may differ.",
       "id": "mcmc:a4b8d24262f97eaff7dc"
@@ -398,7 +540,7 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "nbic:e9ecadbdc63e9026fa40"
     },
@@ -419,7 +561,7 @@
       ],
       "organizer": "ICEB Friday schedule",
       "url": "https://www.icebnj.net/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "validUntil": "2026-12-06",
       "id": "iceb-jummah:48d89859eca7f4096186"
@@ -441,7 +583,7 @@
       ],
       "organizer": "MCMC Friday schedule",
       "url": "https://mcmcnj.org/wp-content/uploads/2025/12/Mcmc-Prayer-TT_2026_251127_pdf.pdf",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "validUntil": "2026-12-06",
       "id": "mcmc-jummah:b5235e5beb1700e912fb"
@@ -463,7 +605,7 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "validUntil": "2026-12-04",
       "id": "nbic:82cc01f2088afeb6822b"
@@ -485,7 +627,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "mcmc:06195f6b9f0a06013ac9"
     },
@@ -506,10 +648,31 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:1fc533dae93df799dfdb"
+    },
+    {
+      "source_id": "mcnj-community",
+      "title": "Cocoa & Connection: Sunday Game Nights at the Masjid",
+      "start": "2026-12-06",
+      "end": "2026-12-06",
+      "time": "After Maghrib — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "Woodbridge Township",
+      "venue": "15 S 2nd St, Woodbridge Township NJ, 08863",
+      "coords": [
+        40.5298305,
+        -74.3151899
+      ],
+      "organizer": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "mcnj-community:fe5925c80dab88a27774"
     },
     {
       "source_id": "mcmc",
@@ -528,7 +691,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:74d3228022dcdd8622bb"
@@ -550,7 +713,7 @@
       ],
       "organizer": "Muslim Center of Middlesex County",
       "url": "https://mcmcnj.org/events-calendar/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "note": "Gym programs may require membership and can change the same day. Confirm access with MCMC.",
       "id": "mcmc:3eace005bb48c5722542"
@@ -572,7 +735,7 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "nbic:3eb03b7daded589cbc70"
     },
@@ -593,9 +756,48 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "nbic:814a5ad5e363b77c1fbd"
+    },
+    {
+      "source_id": "mcnj-community",
+      "title": "Cocoa & Connection: Sunday Game Nights at the Masjid",
+      "start": "2026-12-13",
+      "end": "2026-12-13",
+      "time": "After Maghrib — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "Woodbridge Township",
+      "venue": "15 S 2nd St, Woodbridge Township NJ, 08863",
+      "coords": [
+        40.5298305,
+        -74.3151899
+      ],
+      "organizer": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "mcnj-community:7e0e6cd92a5cd3384d7a"
+    },
+    {
+      "source_id": "iltdp-online",
+      "title": "ILTDP Informational Meeting – Islamic Leadership Training & Development Program",
+      "start": "2026-12-17",
+      "end": "2026-12-17",
+      "time": "8:00 PM",
+      "tz": "America/New_York",
+      "kind": "online",
+      "state": "NJ",
+      "city": "",
+      "venue": "Online via Zoom · registration required",
+      "coords": null,
+      "organizer": "ILTDP · listed by UECNJ",
+      "url": "https://uecnj.org/event/iltdp-informational-meeting-islamic-leadership-training-development-program/",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "iltdp-online:6f27747e208d9d3000ba"
     },
     {
       "source_id": "nbic",
@@ -614,7 +816,7 @@
       ],
       "organizer": "New Brunswick Islamic Center",
       "url": "https://www.nbic.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "nbic:353c560ed86f2b75be00"
     },
@@ -632,9 +834,30 @@
       "coords": null,
       "organizer": "ICNA Georgia",
       "url": "https://icnaga.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "icna-georgia:8b26c678fc44de3a7714"
+    },
+    {
+      "source_id": "mcnj-community",
+      "title": "Cocoa & Connection: Sunday Game Nights at the Masjid",
+      "start": "2026-12-20",
+      "end": "2026-12-20",
+      "time": "After Maghrib — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "Woodbridge Township",
+      "venue": "15 S 2nd St, Woodbridge Township NJ, 08863",
+      "coords": [
+        40.5298305,
+        -74.3151899
+      ],
+      "organizer": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "mcnj-community:8c075d616b45667c70aa"
     },
     {
       "source_id": "myna",
@@ -650,7 +873,7 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/ad087ec7-0c2d-5f8f-9b2a-349237af8ec1",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:860e464c1a63f8169506"
     },
@@ -668,9 +891,30 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/9cb448ff-4210-51fb-ac65-6aafd711cc08",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:db9f54e854fc01499aed"
+    },
+    {
+      "source_id": "mcnj-community",
+      "title": "Cocoa & Connection: Sunday Game Nights at the Masjid",
+      "start": "2026-12-27",
+      "end": "2026-12-27",
+      "time": "After Maghrib — confirm with organizer",
+      "tz": "America/New_York",
+      "kind": "local",
+      "state": "NJ",
+      "city": "Woodbridge Township",
+      "venue": "15 S 2nd St, Woodbridge Township NJ, 08863",
+      "coords": [
+        40.5298305,
+        -74.3151899
+      ],
+      "organizer": "MCNJ · public community post",
+      "url": "https://ummahx.org/event/event-y32xxg",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
+      "status": "scheduled",
+      "id": "mcnj-community:9b5a7d401589da801be2"
     },
     {
       "source_id": "myna",
@@ -686,7 +930,7 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/9863ff9e-4a5e-56ba-8900-71517c50dfe1",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:3c8cd2ca10d0b2da710d"
     },
@@ -704,7 +948,7 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/baa9d7e0-9945-54e0-9057-be859904e777",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:c59dab580d1730273d92"
     },
@@ -722,7 +966,7 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/7c9f07fc-a037-5920-b2a6-d1fa25c4a641",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:79191413aab1ab4e0421"
     },
@@ -740,7 +984,7 @@
       "coords": null,
       "organizer": "Muslim Youth of North America",
       "url": "https://os.myna.org/embed/events/05ebe5b4-19af-5714-b92a-160c96984669",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "myna:e3d52d92dbb1186978ee"
     },
@@ -758,7 +1002,7 @@
       "coords": null,
       "organizer": "ICNA-MAS Annual Convention",
       "url": "https://icnaconvention.org/",
-      "checked": "2026-11-29T06:06:33.908377+00:00",
+      "checked": "2026-11-29T07:27:05.689019+00:00",
       "status": "scheduled",
       "id": "icna-national:60590a8c1b15383b04d4"
     }

@@ -11,6 +11,7 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 from nbic_source import fetch_nbic
+from listing_sources import LISTINGS, fetch_listing
 
 AGENT = "FreshSkyEventTracker/1.0 (+https://justfreshsky-jpg.github.io/somerset-event-tracker/)"
 LIMIT = 2_000_000
@@ -24,6 +25,7 @@ SOURCES = [
     {"id": "icna-georgia", "name": "ICNA Georgia", "url": "https://icnaga.org/", "state": "GA", "tz": "America/New_York"},
     {"id": "icna-national", "name": "ICNA-MAS Annual Convention", "url": "https://icnaconvention.org/", "state": "MD", "tz": "America/New_York"},
 ]
+SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in LISTINGS)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
 
@@ -36,8 +38,9 @@ def _read(url, binary=False):
         result = urlsplit(response.geturl())
         if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
             raise ValueError("Organizer destination changed")
-        body = response.read(LIMIT + 1)
-        if len(body) > LIMIT:
+        limit = 3_000_000 if result.hostname == "uecnj.org" else LIMIT
+        body = response.read(limit + 1)
+        if len(body) > limit:
             raise ValueError("Organizer response exceeded size limit")
         return body if binary else body.decode(response.headers.get_content_charset() or "utf-8")
 
@@ -45,6 +48,7 @@ def _read(url, binary=False):
 def read_public(url, binary=False):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or parsed.hostname not in {
+        "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org"
     }:
         raise ValueError("Unreviewed organizer endpoint")
@@ -236,6 +240,8 @@ def parse_jummah(source_id, body, now):
 
 
 def fetch_events(source_id, now):
+    if source_id in {source["id"] for source in LISTINGS}:
+        return fetch_listing(source_id, now, read_public)
     if source_id == "nbic":
         return fetch_nbic(now)
     source = next((item for item in SOURCES if item["id"] == source_id), None)
