@@ -51,7 +51,7 @@ def public_host(url):
 
 class SafeRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if req.full_url == FEED or urlsplit(req.full_url).hostname.endswith('.googleusercontent.com'):
+        if req.full_url == FEED or req.full_url.startswith(FEED + '&cache=') or urlsplit(req.full_url).hostname.endswith('.googleusercontent.com'):
             # Only the fixed public CSV export may follow Google's download host.
             host = urlsplit(newurl).hostname or ''
             if urlsplit(newurl).scheme != 'https' or not host.endswith('.googleusercontent.com'):
@@ -69,7 +69,9 @@ def read(url):
     if url != FEED:
         d.validate_public_url(url)
     public_host(url)
-    with build_opener(SafeRedirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8) as response:
+    # Published Sheets can cache a fixed CSV URL after new rows arrive.
+    target = url + '&cache=' + str(int(datetime.now(timezone.utc).timestamp()) // 60) if url == FEED else url
+    with build_opener(SafeRedirect()).open(Request(target, headers={'User-Agent': AGENT}), timeout=8) as response:
         raw = response.read(LIMIT + 1)
         if len(raw) > LIMIT:
             raise ValueError('Public response too large')
