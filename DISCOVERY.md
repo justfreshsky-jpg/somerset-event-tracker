@@ -2,14 +2,12 @@
 
 ## Activation status — November 29, 2026
 
-The cloud test wrote a research batch after user approval. The independent
-validator accepted one event and rejected 19 suggestions. Studio still classifies
-the published Sheet as external sharing and requires an approval for each write.
-The flow remains off. No approval policy has been weakened, and no unattended
-scheduled discovery has been verified. The existing local discovery task remains
-active until a replacement works. This branch is a draft, not a production receipt.
+The 6:47 p.m. Eastern cloud test completed and wrote its intake row without
+per-row approval. The daily 8 a.m. America/New_York flow is on with no end date.
+The first actual scheduled run is due November 30; this manual cloud test is not
+schedule evidence. Only public research is enabled; private Workspace context is off.
 
-## Proposed cloud flow
+## Cloud flow
 
 The daily discovery job is configured in FreshSky Google Workspace Studio at 8 a.m.
 America/New_York, with no scheduled end date. Web search is enabled and private
@@ -17,7 +15,7 @@ Workspace context is disabled. It writes public research to the isolated intake
 configured in `cloud_discovery.py`. The owner is the sole writer; anonymous access
 is read-only. No private planner information enters this flow.
 
-This branch moves the existing publisher to 14:17 UTC, after discovery. It rereads the latest
+The existing publisher runs at 14:17 UTC, after discovery. It rereads the latest
 seven intake rows, checks at most 80 distinct candidates with four workers, and
 independently opens their official websites and announcements. Events require
 matching title, explicit full date including year, venue, town/state and time

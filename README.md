@@ -28,10 +28,11 @@ scheduled workflow ran.
 
 ## Refresh and deployment
 
-The proposed daily discovery at 8 a.m. Eastern uses FreshSky Google Workspace Studio,
-independently of the owner's computer. Activation is blocked: the November 29
-cloud test still required approval for writing to the published Sheet. The flow
-remains off; no unattended run has been verified. Public-only research goes to a separate
+Daily discovery at 8 a.m. Eastern runs in FreshSky Google Workspace Studio,
+independently of the owner's computer. A November 29 cloud test completed and
+wrote its published intake row without an approval prompt; the flow is enabled.
+Its first scheduled run is due November 30 and is not yet verified. Public-only
+research goes to a separate
 Google Sheet; the publisher independently checks organizer identity and quoted
 date, title, venue and time evidence before importing an event. See
 [DISCOVERY.md](DISCOVERY.md). Each discovery event
