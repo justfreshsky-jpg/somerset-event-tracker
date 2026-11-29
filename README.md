@@ -92,3 +92,15 @@ Only the static `site/` directory is deployed. Keep credentials, account records
 permission correspondence, personal information, and local machine files outside
 this public repository. The intended new operating cost is $0; changing providers
 or introducing a paid service requires a separate review of cost and approval.
+
+## Community posts and event platforms
+
+`listing_sources.py` adds reviewed MCNJ and Al Falah public UmmahX posts,
+ICMC organizer listings on Eventbrite, and a UECNJ online information session.
+Each nightly run rereads these public pages; the URLs are a curated source set,
+not a claim of exhaustive social-media discovery. Only short event facts and
+links are stored. No social account, attendee data, flyer or description is imported.
+MCNJ uses explicitly listed dates through December 27, 2026 and prayer-relative
+timing. Unmapped venues appear in state/region views, not distance results.
+The UECNJ session uses its explicit Zoom venue instead of its generic offline
+schema label. Add newly reviewed event URLs as organizers publish them.
