@@ -11,6 +11,7 @@ URL = "https://www.nbic.org/"
 AGENT = "FreshSkyEventTracker/1.0 (+https://freshskyllc.org)"
 ZONE = ZoneInfo("America/New_York")
 SECTION = 'id="block-yui_3_17_2_1_1781711974837_2620"'
+LIMIT = 8_000_000
 
 
 class Text(HTMLParser):
@@ -37,8 +38,8 @@ def read(url):
         final = urlsplit(response.url)
         if final.scheme != "https" or final.hostname not in {"nbic.org", "www.nbic.org"}:
             raise ValueError("Unexpected organizer redirect")
-        raw = response.read(2_000_001)
-    if len(raw) > 2_000_000:
+        raw = response.read(LIMIT + 1)
+    if len(raw) > LIMIT:
         raise ValueError("Organizer response is too large")
     return raw.decode("utf-8")
 

@@ -54,7 +54,10 @@ def read_public(url, binary=False):
         try:
             rules.parse(_read(origin + "/robots.txt").splitlines())
         except HTTPError as error:
-            if error.code not in (404, 410):
+            # RFC 9309 section 2.3.1.3 permits fetching public resources when
+            # robots.txt is unavailable (4xx). Preserve rate-limit backoff.
+            # A failure fetching the event page itself still propagates.
+            if not 400 <= error.code < 500 or error.code == 429:
                 raise
             rules.parse([])
         _robots[origin] = rules
