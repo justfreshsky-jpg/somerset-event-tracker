@@ -137,7 +137,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "events.json"
             with patch("refresh.OUTPUT", output), patch("refresh.previous_catalogs", return_value=([], False)), \
-                    patch("public_sources.SOURCES", [SOURCE]), patch("public_sources.fetch_events", return_value=[EVENT]):
+                    patch("public_sources.SOURCES", [dict(SOURCE, id="nbic")]), patch("public_sources.fetch_events", return_value=[EVENT]):
                 main()
             result = json.loads(output.read_text())
             self.assertEqual(result["events"][0]["title"], EVENT["title"])

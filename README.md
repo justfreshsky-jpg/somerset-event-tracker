@@ -28,14 +28,20 @@ scheduled workflow ran.
 
 ## Refresh and deployment
 
-Daily discovery at 8 a.m. Eastern searches beyond connected feeds for new public
-websites, social posts and events. Verified additions use the reviewed manifest
-and normal PR workflow. See [DISCOVERY.md](DISCOVERY.md). Each discovery event
+Daily discovery at 8 a.m. Eastern runs in FreshSky Google Workspace Studio,
+independently of the owner's computer. A November 29 cloud test completed and
+wrote its published intake row without an approval prompt; the flow is enabled.
+Its first scheduled run is due November 30 and is not yet verified. Public-only
+research goes to a separate
+Google Sheet; the publisher independently checks organizer identity and quoted
+date, title, venue and time evidence before importing an event. See
+[DISCOVERY.md](DISCOVERY.md). Each discovery event
 keeps its actual verification date and expires after seven days without a
 successful recheck; a build never makes old research look fresh.
 
-`.github/workflows/pages.yml` has one nightly schedule, **07:17 UTC** (2:17 a.m.
-Eastern Standard Time; 3:17 a.m. Eastern Daylight Time). GitHub may start scheduled
+`.github/workflows/pages.yml` has one daily schedule, **14:17 UTC** (9:17 a.m.
+Eastern Standard Time; 10:17 a.m. Eastern Daylight Time), after Workspace research
+and before the private planner's existing evening refresh. GitHub may start scheduled
 runs later than their target minute. Pull requests run tests only. Main-branch
 pushes, the existing manual trigger, and the nightly schedule run tests, refresh
 the catalog, and publish the `site/` directory to GitHub Pages.

@@ -251,7 +251,8 @@ def parse_jummah(source_id, body, now):
 
 def fetch_events(source_id, now):
     if source_id == DISCOVERY['id']:
-        return load_manifest(now)
+        from cloud_discovery import load
+        return load_manifest(now) + load(now)
     if source_id in {source['id'] for source in MOSQUES}:
         return fetch_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in COMMUNITY}:

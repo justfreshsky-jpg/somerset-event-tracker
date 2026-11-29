@@ -1,13 +1,46 @@
 # Daily event and source discovery
 
-The daily discovery job runs at 8 a.m. America/New_York. It researches public
-websites and accessible public social posts, verifies short event facts, and
-publishes approved additions through the branch/PR workflow. The existing
-07:17 UTC GitHub schedule continues checking deterministic adapters. Rebuilding
-a manifest never verifies an event again. The private planner consumes this
-public catalog at its existing nightly refresh; private data never comes here.
+## Activation status — November 29, 2026
 
-## Daily procedure
+The 6:47 p.m. Eastern cloud test completed and wrote its intake row without
+per-row approval. The daily 8 a.m. America/New_York flow is on with no end date.
+The first actual scheduled run is due November 30; this manual cloud test is not
+schedule evidence. Only public research is enabled; private Workspace context is off.
+
+## Cloud flow
+
+The daily discovery job is configured in FreshSky Google Workspace Studio at 8 a.m.
+America/New_York, with no scheduled end date. Web search is enabled and private
+Workspace context is disabled. It writes public research to the isolated intake
+configured in `cloud_discovery.py`. The owner is the sole writer; anonymous access
+is read-only. No private planner information enters this flow.
+
+The existing publisher runs at 14:17 UTC, after discovery. It rereads the latest
+seven intake rows, checks at most 80 distinct candidates with four workers, and
+independently opens their official websites and announcements. Events require
+matching title, explicit full date including year, venue, town/state and time
+evidence. Cross-host announcements require a direct official-site link. Routine
+Friday prayers stay with dedicated adapters. Missing, blocked, cancelled,
+conflicting or unsupported facts are omitted. Only schema-whitelisted short facts
+and public links reach the catalog; AI text alone is not verification.
+
+Studio inserts each batch after the header, so the public CSV read stays bounded
+as the research history grows. A missing/invalid intake or no cloud run within
+36 hours fails the discovery source and preserves its previously verified dates.
+Rejected suggestions are counted in `events.json` under `discovery`; they do not
+become cards. A valid empty discovery result is possible and is not full coverage.
+Checks cover public text pages; login-only social posts and image-only dates are
+coverage gaps. Website verification cannot guarantee an organizer never changes
+details later. Readers should follow the source links.
+
+The private planner consumes the same public catalog at its existing 9 p.m.
+Eastern refresh. Its private school/family feeds and sharing are separate.
+There is no new paid API, infrastructure subscription or company-backend change.
+Workspace quotas can interrupt runs; no paid fallback or auto-upgrade is enabled.
+Source changes still use the branch/PR workflow. The local reviewed manifest is
+retained for deliberate corrections; rebuilding it never renews verification.
+
+## Manual research and corrections
 
 1. Read README.md, this file, the manifest, live catalog and any open discovery
    PR. Fetch main and use a clean feature branch or isolated worktree. Preserve
@@ -95,3 +128,22 @@ No outreach, messages, registrations, form submissions, new accounts, purchases,
 paid APIs or services. Target $0 new cash cost; preserve the $50 ceiling and ask
 before spending over $1. Leave the independent Reddit brief and other schedules
 unchanged. Coverage is selected and growing, never every internet/social event.
+
+## Mosque eligibility
+
+Mosque listings require linked evidence of traditional Sunni affiliation. The
+reviewed Zabihah categories and exact listing links are in
+`data/mosque-affiliations.json`. Shia and Salafi mosque listings are outside this
+tracker's scope. Unknown or conflicting affiliations are held for review, not
+assigned a denomination. Directory classifications are attributed to their source
+and may need correction; they are not an independent theological determination.
+
+The publisher applies this scope after fallback recovery, so old cached listings
+cannot bypass it. Newly discovered mosque identities remain pending until their
+affiliation evidence is reviewed. Non-mosque civic/community publishers retain
+their separate event scope. The mixed Ummah feed, Al Falah and Freehaven remain
+held pending sufficient affiliation review; omission does not classify them as
+Shia or Salafi. The existing private direct mosque readers are NBIC, MCMC and ICEB,
+which have matching reviewed directory evidence. Public imports receive the same
+filtered catalog on the next successful private refresh. Previously cached private
+imports still require that refresh before this rule is fully effective there.

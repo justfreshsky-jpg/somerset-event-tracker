@@ -1,0 +1,89 @@
+{
+  "reviewed_at": "2026-11-29",
+  "basis": "Published Zabihah listing category, not an independent theological determination. Unclear affiliations are held for review.",
+  "mosques": [
+    {
+      "id": "nbic",
+      "name": "New Brunswick Islamic Center",
+      "official_host": "nbic.org",
+      "source_ids": [
+        "nbic"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1335b100-776a-11ef-95ae-6045bdeb9f57/new-brunswick-islamic-center-north-brunswick-nj"
+    },
+    {
+      "id": "mcmc",
+      "name": "Muslim Center of Middlesex County",
+      "official_host": "mcmcnj.org",
+      "source_ids": [
+        "mcmc",
+        "mcmc-jummah",
+        "mcmc-programs"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1335ffe8-776a-11ef-95ae-6045bdeb9f57/muslim-center-of-middlesex-county-piscataway-nj"
+    },
+    {
+      "id": "iceb",
+      "name": "Islamic Center of East Brunswick",
+      "official_host": "icebnj.net",
+      "source_ids": [
+        "iceb",
+        "iceb-jummah"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/134940a8-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-east-brunswick-east-brunswick-nj"
+    },
+    {
+      "id": "mcgp",
+      "name": "Muslim Center of Greater Princeton",
+      "official_host": "themuslimcenter.org",
+      "source_ids": [
+        "mcgp-events"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/13888c50-776a-11ef-95ae-6045bdeb9f57/muslim-center-of-greater-princeton-west-windsor-township-nj"
+    },
+    {
+      "id": "mcnj",
+      "name": "Muslim Community of New Jersey",
+      "official_host": null,
+      "source_ids": [
+        "mcnj-community"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133c4dbf-776a-11ef-95ae-6045bdeb9f57/muslim-community-of-new-jersey-fords-nj"
+    },
+    {
+      "id": "icmc",
+      "name": "Islamic Center of Morris County",
+      "official_host": null,
+      "source_ids": [
+        "icmc-listings"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/13446587-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-morris-county-rockaway-nj"
+    },
+    {
+      "id": "alwali",
+      "name": "Masjid Al-Wali",
+      "official_host": null,
+      "source_ids": [
+        "alwali-events"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1369b595-776a-11ef-95ae-6045bdeb9f57/masjid-al-wali-edison-nj"
+    },
+    {
+      "id": "darulislah",
+      "name": "Dar-ul-Islah",
+      "official_host": "darulislah.org",
+      "source_ids": [
+        "darulislah"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/132fbf62-776a-11ef-95ae-6045bdeb9f57/dar-ul-islah-teaneck-nj"
+    }
+  ]
+}
