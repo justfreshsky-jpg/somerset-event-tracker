@@ -15,6 +15,24 @@ KINDS = {"local", "regional", "national", "online", "jummah"}
 STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 
 
+def failure_details(error):
+    detail = type(error).__name__
+    if isinstance(error, HTTPError):
+        endpoint = 'robots' if urlsplit(error.filename or '').path == '/robots.txt' else 'organizer page'
+        return f'{detail} {error.code}; {endpoint}'
+    safe_messages = {
+        'Unexpected organizer redirect', 'Organizer response is too large',
+        'On-site event section changed', 'Organizer venue changed',
+        'Could not verify the organizer schedule', 'Organizer disallows this fetch',
+        'Organizer destination changed', 'Organizer response exceeded size limit',
+        'Organizer disallows automated access', 'Organizer event cards changed',
+        'ICEB Friday schedule changed; review required',
+    }
+    if isinstance(error, ValueError) and str(error) in safe_messages:
+        detail += '; ' + str(error)
+    return detail
+
+
 def stamp(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
 
@@ -166,7 +184,7 @@ def build_catalog(sources, fetcher, catalogs, now):
             events = [item for row in rows if (item := normalize(row, source, checked))]
             record.update(last_success=checked, status="ok")
         except Exception as error:
-            failure = type(error).__name__ + (f" {error.code}" if isinstance(error, HTTPError) else "")
+            failure = failure_details(error)
             print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")
             events = []
             old = previous.get(source["id"])
