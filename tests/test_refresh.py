@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
-from refresh import build_catalog, main, normalize, previous_catalogs
+from refresh import build_catalog, main, normalize, previous_catalogs, failure_details
 
 NOW = datetime(2026, 11, 29, 7, 17, tzinfo=timezone.utc)
 SOURCE = {"id": "example", "name": "Example Center", "url": "https://example.org/",
@@ -18,6 +18,11 @@ EVENT = {"id": "gathering", "title": "Community gathering", "start": "2026-12-04
 
 
 class CatalogTests(unittest.TestCase):
+    def test_diagnostics_reveal_only_known_validation_messages_and_endpoint_kind(self):
+        self.assertIn('On-site event section changed', failure_details(ValueError('On-site event section changed')))
+        self.assertEqual(failure_details(ValueError('untrusted response or private detail')), 'ValueError')
+        self.assertEqual(failure_details(HTTPError('https://example.org/robots.txt?secret=hidden',403,'hidden',None,None)), 'HTTPError 403; robots')
+
     def build(self, rows, old=(), now=NOW):
         return build_catalog([SOURCE], lambda source, when: rows, old, now)
 
