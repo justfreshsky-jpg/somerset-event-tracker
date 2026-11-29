@@ -44,7 +44,7 @@ def refresh():
         raise ValueError("Organizer disallows this fetch")
     html = read(URL)
     parser = Paragraphs()
-    block = html.split('id="block-yui_3_17_2_1_1781711974837_2369"', 1)
+    block = html.split('id="block-yui_3_17_2_1_1781711974837_2620"', 1)
     if len(block) != 2:
         raise ValueError("On-site event section changed")
     parser.feed(block[1].split("</div>", 1)[0])
