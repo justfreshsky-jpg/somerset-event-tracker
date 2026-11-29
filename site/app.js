@@ -49,7 +49,9 @@ function render() {
     card.append(node('p', where + (nearby && event.coords ? ' · ' + Tracker.miles(center, event.coords).toFixed(1) + ' miles' : ''), 'where'));
     if (event.note) card.append(node('p', event.note, 'where'));
     if (event.status === 'rescheduled') card.append(node('p', 'Rescheduled — confirm the updated details.', 'caution'));
-    if (source?.status !== 'ok' || Tracker.ageHours(source, now) > 36) {
+    if (source?.status !== 'ok') {
+      card.append(node('p', 'Latest organizer check unavailable. Confirm before travelling.', 'caution'));
+    } else if (Tracker.ageHours(source, now) > 36) {
       card.append(node('p', 'This organizer has not been verified recently. Confirm before travelling.', 'caution'));
     }
     if (event.kind === 'jummah') card.append(node('p', 'For this Friday only. Check the organizer for changes.', 'where'));
@@ -92,7 +94,7 @@ function renderSources() {
   freshness.classList.toggle('warning', !!overdue.length);
   const times = catalog.sources.map(source => Date.parse(source.last_success)).filter(Number.isFinite);
   freshness.textContent = overdue.length
-    ? overdue.length + (overdue.length === 1 ? ' organizer needs' : ' organizers need') + ' a fresh check. Retained listings show when they were last verified.'
+    ? overdue.length + (overdue.length === 1 ? ' source check needs' : ' source checks need') + ' attention. Retained listings show when they were last verified.'
     : 'Organizer checks run nightly. ' + (times.length ? 'Latest successful check: ' + new Date(Math.max(...times)).toLocaleString() + '.' : 'No successful check yet.');
 }
 

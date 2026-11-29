@@ -3,6 +3,7 @@ import hashlib
 import json
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -165,7 +166,8 @@ def build_catalog(sources, fetcher, catalogs, now):
             events = [item for row in rows if (item := normalize(row, source, checked))]
             record.update(last_success=checked, status="ok")
         except Exception as error:
-            print(f"{source['id']}: check failed ({type(error).__name__}); retaining original verification dates.")
+            failure = type(error).__name__ + (f" {error.code}" if isinstance(error, HTTPError) else "")
+            print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")
             events = []
             old = previous.get(source["id"])
             if old:

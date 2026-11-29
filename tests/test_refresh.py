@@ -1,9 +1,12 @@
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 from refresh import build_catalog, main, normalize, previous_catalogs
 
 NOW = datetime(2026, 11, 29, 7, 17, tzinfo=timezone.utc)
@@ -45,6 +48,17 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["last_success"], old["sources"][0]["last_success"])
         self.assertEqual(result["sources"][0]["last_attempt"], NOW.isoformat())
         self.assertEqual(result["sources"][0]["status"], "error")
+
+    def test_http_failure_logs_status_without_response_details(self):
+        def unavailable(*args):
+            raise HTTPError("https://example.org/?token=not-for-output", 403,
+                            "Response detail not for output", None, None)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            build_catalog([SOURCE], unavailable, [], NOW)
+        self.assertIn("HTTPError 403", output.getvalue())
+        self.assertNotIn("example.org", output.getvalue())
+        self.assertNotIn("Response detail", output.getvalue())
 
     def test_partial_failure_does_not_block_another_source(self):
         second = dict(SOURCE, id="second", name="Second Center")
