@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from listing_sources import parse_listing, fetch_listing, parse_ummah
 
@@ -18,6 +19,18 @@ def fixture(**updates):
 
 
 class ListingTests(unittest.TestCase):
+    def test_icmc_discovers_new_organizer_cards(self):
+        new = 'https://www.eventbrite.com/e/new-program-tickets-1234567890'
+        seen = []
+        def read(url):
+            seen.append(url)
+            return '<a href="' + new + '">New program</a>' if '/o/' in url else fixture()
+        with patch('listing_sources.ICMC_URLS', []):
+            rows = fetch_listing('icmc-listings', NOW, read)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['url'], new)
+        self.assertIn(new, seen)
+
     def test_timezone_venue_and_public_fields(self):
         row, = parse_listing(fixture(description='Private attendee detail'), 'icmc-listings', URL, NOW)
         self.assertEqual((row['start'], row['time'], row['city']), ('2026-12-01', '7:30 PM', 'Rockaway'))

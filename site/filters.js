@@ -3,7 +3,8 @@
   const centralTowns = new Set(['Somerset', 'Franklin Township', 'New Brunswick', 'North Brunswick',
     'Piscataway', 'East Brunswick', 'South Brunswick', 'South Brunswick Township', 'Monmouth Junction',
     'Woodbridge Township', 'Fords', 'Edison', 'Bridgewater', 'Somerville', 'Hillsborough', 'Princeton',
-    'Trenton', 'Lawrenceville', 'Hamilton', 'West Windsor', 'Freehold', 'Marlboro', 'Middletown',
+    'Trenton', 'Lawrenceville', 'Hamilton', 'West Windsor', 'West Windsor Township', 'Princeton Junction',
+    'East Windsor', 'East Windsor Township', 'Freehold', 'Marlboro', 'Middletown',
     'Old Bridge', 'Sayreville', 'Perth Amboy', 'Flemington', 'Toms River', 'Jackson']);
   const regionalStates = new Set(['NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA']);
   const isCentral = event => event.state === 'NJ' && centralTowns.has(event.city);

@@ -112,3 +112,29 @@ when the platform represents a series or ambiguous time window. Ummah and UmmahX
 are distinct services. Zabihah is linked as a mosque-discovery resource, not an
 event feed or proof of an organizer affiliation. Organizer websites and their
 public social links remain the final source for registration and changes.
+
+## Expanded community calendars
+
+The nightly source set also reads MCGP's public upcoming-event list and CAIR-NJ's
+event directory. MCGP dates come from actual published calendar occurrences;
+promotional date tags and all-day placeholders are not treated as event times.
+Prayer-relative starts retain the organizer's wording, and duplicate cards for
+the same Hikam session are combined. MCGP's server-rendered upcoming list is a
+rolling window, not its entire archive or every result behind Load More.
+
+ICMC's organizer page is checked for newly published Eventbrite listings each
+night, with reviewed later dates also included. A source's short first page no
+longer means keeping only the original three event URLs. All additions still
+require explicit dates, scheduled status, the expected organizer and a venue.
+Counts represent dated listings, including individual occurrences of recurring
+programs. These are selected verified sources, not exhaustive internet coverage.
+
+Darul Islah's official calendar supplies dated occurrences over the next 60 days,
+with bounded pagination. Missing event venues and contradictory clock times are
+identified on the cards. Al-Wali's organizer-published UmmahX posts add tutoring,
+breakfast and Chai Chat, using only explicit dates within the reviewed season.
+The public MCMC/MCNJ UmmahX pages refresh four reviewed recurring programs; they
+do not automatically approve every new program or platform-generated recurrence.
+Freehaven's December anniversary has one card with a separate childcare note.
+The MCMC book talk is checked against its exact public registration announcement;
+the tracker never submits that form. No social login or paid API is used.
