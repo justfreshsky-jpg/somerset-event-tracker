@@ -1,7 +1,7 @@
 import json
 import unittest
 from datetime import datetime, timezone
-from listing_sources import parse_listing, fetch_listing
+from listing_sources import parse_listing, fetch_listing, parse_ummah
 
 NOW = datetime(2026, 11, 29, 7, tzinfo=timezone.utc)
 URL = 'https://www.eventbrite.com/e/example'
@@ -55,3 +55,19 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(len(fetch_listing('alfalah-community', NOW, lambda _: body)), 1)
         self.assertEqual(fetch_listing('alfalah-community', NOW, lambda _: body + ' cancelled'), [])
         self.assertEqual(fetch_listing('alfalah-community', datetime(2026, 11, 30, 12, tzinfo=timezone.utc), lambda _: body), [])
+
+
+class UmmahDiscoveryTests(unittest.TestCase):
+    def test_new_items_are_discovered_without_copying_attendees(self):
+        item = {'@type': 'Event', 'name': 'New community program', 'eventStatus': 'https://schema.org/EventScheduled',
+                'startDate': '2026-12-01T19:00:00-05:00', 'endDate': '2026-12-01',
+                'location': {'@type': 'VirtualLocation'}, 'organizer': {'name': 'The Preservers'},
+                'url': 'https://ummahapp.io/events/abcdef-1234', 'attendee': {'name': 'Do not copy'}}
+        def body(value):
+            return '<script type="application/ld+json">'+json.dumps({'@type':'ItemList','itemListElement':[{'item':value}]})+'</script>'
+        row, = parse_ummah(body(item), NOW)
+        self.assertEqual(row['url'], item['url'])
+        self.assertEqual(row['kind'], 'online')
+        self.assertNotIn('attendee', row)
+        self.assertEqual(parse_ummah(body(dict(item, organizer={'name':'Unreviewed overseas host'})), NOW), [])
+        self.assertEqual(parse_ummah(body(dict(item, eventStatus='https://schema.org/EventPostponed')), NOW), [])
