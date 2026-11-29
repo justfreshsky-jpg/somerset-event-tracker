@@ -24,6 +24,11 @@
       }).format(now);
       if (!relevant(event)) return false;
       if (event.end < today || ['cancelled', 'postponed'].includes(event.status)) return false;
+      if (event.source_id === 'daily-discovery') {
+        const checked = Date.parse(event.checked), expiry = Date.parse(event.expires_at);
+        if (!Number.isFinite(checked) || !Number.isFinite(expiry) || checked > now.getTime() ||
+            expiry <= now.getTime() || expiry > checked + 7 * 86400000) return false;
+      }
       if (event.validUntil && event.validUntil < today) return false;
       if (event.kind === 'jummah') {
         if (mode !== 'jummah' || !event.validUntil || ageHours(byId.get(event.source_id), now) > 168) return false;

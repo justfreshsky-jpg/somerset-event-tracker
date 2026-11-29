@@ -1,12 +1,16 @@
 """Build a public catalog while retaining each organizer's last verified snapshot."""
 import hashlib
 import json
+import re
+import unicodedata
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+
+import discovery
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "site/events.json"
@@ -81,6 +85,11 @@ def normalize(event, source, checked):
         result["note"] = str(event["note"])[:300]
     if "validUntil" in event:
         result["validUntil"] = date.fromisoformat(event["validUntil"]).isoformat()
+    if source['id'] == discovery.SOURCE['id']:
+        reviewed = discovery.published_fields(event)
+        for key in ('organizer', 'checked', 'verified_at', 'expires_at', 'provenance',
+                    'registry_id', 'source_url', 'identity_url', 'evidence_url'):
+            result[key] = reviewed[key]
     if kind == "jummah" and "validUntil" not in result:
         raise ValueError("Friday times need an explicit validity date")
     identity = str(event.get("id") or "|".join(str(result[k]) for k in
@@ -96,8 +105,10 @@ def snapshots(catalog):
         return {}
     if catalog.get("version") == 2:
         return {s["id"]: {"last_success": s.get("last_success"),
+                          "snapshot_at": s.get("snapshot_at"),
                           "events": [e for e in catalog.get("events", []) if e.get("source_id") == s["id"]]}
-                for s in catalog.get("sources", []) if s.get("id") and s.get("last_success")}
+                for s in catalog.get("sources", []) if s.get("id") and
+                (s.get("last_success") or (s['id'] == discovery.SOURCE['id'] and s.get('snapshot_at')))}
     if catalog.get("checked") and isinstance(catalog.get("events"), list):
         return {"nbic": {"last_success": catalog["checked"], "events": [
             dict(e, start=e["date"], end=e["date"], state="NJ", tz="America/New_York", kind="local")
@@ -121,6 +132,8 @@ def validate_live_catalog(catalog):
             by_id[key] = source
             if source["last_success"] is not None:
                 stamp(source["last_success"])
+            if key == discovery.SOURCE['id']:
+                discovery.instant(source['snapshot_at'])
         for event in events:
             source = by_id[event["source_id"]]
             if not source["last_success"]:
@@ -167,9 +180,10 @@ def build_catalog(sources, fetcher, catalogs, now):
             continue
         for key, snapshot in candidates.items():
             try:
-                if stamp(snapshot["last_success"]) > now:
+                revision = 'snapshot_at' if key == discovery.SOURCE['id'] else 'last_success'
+                if stamp(snapshot[revision]) > now:
                     continue
-                if key not in previous or stamp(snapshot["last_success"]) > stamp(previous[key]["last_success"]):
+                if key not in previous or stamp(snapshot[revision]) > stamp(previous[key][revision]):
                     previous[key] = snapshot
             except (AttributeError, TypeError, ValueError):
                 continue
@@ -183,6 +197,8 @@ def build_catalog(sources, fetcher, catalogs, now):
                 raise ValueError("Adapter did not return a verified snapshot")
             events = [item for row in rows if (item := normalize(row, source, checked))]
             record.update(last_success=checked, status="ok")
+            if source['id'] == discovery.SOURCE['id']:
+                record['snapshot_at'] = checked
         except Exception as error:
             failure = failure_details(error)
             print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")
@@ -192,9 +208,17 @@ def build_catalog(sources, fetcher, catalogs, now):
                 try:
                     events = [item for row in old["events"] if (item := normalize(row, source, old["last_success"]))]
                     record["last_success"] = old["last_success"]
+                    if source['id'] == discovery.SOURCE['id']:
+                        record['snapshot_at'] = old['snapshot_at']
                 except (KeyError, TypeError, ValueError):
                     events = []
             record["message"] = "Organizer check unavailable. Confirm current details directly."
+        if source['id'] == discovery.SOURCE['id']:
+            record.setdefault('snapshot_at', None)
+            events = [event for event in events if discovery.eligible(event, now)]
+            record['last_success'] = min((event['checked'] for event in events), default=None)
+            if record['status'] == 'ok' and not events:
+                record['message'] = 'No current reviewed discovery events.'
         # Exact duplicates disappear even if an organizer gives them different IDs.
         unique = {}
         for event in events:
@@ -204,7 +228,43 @@ def build_catalog(sources, fetcher, catalogs, now):
         record["event_count"] = len(unique)
         result["sources"].append(record)
         result["events"].extend(unique.values())
+    result['events'] = deduplicate_sources(result['events'], result['sources'])
+    for source in result['sources']:
+        retained = [e for e in result['events'] if e['source_id'] == source['id']]
+        source['event_count'] = len(retained)
+        if source['id'] == discovery.SOURCE['id']:
+            source['last_success'] = min((event['checked'] for event in retained), default=None)
     result["events"].sort(key=lambda e: (e["start"], e["title"], e["source_id"]))
+    return result
+
+
+def deduplicate_sources(events, sources):
+    """Prefer current direct adapters to matching reviewed discovery records."""
+    by_source = {source['id']: source for source in sources}
+    def words(value):
+        return re.sub(r'[\W_]+', '', unicodedata.normalize('NFKC', value).casefold())
+    def keys(event):
+        result = {('facts', words(event['title']), event['start'], words(event['city']),
+                   words(event['venue']), words(event['time']))}
+        source_url = event.get('source_url') or by_source[event['source_id']]['url']
+        try:
+            url = discovery.canonical_url(event['url'])
+            # A shared calendar/homepage URL is not an event's canonical identity.
+            if url != discovery.canonical_url(source_url):
+                result.add(('url', url, event['start']))
+        except ValueError:
+            pass  # Existing adapters retain their own URL validation policy.
+        return result
+    result = [event for event in events if event['source_id'] != discovery.SOURCE['id']]
+    reviewed = sorted((event for event in events if event['source_id'] == discovery.SOURCE['id']),
+                      key=lambda event: event['checked'], reverse=True)
+    for event in reviewed:
+        matches = [old for old in result if keys(event) & keys(old)]
+        if any((old['source_id'] != discovery.SOURCE['id'] and by_source[old['source_id']]['status'] == 'ok')
+               or stamp(old['checked']) >= stamp(event['checked']) for old in matches):
+            continue
+        result = [old for old in result if old not in matches]
+        result.append(event)
     return result
 
 

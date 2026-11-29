@@ -28,6 +28,12 @@ scheduled workflow ran.
 
 ## Refresh and deployment
 
+Daily discovery at 8 a.m. Eastern searches beyond connected feeds for new public
+websites, social posts and events. Verified additions use the reviewed manifest
+and normal PR workflow. See [DISCOVERY.md](DISCOVERY.md). Each discovery event
+keeps its actual verification date and expires after seven days without a
+successful recheck; a build never makes old research look fresh.
+
 `.github/workflows/pages.yml` has one nightly schedule, **07:17 UTC** (2:17 a.m.
 Eastern Standard Time; 3:17 a.m. Eastern Daylight Time). GitHub may start scheduled
 runs later than their target minute. Pull requests run tests only. Main-branch
@@ -103,7 +109,7 @@ links are stored. No social account, attendee data, flyer or description is impo
 MCNJ uses explicitly listed dates through December 27, 2026 and prayer-relative
 timing. Unmapped venues are classified by their reviewed town, never guessed distance.
 The UECNJ session uses its explicit Zoom venue instead of its generic offline
-schema label. Add newly reviewed event URLs as organizers publish them.
+schema label. New reviewed URLs can also enter through the daily discovery manifest.
 
 Ummah's public New Jersey discovery page is reread nightly to find new listed
 programs. Online imports are limited to reviewed US hosts; physical listings
