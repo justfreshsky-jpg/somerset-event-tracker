@@ -15,7 +15,7 @@ def receipt(site, env):
         'event': env['GITHUB_EVENT_NAME'], 'commit': env['GITHUB_SHA'],
         'completed_at': catalog['generated_at'],
         'coverage': {'required': len(sources),
-                     'successful': sum(s['status'] == 'ok' and s.get('last_success') == catalog['generated_at'] for s in sources)},
+                     'successful': sum(s['status'] == 'ok' and s.get('snapshot_at' if s.get('id') == 'daily-discovery' else 'last_success') == catalog['generated_at'] for s in sources)},
         'files': {name: hashlib.sha256((site / name).read_bytes()).hexdigest() for name in FILES},
     }
 
