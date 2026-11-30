@@ -303,5 +303,60 @@
     "directory_only": true,
     "published_category": "Sunni (Traditional)",
     "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj"
+  },
+  {
+    "id": "carteret-islamic",
+    "name": "Carteret Islamic Center (Masjid Al-Islam)",
+    "city": "Carteret",
+    "address": "525 Roosevelt Avenue",
+    "url": "https://cicnj.net/",
+    "identity": "Carteret Islamic Center (Masjid Al-Islam)",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/93734-carteret-islamic-center-carteret-new-jersey"
+  },
+  {
+    "id": "monroe-islamic",
+    "name": "Monroe Islamic Center",
+    "city": "Jamesburg",
+    "address": "200 Buckelew Avenue",
+    "url": "https://monroeislamiccenter.org/",
+    "identity": "Monroe Islamic Center",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://muslimans.com/mosque/monroe-islamic-center-mic-jamesburg"
+  },
+  {
+    "id": "dibra-freehold",
+    "name": "Dibra Community Center (Albanian Community Center and Mosque)",
+    "city": "Freehold",
+    "address": "98 West Main Street",
+    "url": "https://themasjidapp.org/en-us/dibra-community-center-of-nj",
+    "identity": "Dibra Community Center (Albanian Community Center and Mosque)",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84042125-albanian-community-center-and-mosque-freehold-new-jersey-united-states"
+  },
+  {
+    "id": "fatima-somerville",
+    "name": "Fatima Masjid of Somerville",
+    "city": "Somerville",
+    "address": "52 Southside Avenue",
+    "url": "https://www.fatimamasjid.org/",
+    "identity": "Fatima Masjid of Somerville",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://www.fatimamasjid.org/"
+  },
+  {
+    "id": "icsr",
+    "name": "Islamic Center of South River",
+    "city": "South River",
+    "address": "8 Thomas Street",
+    "url": "https://icsrnj.org/",
+    "identity": "Islamic Center of South River",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states"
   }
 ]
