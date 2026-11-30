@@ -37,7 +37,7 @@ class MosqueScopeTests(unittest.TestCase):
 
     def test_reviewed_non_mosque_hosts_can_publish_verified_discovery(self):
         events = [{'source_id': 'daily-discovery', 'source_url': 'https://' + host + '/'}
-                  for host in ('os.myna.org', 'icnaconvention.org')]
+                  for host in ('isna.net', 'icnaconvention.org')]
         catalog = m.apply({'events': events})
         self.assertEqual(catalog['events'], events)
         self.assertNotIn('mosque_scope', catalog)
@@ -53,19 +53,13 @@ class MosqueScopeTests(unittest.TestCase):
         self.assertEqual(catalog['events'], [])
         self.assertNotIn('mosque_scope', catalog)
 
-    def test_specific_online_program_does_not_approve_entire_host(self):
-        profile = next(p for p in m.ORGANIZERS if p['id'] == 'iltdp-online')
-        event = {'source_id': 'daily-discovery', 'source_url': 'https://uecnj.org/',
-                 'evidence_url': profile['identity_url'], 'kind': 'online'}
-        self.assertEqual(m.organizer_profile(event), profile)
-        self.assertEqual(m.organizer_profile({**event, 'evidence_url': m.canonical_url(profile['identity_url'])}), profile)
-        self.assertIsNone(m.organizer_profile({**event, 'evidence_url': 'https://uecnj.org/event/other/'}))
-        self.assertIsNone(m.organizer_profile({**event, 'kind': 'local'}))
-
-    def test_existing_non_mosque_adapters_remain_approved(self):
-        for source_id in ('myna', 'icna-national', 'iltdp-online'):
-            with self.subTest(source_id=source_id):
-                self.assertEqual(m.organizer_profile({'source_id': source_id})['id'], source_id)
+    def test_removed_publishers_cannot_return_from_cached_or_discovery_rows(self):
+        for source_id, host in [('iltdp-online','uecnj.org'),('mas-chicago','masconvention.org'),('msa-national','www.msanational.org'),('myna','os.myna.org')]:
+            self.assertIsNone(m.organizer_profile({'source_id':source_id}))
+            self.assertIsNone(m.organizer_profile({'source_id':'daily-discovery','source_url':'https://'+host+'/'}))
+        for source_id in ('isna','icna','icna-georgia','icna-national'):
+            self.assertEqual(m.organizer_profile({'source_id':source_id})['id'],source_id)
+        self.assertEqual(m.apply({'events':[{'source_id':'nbic','kind':'national'}, {'source_id':'icna-georgia','kind':'regional'}]})['events'],[{'source_id':'icna-georgia','kind':'regional'}])
 
     def test_mixed_source_uses_specific_venue_evidence(self):
         mcmc = m.evidence({'source_id': 'community-discovery', 'venue': 'MCMC, 1000 Hoes Lane East'})

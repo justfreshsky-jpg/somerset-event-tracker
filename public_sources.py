@@ -32,6 +32,8 @@ SOURCES = [
     {"id": "mcmc-jummah", "name": "MCMC Friday schedule", "url": "https://mcmcnj.org/wp-content/uploads/2025/12/Mcmc-Prayer-TT_2026_251127_pdf.pdf", "state": "NJ", "tz": "America/New_York"},
     {"id": "iceb-jummah", "name": "ICEB Friday schedule", "url": "https://www.icebnj.net/", "state": "NJ", "tz": "America/New_York"},
     {"id": "myna", "name": "Muslim Youth of North America", "url": "https://os.myna.org/embed/events", "state": "", "tz": "America/New_York"},
+    {"id": "isna", "name": "ISNA events", "url": "https://isna.net/upcoming-events", "state": "", "tz": "America/New_York"},
+    {"id": "icna-georgia", "name": "ICNA-MAS Southeast Convention", "url": "https://icnaga.org/", "state": "GA", "tz": "America/New_York"},
     {"id": "icna-national", "name": "ICNA-MAS Annual Convention", "url": "https://icnaconvention.org/", "state": "MD", "tz": "America/New_York"},
 ]
 SOURCES.extend(CENTRAL_MOSQUES)
@@ -43,7 +45,9 @@ SOURCES.extend(dict(source) for source in NATIONAL)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
 SOURCES.append(DISCOVERY)
-SOURCES = [source for source in SOURCES if not excluded(source)]
+# Do not spend daily reads on publishers outside the owner's selected scope.
+SOURCES = [source for source in SOURCES if not excluded(source) and source['id'] not in
+           {'myna', 'mas-chicago', 'msa-national', 'iltdp-online', 'darulislah'}]
 
 _robots = {}
 
@@ -69,7 +73,7 @@ def read_public(url, binary=False):
         "www.ichcnj.org", "www.mcscmasjid.org", "isbri.org", "tawheeddawahnj.org", "masjidullah-plainfield.org", "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
-        "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org", "mcnjonline.com"
+        "isna.net", "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org", "mcnjonline.com"
     }:
         raise ValueError("Unreviewed organizer endpoint")
     origin = parsed.scheme + "://" + parsed.netloc
@@ -222,9 +226,9 @@ def parse_convention(source_id, body, now):
     if re.search(r"(?:convention.{0,80}\b(?:cancelled|canceled|postponed|rescheduled)\b|\b(?:cancelled|canceled|postponed|rescheduled)\b.{0,80}convention)", text, re.I):
         return []
     if source_id == "icna-georgia":
-        if not re.search(r"18\s*(?:–|-|to)\s*20 December 2026", text, re.I) or "Duluth" not in text:
+        if not re.search(r"18\s*(?:–|-|to)\s*20 December 2026", text, re.I) or "Duluth" not in text or "Gas South Convention Center" not in text:
             raise ValueError("Convention dates or city changed; review required")
-        row = event("ICNA-MAS Southeast Convention", "2026-12-18", end="2026-12-20", kind="regional", state="GA", city="Duluth", url="https://icnaga.org/")
+        row = event("ICNA-MAS Southeast Convention", "2026-12-18", end="2026-12-20", kind="regional", state="GA", city="Duluth", venue="Gas South Convention Center, 6400 Sugarloaf Parkway", url="https://icnaga.org/")
     else:
         current_date = re.search(r'class="[^\"]*elementor-element-fd3062c\b[^\"]*"[^>]*>[\s\S]*?<h1\b[^>]*>([\s\S]*?)</h1>', body)
         current_venue = re.search(r'class="[^\"]*elementor-element-562567f\b[^\"]*"[^>]*>[\s\S]*?<h1\b[^>]*>([\s\S]*?)</h1>', body)
@@ -275,6 +279,9 @@ def fetch_events(source_id, now):
         return fetch_calendar(source_id, now, read_public)
     if source_id in {source["id"] for source in LISTINGS}:
         return fetch_listing(source_id, now, read_public)
+    if source_id == "isna":
+        from isna_source import fetch_isna
+        return fetch_isna(now, read_public)
     if source_id == "nbic":
         return fetch_nbic(now)
     if source_id == "iceb":

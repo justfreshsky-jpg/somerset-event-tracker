@@ -2,7 +2,7 @@
 
 A free, anonymous event finder for Central Jersey residents. The default view shows
 reviewed Central Jersey mosque and community events without city, device-location,
-or radius controls. Other tabs cover national gatherings, online programs and Central Jersey Jummah.
+or radius controls. Other tabs cover ISNA/ICNA regional and national gatherings, their online programs, and Central Jersey Jummah.
 
 Local venue towns are explicitly listed in `site/filters.js`; this is selected
 coverage, not a complete county or mosque directory. National and online programs
@@ -288,3 +288,14 @@ addresses. Suspended classes, missing years and conflicting Friday clocks are no
 converted into events. Official activity/event pages are reread daily where configured;
 image-only and login-only social announcements remain coverage gaps. This is a
 reviewed expansion, not a complete census of every Central Jersey mosque.
+
+## Current scope (November 30, 2026)
+
+Local events and Friday schedules are limited to reviewed Central Jersey mosques.
+Non-mosque programs are limited to ISNA and ICNA, including their jointly hosted
+conventions. ILTDP, standalone MAS/MSA programs and MYNA are outside this scope.
+The scope is enforced after cached-event recovery as well as for new discoveries.
+ISNA's public website bundle contains its literal upcoming-event list; the reader
+follows the current linked asset daily without executing JavaScript. Contradictory
+venue labels are omitted. Mobile tabs scroll within the page; organizer choices
+follow the selected tab, and mosque-directory names/towns are searchable.

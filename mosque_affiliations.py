@@ -16,7 +16,7 @@ def organizer_profile(event):
     if excluded(event):
         return None
     source_id = event.get('source_id')
-    host = urlsplit(event.get('source_url', '')).hostname
+    host = (urlsplit(event.get('source_url', '')).hostname or '').removeprefix('www.')
     for profile in ORGANIZERS:
         if source_id in profile['source_ids']:
             return profile
@@ -49,7 +49,7 @@ def evidence(event):
 def apply(catalog):
     kept = []
     for event in catalog['events']:
-        if not excluded(event) and (evidence(event) or organizer_profile(event)):
+        if not excluded(event) and (organizer_profile(event) or (evidence(event) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
             # Eligibility evidence stays in the publisher, including on fallback
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)
