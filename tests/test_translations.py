@@ -5,7 +5,7 @@ from translate_events import translate_catalog, chunks, LANGUAGES
 
 class Translations(unittest.TestCase):
     def test_exact_cache_links_changes_and_failure(self):
-        event = {'title': 'Family gathering', 'note': 'Register before Friday.',
+        event = {'title': 'Family gathering', 'note': 'Registration required.',
                  'url': 'https://example.org/event', 'start': '2026-12-04'}
         catalog = {'events': [copy.deepcopy(event), copy.deepcopy(event)]}
         calls = []
