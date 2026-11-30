@@ -58,7 +58,7 @@
   }
   const typeRules = {
     'Family & Youth': /family|youth|kids|children|mommy|tutor|junior/i,
-    'Education': /class|lecture|quran|qur.an|reading|writing|book|workshop|study|fiqh|hadith|learning/i,
+    'Education': /\bclass(?:es)?\b|lecture|quran|qur.an|reading|writing|book|workshop|study|fiqh|hadith|learning/i,
     'Culture & Social': /social|chai|suhba|meetup|breakfast|game|cocoa|gathering/i,
     'Festivals': /festival|bazaar|eid|celebration/i,
     'Sports & Wellness': /sport|soccer|pilates|martial|fitness|wellness|ping pong|taekwondo/i,
