@@ -192,13 +192,24 @@ facts remain coverage gaps.
 
 ## Languages
 
-The Language / Dil selector offers English, Turkish and Arabic interface text and dates.
-Arabic uses a right-to-left layout and Gregorian event dates.
-The choice is saved locally in the browser when storage is available; blocked
-storage does not prevent switching. Organizer titles, time wording, venue details
-and notes retain their original language, explicitly noted on the page. Source
-links and event filtering are the same in both languages. No translation service
-or external request is used.
+The language selector offers English, Turkish, Arabic and Urdu. Arabic and Urdu
+use right-to-left layouts and Gregorian event dates. The choice is saved locally.
+Titles and short organizer notes are automatically translated during the existing
+daily public build with the MIT-licensed `facebook/m2m100_418M` model, pinned to
+an exact revision. Inference runs locally on the standard public GitHub Actions
+runner, which is free; no paid API, inference subscription, or visitor translation
+request is used. Only public catalog text is processed. Venue names, source URLs,
+dates and organizer identities remain unchanged. Every translated card labels the
+machine translation and offers original text; original links remain authoritative.
+
+Only exact text matches reuse a small translation cache. Changed text is translated
+again, and new events are included automatically. Missing/failed translations
+show the original with an explicit notice and retry on the next build. The build
+has a bounded translation budget and never truncates long source notes silently.
+Translation is an aid, not verification of event facts or a human-reviewed rendition.
+The event catalog integrity receipt covers the translated fields too. Models are
+not stored in Actions cache or deployed; only the small current-text result cache
+is retained. The publisher remains on its existing 14:17 UTC schedule.
 
 Mosque eligibility remains enforced by the publisher using the reviewed affiliation
 registry. Affiliation classifications, evidence badges and review counts are not
