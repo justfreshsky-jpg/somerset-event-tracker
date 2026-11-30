@@ -60,11 +60,17 @@ research supplies public search leads and exact excerpts; the publisher opens th
 actual announcement and independently verifies the facts. The 20-candidate
 research batch is a quota bound, not the catalog's event limit: direct calendar
 readers independently collect their published occurrences. The research target is
-8 local, 4 regional, 4 national and 4 online leads, with unused slots reallocated.
+12 local, 4 regional, 2 national and 2 online leads, with unused slots reallocated.
 It follows public website, social, community and registration links, rotates towns
 and organizers, and looks for an official text/calendar counterpart to inaccessible
 or image-only announcements. Search snippets alone are insufficient evidence.
 No one-time sweep can establish that every available internet event was captured.
+The existing flow prioritizes the eight reviewed mosques' official websites and
+their linked public social accounts every day. It explicitly searches for community,
+cultural, family, educational and festival programs, including bazaars, picnics,
+sports, tutoring, workshops, book clubs, trips, volunteering and charity events.
+Other regional, national and online research remains in the same run. A dated
+readable announcement is required; inaccessible social posts are leads, not facts.
 Source changes still use the branch/PR workflow. The local reviewed manifest is
 retained for deliberate corrections; rebuilding it never renews verification.
 

@@ -77,6 +77,7 @@ def parse_nbic(html, now):
                            time=f"{clock[1]}:{clock[2] or '00'} {clock[3].upper()}" if clock else "Confirm time with organizer"))
     if not recognized and not any(re.search(r"no upcoming events", row, re.I) for row in parser.rows):
         raise ValueError("Could not verify the organizer schedule")
+    events.extend(parse_community_sections(html, now, common))
     headings = Text({"h2", "h3", "h4"})
     headings.feed(html)
     friday = next((row for row in headings.rows if re.fullmatch(r"Jum(?:aa|mah|uah|a)\s+[\d: &apmAPM.]+", row)), None)
@@ -87,6 +88,44 @@ def parse_nbic(html, now):
                            end=date.isoformat(), kind="jummah", time=times + " · confirm with organizer",
                            validUntil=date.isoformat()))
     return events
+
+
+def parse_community_sections(html, now, common):
+    """Read explicit dates in the reviewed on-site meetup sections only."""
+    today = now.astimezone(ZONE).date()
+    rows = []
+    headings = list(re.finditer(r'<h[234]\b[^>]*>([\s\S]*?)</h[234]>', html, re.I))
+    for index, heading in enumerate(headings):
+        label = Text({'h3'})
+        label.feed('<h3>' + heading[1] + '</h3>')
+        title = label.rows[0] if label.rows else ''
+        if title not in {'Convert Meetups', 'Suhba'}:
+            continue
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(html)
+        content = Text({'p'})
+        content.feed(html[heading.end():end])
+        text = ' '.join(content.rows)
+        if re.search(r'cancel|postpone|reschedul|off.site|virtual|zoom|\btrip\b', text, re.I):
+            continue
+        clocks = set(re.findall(r'@(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap]m)\b', text, re.I))
+        if len(clocks) != 1:
+            continue
+        hour, minute, meridiem = next(iter(clocks))
+        timing = f'{hour}:{minute or "00"} {meridiem.upper()}'
+        for match in re.finditer(r'\b([A-Z][a-z]{2}) (\d{1,2})(?:\s*&\s*(\d{1,2}))?(?:,? (20\d\d))?\b', text):
+            month, first, second, year = match.groups()
+            # The reviewed yearless homepage schedule is Fall 2026, not a
+            # perpetual recurrence or permission to roll dates into next year.
+            for day in (first, second):
+                if not day:
+                    continue
+                date = datetime.strptime(f'{month} {day} {year or "2026"}', '%b %d %Y').date()
+                if not today <= date <= today + timedelta(days=59):
+                    continue
+                name = 'Suhba for young professionals' if title == 'Suhba' else title
+                rows.append(dict(common, id=f'nbic:{date}:{name.casefold()}', title=name,
+                                 start=date.isoformat(), end=date.isoformat(), kind='local', time=timing))
+    return rows
 
 
 def fetch_nbic(now):

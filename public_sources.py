@@ -16,6 +16,8 @@ from calendar_sources import SOURCES as CALENDARS, fetch_calendar
 from community_sources import SOURCES as COMMUNITY, fetch_community, HEDGES_FORM
 from mosque_sources import SOURCES as MOSQUES, fetch_mosque
 from national_sources import SOURCES as NATIONAL, fetch_national
+from local_program_sources import fetch_iceb_calendar
+from mosque_program_sources import MCNJ_URL, fetch_mcnj_events
 from discovery import SOURCE as DISCOVERY, load_manifest
 
 AGENT = "FreshSkyEventTracker/1.0 (+https://justfreshsky-jpg.github.io/somerset-event-tracker/)"
@@ -24,6 +26,7 @@ SOURCES = [
     {"id": "nbic", "name": "New Brunswick Islamic Center", "url": "https://www.nbic.org/", "state": "NJ", "tz": "America/New_York"},
     {"id": "mcmc", "name": "Muslim Center of Middlesex County", "url": "https://mcmcnj.org/events-calendar/", "state": "NJ", "tz": "America/New_York"},
     {"id": "iceb", "name": "Islamic Center of East Brunswick", "url": "https://www.icebnj.net/events/", "state": "NJ", "tz": "America/New_York"},
+    {"id": "mcnj-website", "name": "Muslim Community of New Jersey", "url": MCNJ_URL, "state": "NJ", "tz": "America/New_York"},
     {"id": "mcmc-jummah", "name": "MCMC Friday schedule", "url": "https://mcmcnj.org/wp-content/uploads/2025/12/Mcmc-Prayer-TT_2026_251127_pdf.pdf", "state": "NJ", "tz": "America/New_York"},
     {"id": "iceb-jummah", "name": "ICEB Friday schedule", "url": "https://www.icebnj.net/", "state": "NJ", "tz": "America/New_York"},
     {"id": "myna", "name": "Muslim Youth of North America", "url": "https://os.myna.org/embed/events", "state": "", "tz": "America/New_York"},
@@ -62,7 +65,7 @@ def read_public(url, binary=False):
         "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
-        "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org"
+        "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org", "mcnjonline.com"
     }:
         raise ValueError("Unreviewed organizer endpoint")
     origin = parsed.scheme + "://" + parsed.netloc
@@ -168,7 +171,7 @@ def parse_iceb(body, now):
         if start < now.astimezone(ZoneInfo("America/New_York")).date():
             continue
         timing = field("time") or "Confirm time with organizer"
-        relative = re.search(r"After\s+['’]?(Asr|Isha|Maghrib|Maghreb)\b", plain(link[2]), re.I)
+        relative = re.search(r"After\s+['’]?(Fajr|Asr|Isha|Maghrib|Maghreb)\b", plain(link[2]), re.I)
         if relative:
             timing = "After " + relative[1] + " — confirm with organizer"
         row = event(link[2], start.isoformat(), time=timing,
@@ -268,6 +271,10 @@ def fetch_events(source_id, now):
         return fetch_listing(source_id, now, read_public)
     if source_id == "nbic":
         return fetch_nbic(now)
+    if source_id == "iceb":
+        return fetch_iceb_calendar(now, read_public)
+    if source_id == "mcnj-website":
+        return fetch_mcnj_events(now, read_public)
     source = next((item for item in SOURCES if item["id"] == source_id), None)
     if not source:
         raise ValueError("Unknown organizer")

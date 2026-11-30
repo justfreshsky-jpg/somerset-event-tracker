@@ -143,6 +143,19 @@ public detail pages beyond its short first list. Up to 300 exact event links are
 checked with four workers; only actual published occurrences within 90 days are
 included. Removed pages are dropped and temporary failures retain the dated snapshot.
 
+ICEB's own pagination now supplies its dated youth, reading, family and educational
+programs beyond the first six cards. The reader follows only linked official pages,
+with a 20-page limit, four workers and a 60-day horizon. NBIC's reviewed community
+sections add explicitly listed convert meetups and young-professional gatherings;
+yearless dates remain confined to the reviewed Fall 2026 schedule.
+
+MCNJ's official event directory is checked daily for newly published festival,
+bazaar, family and community programs. It requires a full published date, clock
+time and reviewed venue, then checks the exact event page for title and cancellation
+notices. Old festivals are not rolled into another year. The directory had no
+current upcoming cards at the November 29 review. These improvements use the same
+daily publisher and do not change the geographic categories or interface grouping.
+
 ICMC's organizer page is checked for newly published Eventbrite listings each
 night, with reviewed later dates also included. A source's short first page no
 longer means keeping only the original three event URLs. All additions still
@@ -181,7 +194,10 @@ or external request is used.
 
 Mosque eligibility remains enforced by the publisher using the reviewed affiliation
 registry. Affiliation classifications, evidence badges and review counts are not
-shown in the public interface. Organizer event links remain visible.
+shown in the public interface or exported event JSON. The publisher also strips
+legacy affiliation fields from retained snapshots. Organizer event links remain
+visible. The reviewed registry is backend source configuration; it is not a secret
+store and the repository is public.
 
 ## Browsing
 

@@ -44,18 +44,18 @@ def evidence(event):
 
 
 def apply(catalog):
-    kept, held = [], {}
+    kept = []
     for event in catalog['events']:
-        link = evidence(event)
-        if link:
-            event['affiliation_url'] = link
-            event['affiliation_label'] = 'Zabihah: Sunni (Traditional)'
+        if evidence(event) or organizer_profile(event):
+            # Eligibility evidence stays in the publisher, including on fallback
+            # reads of older catalogs that carried these fields.
+            event.pop('affiliation_url', None)
+            event.pop('affiliation_label', None)
             kept.append(event)
-        elif organizer_profile(event):
-            kept.append(event)
-        else:
-            held[event['source_id']] = held.get(event['source_id'], 0) + 1
     catalog['events'] = kept
-    catalog['mosque_scope'] = {'reviewed_at': REGISTRY['reviewed_at'], 'held_for_affiliation_review': held,
-                              'basis': REGISTRY['basis']}
+    catalog.pop('mosque_scope', None)
+    for group in ('reasons', 'research_gaps'):
+        counts = catalog.get('discovery', {}).get(group, {})
+        if 'affiliation_review' in counts:
+            counts['organizer_review'] = counts.get('organizer_review', 0) + counts.pop('affiliation_review')
     return catalog

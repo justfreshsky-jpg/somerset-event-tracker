@@ -3,14 +3,31 @@ import mosque_affiliations as m
 
 
 class MosqueScopeTests(unittest.TestCase):
-    def test_known_mosque_has_attributed_link_and_unknown_is_held(self):
+    def test_known_mosque_is_kept_and_unknown_is_held_without_public_labels(self):
         catalog = {'events': [{'source_id': 'nbic'}, {'source_id': 'unknown'}, {'source_id': 'cair-nj'},
                               {'source_id': 'daily-discovery', 'source_url': 'https://www.icebnj.net/'},
                               {'source_id': 'daily-discovery', 'source_url': 'https://icebnj.net.fake.example/'}]}
         m.apply(catalog)
         self.assertEqual(len(catalog['events']), 3)
-        self.assertTrue(catalog['events'][0]['affiliation_url'].startswith('https://www.zabihah.com/mosques/'))
-        self.assertEqual(catalog['mosque_scope']['held_for_affiliation_review'], {'unknown': 1, 'daily-discovery': 1})
+        self.assertEqual([event['source_id'] for event in catalog['events']], ['nbic', 'cair-nj', 'daily-discovery'])
+        self.assertNotIn('mosque_scope', catalog)
+        self.assertTrue(all('affiliation_url' not in event and 'affiliation_label' not in event
+                            for event in catalog['events']))
+
+    def test_old_catalog_labels_are_removed_after_eligibility_check(self):
+        catalog = {'mosque_scope': {'basis': 'internal review'}, 'events': [
+            {'source_id': 'nbic', 'affiliation_url': 'https://www.zabihah.com/',
+             'affiliation_label': 'Sunni (Traditional)'}]}
+        m.apply(catalog)
+        self.assertEqual(catalog, {'events': [{'source_id': 'nbic'}]})
+
+    def test_discovery_diagnostics_do_not_publish_affiliation_review_counts(self):
+        catalog = {'events': [], 'discovery': {
+            'reasons': {'affiliation_review': 2, 'organizer_review': 1, 'date_unconfirmed': 3},
+            'research_gaps': {'affiliation_review': 4}}}
+        m.apply(catalog)
+        self.assertEqual(catalog['discovery']['reasons'], {'organizer_review': 3, 'date_unconfirmed': 3})
+        self.assertEqual(catalog['discovery']['research_gaps'], {'organizer_review': 4})
 
     def test_old_affiliation_claim_does_not_bypass_current_registry(self):
         catalog = {'events': [{'source_id': 'unknown', 'affiliation_url': 'https://www.zabihah.com/',
@@ -23,7 +40,7 @@ class MosqueScopeTests(unittest.TestCase):
                   for host in ('cair-nj.org', 'os.myna.org', 'icnaconvention.org')]
         catalog = m.apply({'events': events})
         self.assertEqual(catalog['events'], events)
-        self.assertEqual(catalog['mosque_scope']['held_for_affiliation_review'], {})
+        self.assertNotIn('mosque_scope', catalog)
         self.assertTrue(all('affiliation_label' not in event for event in events))
         self.assertEqual(m.organizer_profile(events[0])['identity_url'], 'https://cair-nj.org/events/')
         self.assertEqual(m.organizer_profile(events[0])['aliases'], ['CAIR-NJ'])
@@ -35,7 +52,7 @@ class MosqueScopeTests(unittest.TestCase):
                                'www.cair-nj.org', 'unknown-mosque.example', 'unknown-community.example')]
         catalog = m.apply({'events': events})
         self.assertEqual(catalog['events'], [])
-        self.assertEqual(catalog['mosque_scope']['held_for_affiliation_review'], {'daily-discovery': 5})
+        self.assertNotIn('mosque_scope', catalog)
 
     def test_specific_online_program_does_not_approve_entire_host(self):
         profile = next(p for p in m.ORGANIZERS if p['id'] == 'iltdp-online')
