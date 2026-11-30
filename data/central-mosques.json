@@ -303,5 +303,116 @@
     "directory_only": true,
     "published_category": "Sunni (Traditional)",
     "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj"
+  },
+  {
+    "id": "carteret-islamic",
+    "name": "Carteret Islamic Center (Masjid Al-Islam)",
+    "city": "Carteret",
+    "address": "525 Roosevelt Avenue",
+    "url": "https://cicnj.net/",
+    "identity": "Carteret Islamic Center (Masjid Al-Islam)",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/93734-carteret-islamic-center-carteret-new-jersey"
+  },
+  {
+    "id": "monroe-islamic",
+    "name": "Monroe Islamic Center",
+    "city": "Jamesburg",
+    "address": "200 Buckelew Avenue",
+    "url": "https://monroeislamiccenter.org/",
+    "identity": "Monroe Islamic Center",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://muslimans.com/mosque/monroe-islamic-center-mic-jamesburg"
+  },
+  {
+    "id": "dibra-freehold",
+    "name": "Dibra Community Center (Albanian Community Center and Mosque)",
+    "city": "Freehold",
+    "address": "98 West Main Street",
+    "url": "https://themasjidapp.org/en-us/dibra-community-center-of-nj",
+    "identity": "Dibra Community Center (Albanian Community Center and Mosque)",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84042125-albanian-community-center-and-mosque-freehold-new-jersey-united-states"
+  },
+  {
+    "id": "fatima-somerville",
+    "name": "Fatima Masjid of Somerville",
+    "city": "Somerville",
+    "address": "52 Southside Avenue",
+    "url": "https://www.fatimamasjid.org/",
+    "identity": "Fatima Masjid of Somerville",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://www.fatimamasjid.org/"
+  },
+  {
+    "id": "icsr",
+    "name": "Islamic Center of South River",
+    "city": "South River",
+    "address": "8 Thomas Street",
+    "url": "https://icsrnj.org/",
+    "identity": "Islamic Center of South River",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states"
+  },
+  {
+    "id": "alfalah-bridgewater",
+    "name": "Al Falah Center",
+    "url": "https://www.alfalahcenter.org/",
+    "city": "Bridgewater",
+    "address": "881 Route 206",
+    "identity": "Al Falah Center",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84077191-al-falah-center-bridgewater-twp-new-jersey-united-states"
+  },
+  {
+    "id": "jamia-edison",
+    "name": "Jamia Musallah (Edison Muslim Community Center)",
+    "url": "https://themasjidapp.org/en-us/jamia-musallah-slmanj-edison",
+    "city": "Edison",
+    "address": "157 Plainfield Avenue",
+    "identity": "Jamia Musallah",
+    "directory_only": true,
+    "published_category": "Sunni (Prayers Connect); Nondenominational (Zabihah)",
+    "evidence_url": "https://prayersconnect.com/mosques/79864-jamia-musallah-edison-new-jersey-united-states"
+  },
+  {
+    "id": "sadar-parlin",
+    "name": "Masjid Sadar & Community Center",
+    "url": "https://masjidsadar.com/",
+    "city": "Parlin",
+    "address": "216 Ernston Road",
+    "identity": "Masjid Sadar",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84016689-masjid-sadar-community-center-parlin-new-jersey-undefined"
+  },
+  {
+    "id": "iqra-piscataway",
+    "name": "Iqra Academy",
+    "url": "https://iqraacademynj.org/",
+    "city": "Piscataway",
+    "address": "1032 Stelton Road, Suite 102",
+    "identity": "IQRA Academy",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://web.prayersconnect.com/mosques/84063655-iqra-academy-piscataway-new-jersey-united-states"
+  },
+  {
+    "id": "dawah-metuchen",
+    "name": "Dawah Education Academy",
+    "url": "https://prayersconnect.com/mosques/84060496-dawah-education-academy-metuchen-new-jersey-united-states",
+    "city": "Metuchen",
+    "address": "Durham Avenue",
+    "identity": "Dawah Education Academy",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84060496-dawah-education-academy-metuchen-new-jersey-united-states",
+    "address_note": "Directory sources disagree between 212 and 213 Durham Avenue; consult linked details."
   }
 ]
