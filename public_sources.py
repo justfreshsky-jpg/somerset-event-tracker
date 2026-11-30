@@ -66,7 +66,7 @@ def read_public(url, binary=False):
     if parsed.hostname == 'docs.google.com' and url != HEDGES_FORM:
         raise ValueError('Unreviewed public registration page')
     if parsed.scheme != "https" or parsed.hostname not in {
-        "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
+        "www.ichcnj.org", "www.mcscmasjid.org", "isbri.org", "tawheeddawahnj.org", "masjidullah-plainfield.org", "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
         "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org", "mcnjonline.com"

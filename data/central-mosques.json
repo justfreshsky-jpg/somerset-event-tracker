@@ -6,7 +6,7 @@
     "city": "Monmouth Junction",
     "address": "4145 Route 1 South",
     "identity": "Islamic Society of Central Jersey",
-    "friday_pattern": "Jumu['\u2019]ah Khutbahs\\s+(\\d{1,2}:\\d{2}\\s*PM)\\s+(\\d{1,2}:\\d{2}\\s*PM)"
+    "friday_pattern": "Jumu['’]ah Khutbahs\\s+(\\d{1,2}:\\d{2}\\s*PM)\\s+(\\d{1,2}:\\d{2}\\s*PM)"
   },
   {
     "id": "dinj",
@@ -23,7 +23,7 @@
     "city": "Middletown",
     "address": "496 Red Hill Road",
     "identity": "ISLAMIC SOCIETY OF MONMOUTH COUNTY",
-    "friday_pattern": "1ST JUMU[\u2019']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\s+2ND JUMU[\u2019']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)"
+    "friday_pattern": "1ST JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\s+2ND JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)"
   },
   {
     "id": "icmc-mercer",
@@ -88,6 +88,159 @@
         2,
         "5:30 pm"
       ]
+    ]
+  },
+  {
+    "id": "mcsc",
+    "name": "Muslim Center of Somerset County",
+    "url": "https://www.mcscmasjid.org/",
+    "city": "Hillsborough",
+    "address": "26 New Amwell Road",
+    "identity": "Muslim Center of Somerset County",
+    "extra_pages": [
+      "https://www.mcscmasjid.org/breakfastclub.html"
+    ]
+  },
+  {
+    "id": "isbr",
+    "name": "Islamic Society of Basking Ridge",
+    "url": "https://isbri.org/",
+    "city": "Basking Ridge",
+    "address": "124 Church Street",
+    "identity": "Islamic Society of Basking Ridge",
+    "read_url": "https://isbri.org/services/prayers/",
+    "extra_pages": [
+      "https://isbri.org/events/"
+    ],
+    "friday_pattern": "Jummah Prayer\\s+(First Adhan: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s*[–-]\\s*(Iqamah: \\d{1,2}:\\d{2} PM)"
+  },
+  {
+    "id": "tawheed-edison",
+    "name": "Tawheed Dawah Center",
+    "url": "https://tawheeddawahnj.org/",
+    "city": "Edison",
+    "address": "6 Kilmer Road",
+    "identity": "6 Kilmer Road"
+  },
+  {
+    "id": "masjidullah-plainfield",
+    "name": "Masjidullah Plainfield",
+    "url": "https://masjidullah-plainfield.org/",
+    "city": "Plainfield",
+    "address": "321 Grant Avenue",
+    "identity": "321 GRANT AVENUE",
+    "extra_pages": [
+      "https://masjidullah-plainfield.org/activities"
+    ]
+  },
+  {
+    "id": "nbic",
+    "name": "New Brunswick Islamic Center",
+    "url": "https://nbic.org/",
+    "city": "North Brunswick",
+    "address": "1330 Livingston Avenue",
+    "directory_only": true
+  },
+  {
+    "id": "mcmc",
+    "name": "Muslim Center of Middlesex County",
+    "url": "https://mcmcnj.org/",
+    "city": "Piscataway",
+    "address": "1000 Hoes Lane East",
+    "directory_only": true
+  },
+  {
+    "id": "iceb",
+    "name": "Islamic Center of East Brunswick",
+    "url": "https://www.icebnj.net/",
+    "city": "East Brunswick",
+    "address": "402 New Brunswick Avenue",
+    "directory_only": true
+  },
+  {
+    "id": "mcgp",
+    "name": "Muslim Center of Greater Princeton",
+    "url": "https://www.themuslimcenter.org/",
+    "city": "West Windsor",
+    "address": "2030 Old Trenton Road",
+    "directory_only": true
+  },
+  {
+    "id": "mcnj",
+    "name": "Muslim Community of New Jersey",
+    "url": "https://mcnjonline.com/",
+    "city": "Fords",
+    "address": "15 South 2nd Street",
+    "directory_only": true
+  },
+  {
+    "id": "alwali",
+    "name": "Masjid Al-Wali",
+    "url": "https://masjidalwali.org/",
+    "city": "Edison",
+    "address": "10 Olsen Avenue",
+    "directory_only": true
+  },
+  {
+    "id": "ichc",
+    "name": "Islamic Center of Hunterdon County",
+    "url": "https://www.ichcnj.org/",
+    "city": "Flemington",
+    "address": "304 NJ-12",
+    "identity": "Islamic Center of Hunterdon County",
+    "weekly_sections": [
+      {
+        "day": "Sunday",
+        "weekday": 6,
+        "programs": [
+          [
+            "Adult Arabic Classes",
+            "10:00 am"
+          ],
+          [
+            "Adult Spanish Classes",
+            "11:15 am"
+          ]
+        ]
+      },
+      {
+        "day": "Monday",
+        "weekday": 0,
+        "programs": [
+          [
+            "Men's Revert Class",
+            "6:00 pm"
+          ],
+          [
+            "Quran Class",
+            "7:00 pm"
+          ]
+        ]
+      },
+      {
+        "day": "Tuesday",
+        "weekday": 1,
+        "programs": [
+          [
+            "Arabic Class",
+            "6:30-8:30 pm"
+          ]
+        ]
+      },
+      {
+        "day": "Thursday",
+        "weekday": 3,
+        "programs": [
+          [
+            "Sister's Quran Club",
+            "6:00-7:00 pm"
+          ],
+          [
+            "Arabic Class",
+            "6:30-8:30 pm"
+          ]
+        ]
+      }
     ]
   }
 ]

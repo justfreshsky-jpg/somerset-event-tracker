@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 MOSQUES = json.loads((Path(__file__).parent / 'data/central-mosques.json').read_text())
-SOURCES = [dict(id=m['id'], name=m['name'], url=m['url'], state='NJ', tz='America/New_York') for m in MOSQUES]
+SOURCES = [dict(id=m['id'], name=m['name'], url=m['url'], state='NJ', tz='America/New_York') for m in MOSQUES if not m.get('directory_only')]
 
 
 def fetch_mosque(source_id, now, read):
@@ -25,7 +25,7 @@ def fetch_mosque(source_id, now, read):
         match = re.search(m['friday_pattern'], text, re.I)
         if not match:
             raise ValueError('Friday schedule needs review')
-        row = event('Jummah', friday.isoformat(), time=' · '.join(match.groups()), kind='jummah', city=m['city'], venue=m['address'], url=m['url'])
+        row = event('Jummah', friday.isoformat(), time=' · '.join(match.groups()), kind='jummah', city=m['city'], venue=m['address'], url=m.get('read_url', m['url']))
         row['validUntil'] = friday.isoformat()
         rows.append(row)
     for title, days, weekday, clock in m.get('recurring', []):
@@ -36,6 +36,25 @@ def fetch_mosque(source_id, now, read):
             row = event(title, day.isoformat(), time=clock, city=m['city'], venue=m['address'], url=m.get('read_url',m['url']))
             row['note'] = 'Regular schedule projection from the organizer’s current activities page; confirm before attending.'
             rows.append(row)
+    if m.get('weekly_sections'):
+        schedule = re.search(r'schedule for ichc (20\d{2})(.*?)Imam Salman', text, re.I)
+        if not schedule:
+            raise ValueError('Dated weekly schedule unavailable')
+        year = int(schedule[1])
+        for section in m['weekly_sections']:
+            block = re.search(section['day'] + r':(.*?)(?=Sunday:|Monday:|Tuesday:|Wednesday:|Thursday:|Friday:|Saturday:|$)', schedule[2], re.I)
+            if not block:
+                raise ValueError('Weekly schedule section unavailable')
+            for title, clock in section['programs']:
+                if not re.search(re.escape(clock) + r'\s+' + re.escape(title) + r'(?=\s|$)', block[1], re.I):
+                    continue
+                for offset in range(35):
+                    day = today + timedelta(days=offset)
+                    if day.year != year or day.weekday() != section['weekday']:
+                        continue
+                    row = event(title, day.isoformat(), time=clock, city=m['city'], venue=m['address'], url=m['url'])
+                    row['note'] = 'Regular schedule projection from the organizer’s current activities page; confirm before attending.'
+                    rows.append(row)
     # Only explicit structured occurrences qualify. Image-only announcements
     # remain source links, not invented dates or recurring events.
     def walk(item):
@@ -44,6 +63,8 @@ def fetch_mosque(source_id, now, read):
         elif isinstance(item, dict):
             if item.get('@type') == 'Event': yield item
             if '@graph' in item: yield from walk(item['@graph'])
+    for extra in m.get('extra_pages', []):
+        body += '\n' + read(extra)
     links = sorted({urljoin(m['url'], link) for link in re.findall(r'href=[\"\']([^\"\']+)[\"\']', body) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
     links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname][:6]
     pages = body

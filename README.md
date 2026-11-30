@@ -277,3 +277,15 @@ are labeled as schedule projections. Up to six linked event/program detail pages
 per added site are checked. Missing or changed Friday markup fails visibly.
 Image-only posters, inaccessible social posts and unclear directory identities
 remain gaps. This is expanding coverage, not a census of every mosque.
+
+The next Central Jersey expansion adds MCSC (Hillsborough), ISBR (Basking Ridge),
+Tawheed Dawah Center (Edison), Masjidullah (Plainfield), and ICHC (Flemington) to
+the existing daily publisher. The directory also includes six already-monitored
+communities that were missing from its website list; their readers are not duplicated.
+ISBR's official prayer page supplies labeled Friday adhan/khutbah/iqamah times.
+ICHC's explicitly dated 2026 weekly schedule supplies bounded, labeled projections
+only within that year. Current organizer addresses take precedence over old directory
+addresses. Suspended classes, missing years and conflicting Friday clocks are not
+converted into events. Official activity/event pages are reread daily where configured;
+image-only and login-only social announcements remain coverage gaps. This is a
+reviewed expansion, not a complete census of every Central Jersey mosque.

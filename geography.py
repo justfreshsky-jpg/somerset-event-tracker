@@ -1,4 +1,4 @@
-CENTRAL_TOWNS = set(['Somerset', 'Franklin Township', 'New Brunswick', 'North Brunswick',
+CENTRAL_TOWNS = set(['Basking Ridge', 'Plainfield', 'Somerset', 'Franklin Township', 'New Brunswick', 'North Brunswick',
     'Piscataway', 'East Brunswick', 'South Brunswick', 'South Brunswick Township', 'Monmouth Junction',
     'Woodbridge Township', 'Fords', 'Edison', 'Bridgewater', 'Somerville', 'Hillsborough', 'Princeton',
     'Trenton', 'Lawrenceville', 'Hamilton', 'West Windsor', 'West Windsor Township', 'Princeton Junction',

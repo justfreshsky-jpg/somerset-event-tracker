@@ -157,6 +157,56 @@
       ],
       "category": "Sunni (Traditional)",
       "evidence_url": "https://www.zabihah.com/mosques/133c7eb4-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ewing-trenton-nj"
+    },
+    {
+      "id": "mcsc",
+      "name": "Muslim Center of Somerset County",
+      "official_host": "mcscmasjid.org",
+      "source_ids": [
+        "mcsc"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133b1e30-776a-11ef-95ae-6045bdeb9f57/muslim-center-of-somerset-county-somerville-nj"
+    },
+    {
+      "id": "isbr",
+      "name": "Islamic Society of Basking Ridge",
+      "official_host": "isbri.org",
+      "source_ids": [
+        "isbr"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/135a8805-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-basking-ridge-basking-ridge-nj"
+    },
+    {
+      "id": "tawheed-edison",
+      "name": "Tawheed Dawah Center",
+      "official_host": "tawheeddawahnj.org",
+      "source_ids": [
+        "tawheed-edison"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/cb77d096-a452-4b07-a747-c585bc8a6b47/tawheed-daawah-center-edison-nj"
+    },
+    {
+      "id": "masjidullah-plainfield",
+      "name": "Masjidullah Plainfield",
+      "official_host": "masjidullah-plainfield.org",
+      "source_ids": [
+        "masjidullah-plainfield"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1344e0d1-776a-11ef-95ae-6045bdeb9f57/masjid-ullah-muhammad-plainfield-nj"
+    },
+    {
+      "id": "ichc",
+      "name": "Islamic Center of Hunterdon County",
+      "official_host": "ichcnj.org",
+      "source_ids": [
+        "ichc"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/13426c30-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-hunterdon-county-flemington-nj"
     }
   ]
 }

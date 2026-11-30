@@ -1,6 +1,6 @@
 (function (root) {
   // Reviewed venue towns, not a distance boundary or a claim of complete coverage.
-  const centralTowns = new Set(['Somerset', 'Franklin Township', 'New Brunswick', 'North Brunswick',
+  const centralTowns = new Set(['Basking Ridge', 'Plainfield', 'Somerset', 'Franklin Township', 'New Brunswick', 'North Brunswick',
     'Piscataway', 'East Brunswick', 'South Brunswick', 'South Brunswick Township', 'Monmouth Junction',
     'Woodbridge Township', 'Fords', 'Edison', 'Bridgewater', 'Somerville', 'Hillsborough', 'Princeton',
     'Trenton', 'Lawrenceville', 'Hamilton', 'West Windsor', 'West Windsor Township', 'Princeton Junction',
