@@ -21,7 +21,6 @@ const Turkish = {
   "More public events and mosque directories": "Diğer etkinlikler ve cami rehberleri",
   "Ummah: New Jersey event discovery": "Ummah: New Jersey etkinliklerini keşfedin",
   "UmmahX community posts and events": "UmmahX topluluk duyuruları ve etkinlikleri",
-  "Zabihah: ISCJ mosque directory entry": "Zabihah: ISCJ cami kaydı",
   "ISCJ official website and social links": "ISCJ resmî sitesi ve sosyal medya bağlantıları",
   "Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.": "Rehberler düzenleyenleri bulmaya yardımcı olur; rehber kaydı tek başına bir etkinliği doğrulamaz. Yeni duyurular, kayıt ve değişiklikler için düzenleyenlerin bağlantılarını takip edin.",
   "Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.": "Yola çıkmadan önce saatleri, kayıt koşullarını, erişilebilirliği ve son dakika değişikliklerini düzenleyenden teyit edin. Saatler etkinliğin yerel saat dilimine göredir.",
@@ -32,7 +31,6 @@ const Turkish = {
   "Checked ": "Kontrol: ",
   "Join online": "Çevrim içi katılın",
   "All listings for our community": "Topluluğumuz için tüm etkinlikler",
-  "Selected traditional Sunni mosque and community events in Central Jersey. Mosque cards link to directory evidence. No radius needed.": "Central Jersey’de geleneksel Sünni olarak listelenen camilerden ve topluluktan seçilmiş etkinlikler. Cami kartlarında rehber kaynağına bağlantı bulunur. Mesafe sınırı uygulanmaz.",
   "Other New Jersey and Mid-Atlantic events worth considering for a trip.": "New Jersey’nin diğer bölgelerinde ve Orta Atlantik eyaletlerinde ziyaret edebileceğiniz etkinlikler.",
   "National gatherings open to visitors from Central Jersey.": "Central Jersey’den katılımcılara açık, ülke genelindeki buluşmalar.",
   "Online programs you can join from Central Jersey. Check registration and session times.": "Central Jersey’den katılabileceğiniz çevrim içi programlar. Kayıt koşullarını ve oturum saatlerini kontrol edin.",
@@ -44,13 +42,10 @@ const Turkish = {
   "This organizer has not been verified recently. Confirm before travelling.": "Bu düzenleyenin bilgileri yakın zamanda doğrulanmadı. Yola çıkmadan önce teyit edin.",
   "For this Friday only. Check the organizer for changes.": "Yalnızca bu cuma için geçerlidir. Değişiklikleri düzenleyenden kontrol edin.",
   "View event and organizer details": "Etkinlik ve düzenleyen bilgileri",
-  "Mosque directory evidence": "Cami rehberi kaynağı",
-  "Zabihah: Sunni (Traditional)": "Zabihah: Sünni (Geleneksel)",
   "No verified online listings yet": "Henüz doğrulanmış çevrim içi etkinlik yok",
   "No current listings in this view": "Bu görünümde güncel etkinlik yok",
   "Our sources cover selected communities. This does not mean there are no events in your area.": "Kaynaklarımız seçilmiş toplulukları kapsar. Bu, bölgenizde hiç etkinlik olmadığı anlamına gelmez.",
   "Browse all verified listings": "Tüm doğrulanmış etkinliklere göz atın",
-  " listings held pending mosque-affiliation review. This is not a denomination judgment.": " kayıt, caminin dinî bağlılığına ilişkin kaynak incelemesi bekliyor. Bu bir mezhep değerlendirmesi değildir.",
   "Daily discovery data needs attention. Retained events keep their actual verification dates.": "Günlük keşif verileri incelenmeli. Saklanan etkinliklerin gerçek doğrulama tarihleri korunur.",
   "Events found through daily website and public social-media research. Each card shows its own verification date; unrechecked listings expire after seven days.": "Günlük web sitesi ve herkese açık sosyal medya araştırmasıyla bulunan etkinlikler. Her kart kendi doğrulama tarihini gösterir; yeniden kontrol edilmeyen kayıtlar yedi gün sonra kaldırılır.",
   "Latest check unavailable; any retained listings keep their original verification date.": "Son kontrol tamamlanamadı; saklanan kayıtların özgün doğrulama tarihi korunur.",
@@ -61,15 +56,78 @@ const Turkish = {
   "Latest successful check: ": "Son başarılı kontrol: ",
   "No successful check yet.": "Henüz başarılı kontrol yok.",
   "The catalog could not load. Please try again shortly.": "Etkinlik listesi yüklenemedi. Lütfen biraz sonra tekrar deneyin.",
-  "Event information is temporarily unavailable. Please check your organizer directly.": "Etkinlik bilgilerine geçici olarak ulaşılamıyor. Lütfen doğrudan düzenleyenden kontrol edin."
+  "Event information is temporarily unavailable. Please check your organizer directly.": "Etkinlik bilgilerine geçici olarak ulaşılamıyor. Lütfen doğrudan düzenleyenden kontrol edin.",
+  "Selected mosque and community events in Central Jersey. No radius needed.": "Central Jersey’de seçilmiş cami ve topluluk etkinlikleri. Mesafe sınırı uygulanmaz."
+};
+const Arabic = {
+  "Central Jersey Islamic events": "الفعاليات الإسلامية في وسط نيوجيرسي",
+  "Gather with your community": "التقوا بأفراد مجتمعكم",
+  "Islamic events for Central Jersey.": "فعاليات إسلامية في وسط نيوجيرسي.",
+  "Mosque programs and community gatherings close to home, plus regional trips, national gatherings and online events.": "برامج المساجد واللقاءات المجتمعية بالقرب منكم، إضافة إلى الفعاليات الإقليمية والوطنية والبرامج عبر الإنترنت.",
+  "For Central Jersey residents. Selected public sources; coverage is growing and is not complete.": "لسكان وسط نيوجيرسي. نعتمد على مصادر عامة مختارة؛ التغطية تتوسع ولا تشمل جميع الفعاليات.",
+  "Find events": "ابحث عن فعاليات",
+  "Browse": "تصفح",
+  "Central Jersey events": "فعاليات وسط نيوجيرسي",
+  "Regional trips": "فعاليات إقليمية",
+  "National gatherings": "لقاءات على مستوى البلاد",
+  "Online events": "فعاليات عبر الإنترنت",
+  "Central Jersey Jummah": "صلاة الجمعة في وسط نيوجيرسي",
+  "All community listings": "جميع فعاليات المجتمع",
+  "Checking the event catalog…": "جارٍ التحقق من قائمة الفعاليات…",
+  "Around Central Jersey": "في وسط نيوجيرسي وحولها",
+  "Event results": "نتائج الفعاليات",
+  "Loading events…": "جارٍ تحميل الفعاليات…",
+  "Organizers and coverage": "الجهات المنظمة ونطاق التغطية",
+  "Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.": "تركز التغطية المحلية على مجتمعات المساجد في وسط نيوجيرسي. تشمل الفعاليات الإقليمية مناطق أخرى من نيوجيرسي وولايات وسط الأطلسي. تُعرض البرامج الوطنية وعبر الإنترنت بشكل منفصل. تتضمن كل فعالية رابطًا إلى مصدرها العام.",
+  "More public events and mosque directories": "المزيد من الفعاليات العامة وأدلة المساجد",
+  "Ummah: New Jersey event discovery": "Ummah: اكتشف فعاليات نيوجيرسي",
+  "UmmahX community posts and events": "منشورات وفعاليات مجتمع UmmahX",
+  "ISCJ official website and social links": "موقع ISCJ الرسمي وروابط التواصل الاجتماعي",
+  "Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.": "تساعد الأدلة على اكتشاف الجهات المنظمة؛ إدراج الجهة في دليل لا يؤكد إقامة فعالية. اتبع روابط المنظمين للاطلاع على الإعلانات والتسجيل والتغييرات.",
+  "Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.": "تأكد من المواعيد والتسجيل وتسهيلات الوصول وأي تغييرات أخيرة مع الجهة المنظمة قبل الذهاب. الأوقات المعروضة بحسب التوقيت المحلي للفعالية.",
+  "Free to browse. No account or tracking cookies. No location permission needed.": "التصفح مجاني. لا حاجة إلى حساب أو ملفات تعريف ارتباط للتتبع أو إذن الوصول إلى الموقع الجغرافي.",
+  "Suggest an event or correction": "اقترح فعالية أو تصحيحًا",
+  "Event titles, times, venue details and organizer notes are shown in their original language.": "تُعرض عناوين الفعاليات ومعلومات الأوقات وتفاصيل الأماكن وملاحظات المنظمين بلغتها الأصلية.",
+  "No successful check yet": "لم يكتمل أي تحقق ناجح بعد",
+  "Checked ": "آخر تحقق: ",
+  "Join online": "انضم عبر الإنترنت",
+  "All listings for our community": "جميع الفعاليات لمجتمعنا",
+  "Other New Jersey and Mid-Atlantic events worth considering for a trip.": "فعاليات أخرى في نيوجيرسي وولايات وسط الأطلسي يمكن زيارتها.",
+  "National gatherings open to visitors from Central Jersey.": "لقاءات على مستوى البلاد متاحة للزوار من وسط نيوجيرسي.",
+  "Online programs you can join from Central Jersey. Check registration and session times.": "برامج عبر الإنترنت يمكنكم الانضمام إليها من وسط نيوجيرسي. تحققوا من التسجيل ومواعيد الجلسات.",
+  "Reviewed Central Jersey Friday schedules. Confirm with the mosque.": "مواعيد صلاة الجمعة في وسط نيوجيرسي التي تمت مراجعتها. يرجى التأكد من المسجد.",
+  "Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.": "فعاليات وسط نيوجيرسي والفعاليات الإقليمية والوطنية والبرامج عبر الإنترنت. لصلاة الجمعة عرض منفصل.",
+  "Online": "عبر الإنترنت",
+  "Rescheduled — confirm the updated details.": "تغير الموعد — يرجى تأكيد التفاصيل المحدّثة.",
+  "Latest organizer check unavailable. Confirm before travelling.": "تعذر التحقق مؤخرًا من معلومات المنظم. يرجى التأكد قبل الذهاب.",
+  "This organizer has not been verified recently. Confirm before travelling.": "لم يتم التحقق من معلومات هذا المنظم مؤخرًا. يرجى التأكد قبل الذهاب.",
+  "For this Friday only. Check the organizer for changes.": "لهذا الجمعة فقط. راجع الجهة المنظمة لمعرفة أي تغييرات.",
+  "View event and organizer details": "تفاصيل الفعالية والجهة المنظمة",
+  "No verified online listings yet": "لا توجد فعاليات مؤكدة عبر الإنترنت بعد",
+  "No current listings in this view": "لا توجد فعاليات حالية في هذا العرض",
+  "Our sources cover selected communities. This does not mean there are no events in your area.": "تغطي مصادرنا مجتمعات مختارة. هذا لا يعني عدم وجود فعاليات في منطقتكم.",
+  "Browse all verified listings": "تصفح جميع الفعاليات التي تم التحقق منها",
+  "Daily discovery data needs attention. Retained events keep their actual verification dates.": "تحتاج بيانات الاكتشاف اليومي إلى مراجعة. تحتفظ الفعاليات المحفوظة بتواريخ التحقق الفعلية.",
+  "Events found through daily website and public social-media research. Each card shows its own verification date; unrechecked listings expire after seven days.": "فعاليات اكتُشفت من خلال البحث اليومي في المواقع ومنشورات التواصل الاجتماعي العامة. تعرض كل بطاقة تاريخ التحقق الخاص بها؛ تُزال الفعاليات التي لم يُعَد التحقق منها بعد سبعة أيام.",
+  "Latest check unavailable; any retained listings keep their original verification date.": "تعذر إتمام آخر تحقق؛ تحتفظ الفعاليات المحفوظة بتاريخ التحقق الأصلي.",
+  "A fresh check is overdue. Confirm details with this organizer.": "تأخر التحقق من المعلومات. يرجى تأكيد التفاصيل مع هذه الجهة المنظمة.",
+  "Organizer checked successfully.": "تم التحقق من معلومات الجهة المنظمة بنجاح.",
+  " attention. Retained listings show when they were last verified.": " بحاجة إلى مراجعة. تُظهر الفعاليات المحفوظة تاريخ آخر تحقق منها.",
+  "Organizer checks run daily. ": "تُراجع معلومات الجهات المنظمة يوميًا. ",
+  "Latest successful check: ": "آخر تحقق ناجح: ",
+  "No successful check yet.": "لم يكتمل أي تحقق ناجح بعد.",
+  "The catalog could not load. Please try again shortly.": "تعذر تحميل قائمة الفعاليات. يرجى المحاولة مجددًا بعد قليل.",
+  "Event information is temporarily unavailable. Please check your organizer directly.": "معلومات الفعاليات غير متاحة مؤقتًا. يرجى مراجعة الجهة المنظمة مباشرة.",
+  "Selected mosque and community events in Central Jersey. No radius needed.": "فعاليات مختارة من المساجد والمجتمع في وسط نيوجيرسي. لا يُطبق حد للمسافة."
 };
 let language = 'en';
-try { if (localStorage.getItem('tracker-language') === 'tr') language = 'tr'; } catch {}
-const t = text => language === 'tr' ? (Turkish[text] || text) : text;
-const locale = () => language === 'tr' ? 'tr-TR' : 'en-US';
+try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar'].includes(saved)) language = saved; } catch {}
+const t = text => ({tr: Turkish, ar: Arabic}[language]?.[text] || text);
+const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory'}[language]);
 const originalText = new Map();
 function applyLanguage() {
   document.documentElement.lang = language;
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
   document.title = t('Central Jersey Islamic events');
   document.querySelectorAll('[data-i18n]').forEach(element => {
     if (!originalText.has(element)) originalText.set(element, element.textContent);

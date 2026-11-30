@@ -14,7 +14,7 @@ location permission, analytics, paid API or build framework is required.
 
 ```sh
 python3 -m unittest discover -s tests -v
-node --test tests/filters.cjs
+node --test tests/filters.cjs tests/languages.cjs
 node --check site/app.js
 node --check site/filters.js
 python3 -m http.server --bind 127.0.0.1 --directory site 8769
@@ -153,9 +153,14 @@ the tracker never submits that form. No social login or paid API is used.
 
 ## Languages
 
-The Language / Dil selector offers English and Turkish interface text and dates.
+The Language / Dil selector offers English, Turkish and Arabic interface text and dates.
+Arabic uses a right-to-left layout and Gregorian event dates.
 The choice is saved locally in the browser when storage is available; blocked
 storage does not prevent switching. Organizer titles, time wording, venue details
 and notes retain their original language, explicitly noted on the page. Source
 links and event filtering are the same in both languages. No translation service
 or external request is used.
+
+Mosque eligibility remains enforced by the publisher using the reviewed affiliation
+registry. Affiliation classifications, evidence badges and review counts are not
+shown in the public interface. Organizer event links remain visible.

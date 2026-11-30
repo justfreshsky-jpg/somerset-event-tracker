@@ -6,6 +6,7 @@ function node(tag, text, className) {
   const item = document.createElement(tag);
   item.textContent = text;
   if (className) item.className = className;
+  if (className?.split(' ').includes('original')) item.dir = 'auto';
   return item;
 }
 
@@ -23,7 +24,7 @@ function render() {
   const now = new Date();
   const titles = {central: t('Around Central Jersey'), regional: t('Regional trips'),
     national: t('National gatherings'), online: t('Join online'), jummah: t('Central Jersey Jummah'), all: t('All listings for our community')};
-  const notes = {central: t('Selected traditional Sunni mosque and community events in Central Jersey. Mosque cards link to directory evidence. No radius needed.'),
+  const notes = {central: t('Selected mosque and community events in Central Jersey. No radius needed.'),
     regional: t('Other New Jersey and Mid-Atlantic events worth considering for a trip.'),
     national: t('National gatherings open to visitors from Central Jersey.'),
     online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
@@ -32,7 +33,7 @@ function render() {
   get('view-title').textContent = titles[mode.value];
   get('view-note').textContent = notes[mode.value];
   const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now});
-  get('result-count').textContent = events.length + (language === 'tr' ? ' etkinlik' : events.length === 1 ? ' listing' : ' listings');
+  get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' listing' : ' listings');
   box.replaceChildren();
   for (const event of events) {
     const source = catalog.sources.find(item => item.id === event.source_id);
@@ -41,10 +42,10 @@ function render() {
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
-    card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', event.title));
+    card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', event.title, 'original'));
     const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
-    card.append(node('p', where, 'where'));
-    if (event.note) card.append(node('p', event.note, 'where'));
+    card.append(node('p', where, 'where original'));
+    if (event.note) card.append(node('p', event.note, 'where original'));
     if (event.status === 'rescheduled') card.append(node('p', t('Rescheduled — confirm the updated details.'), 'caution'));
     if (source?.status !== 'ok') {
       card.append(node('p', t('Latest organizer check unavailable. Confirm before travelling.'), 'caution'));
@@ -57,12 +58,7 @@ function render() {
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
-    if (event.affiliation_url) {
-      const affiliation = node('a', t(event.affiliation_label || 'Mosque directory evidence'));
-      affiliation.href = event.affiliation_url;
-      affiliation.rel = 'noreferrer';
-      card.append(node('br'), affiliation);
-    }
+
     box.append(card);
   }
   if (!events.length) {
@@ -87,8 +83,6 @@ function renderSources() {
     link.href = source.url;
     link.rel = 'noreferrer';
     entry.append(link, node('p', [source.state, checkedText(source.last_success)].filter(Boolean).join(' · ')));
-    const held = catalog.mosque_scope?.held_for_affiliation_review?.[source.id] || 0;
-    if (held) entry.append(node('p', held + t(' listings held pending mosque-affiliation review. This is not a denomination judgment.')));
     if (source.id === 'daily-discovery') {
       entry.append(node('p', source.status !== 'ok'
         ? t('Daily discovery data needs attention. Retained events keep their actual verification dates.')
@@ -107,14 +101,14 @@ function renderSources() {
   freshness.classList.toggle('warning', !!overdue.length);
   const times = catalog.sources.map(source => Date.parse(source.last_success)).filter(Number.isFinite);
   freshness.textContent = overdue.length
-    ? overdue.length + (language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
+    ? overdue.length + (language === 'ar' ? ' من فحوص المصادر' : language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
     : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
 }
 
 mode.onchange = render;
 
 get('language').onchange = () => {
-  language = get('language').value === 'tr' ? 'tr' : 'en';
+  language = ['en', 'tr', 'ar'].includes(get('language').value) ? get('language').value : 'en';
   try { localStorage.setItem('tracker-language', language); } catch {}
   applyLanguage();
   if (catalog) { renderSources(); render(); }
