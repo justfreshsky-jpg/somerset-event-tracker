@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Islamic events for Central Jersey residents: local mosques, national gatherings and online programs, with source links.">
   <title>Central Jersey Islamic events</title>
-  <link rel="stylesheet" href="style.css?v=20261130-visible-tabs">
+  <link rel="stylesheet" href="style.css?v=20261130-clear-details">
 </head>
 <body>
 <main>
@@ -26,9 +26,14 @@
       <button id="tab-online" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="online" data-i18n>Online events</button>
       <button id="tab-jummah" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="jummah" data-i18n>Central Jersey Jummah</button>
     </nav>
-    <label for="period"><span data-i18n>When</span><select id="period"><option value="all" data-i18n>All upcoming</option><option value="7" data-i18n>Next 7 days</option><option value="30" data-i18n>Next 30 days</option></select></label>
+    <label for="period"><span data-i18n>When</span><select id="period"><option value="all" data-i18n>All upcoming</option><option value="1" data-i18n>Today</option><option value="7" data-i18n>Next 7 days</option><option value="30" data-i18n>Next 30 days</option></select></label>
     <label for="event-type"><span data-i18n>Event type</span><select id="event-type"><option value="all" data-i18n>All types</option></select></label>
     <label for="organizer"><span data-i18n>Organizer</span><select id="organizer"><option value="all" data-i18n>All organizers</option></select></label>
+    <details class="more-filters"><summary data-i18n>More filters</summary><div class="filter-grid">
+      <label for="town"><span data-i18n>Town</span><select id="town"><option value="all" data-i18n>All towns</option></select></label>
+      <label for="audience"><span data-i18n>Audience mentioned</span><select id="audience"><option value="all" data-i18n>All audiences</option></select></label>
+      <p class="where" data-i18n>Audience filters use the published title. Confirm age limits and eligibility with the organizer.</p>
+    </div></details>
     <button id="clear" type="button" data-i18n>Clear filters</button>
   </section>
   <div id="freshness" class="status" role="status" data-i18n>Checking the event catalog…</div>
@@ -43,15 +48,16 @@
     <p><a href="https://www.iscj.org/" rel="noreferrer" data-i18n>ISCJ official website and social links</a></p>
     <p data-i18n>Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.</p>
   </details>
-  <footer>
+  <details id="coverage"><summary data-i18n>Website and social coverage</summary><p data-i18n>Readable pages do not mean complete event coverage. Blocked posts, image-only notices and unclear dates may be missing.</p><div id="coverage-list"></div></details>
+<footer>
     <p data-i18n>Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.</p>
     <p data-i18n>Free to browse. No account or tracking cookies. No location permission needed.</p>
     <div class="footer-links"><a href="mailto:admin@freshskyllc.org?subject=Event%20listing%20correction" data-i18n>Suggest an event or correction</a></div>
   </footer>
 </main>
 
-<script src="filters.js?v=20261130-mosque-scope-mobile"></script>
-<script src="i18n.js?v=20261130-mosque-scope-mobile"></script>
-<script src="app.js?v=20261130-visible-tabs"></script>
+<script src="filters.js?v=20261130-clear-details"></script>
+<script src="i18n.js?v=20261130-clear-details"></script>
+<script src="app.js?v=20261130-clear-details"></script>
 </body>
 </html>

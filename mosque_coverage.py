@@ -1,5 +1,6 @@
 """Daily public-page coverage, separate from verified event-source success."""
 import re
+from xml.etree import ElementTree
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin, urlsplit
 from central_mosques import MOSQUES
@@ -17,7 +18,11 @@ def inspect(url, read):
         text = plain(body)
         social = urlsplit(url).hostname in SOCIAL_HOSTS
         gated = social and bool(re.search(r'log in|login|sign in|sign up|temporarily blocked', text, re.I))
-        links = sorted({urljoin(url, u) for u in re.findall(r'<a\b[^>]*href=["\x27]([^"\x27]+)', body, re.I)
+        feed_links=[]
+        if body.lstrip().startswith(('<?xml','<rss','<feed')):
+            root=ElementTree.fromstring(body)
+            feed_links=[n.text.strip() for n in root.findall('./channel/item/link') if n.text]
+        links = sorted(set(feed_links) | {urljoin(url, u) for u in re.findall(r'<a\b[^>]*href=["\x27]([^"\x27]+)', body, re.I)
                         if u.startswith(('https://','/'))})
         links = [u for u in links if urlsplit(u).scheme == 'https' and not urlsplit(u).username
                  and not urlsplit(u).query and not urlsplit(u).fragment
@@ -25,7 +30,7 @@ def inspect(url, read):
         return {'url':url, 'status':'limited_social_access' if gated or social else 'script_or_empty_page' if len(text) < 160 else 'readable_page',
                 'event_coverage':'not_established_by_page_access',
                 'discovered_links':[u for u in links if urlsplit(u).hostname in SOCIAL_HOSTS or
-                                    re.search(r'event|calendar|program|activit|announcement', u,re.I)][:40]}
+                                    u in feed_links or re.search(r'event|calendar|program|activit|announcement', u,re.I)][:40]}
     except Exception as error:
         return {'url':url, 'status':'unavailable', 'reason':failure_details(error)}
 

@@ -128,7 +128,8 @@
       "https://www.youtube.com/channel/UC9zFqOq056KcMepZxkC_Y9w/videos"
     ],
     "audit_pages": [
-      "https://ismcnj.org/event-calendar/"
+      "https://ismcnj.org/event-calendar/",
+      "https://ismcnj.org/feed/"
     ],
     "extra_pages": [
       "https://ismcnj.org/event-calendar/"
@@ -181,7 +182,8 @@
       "https://www.icobnj.org/announcements/health-amp-wellness-62026",
       "https://www.icobnj.org/announcements/sisters-eid-get-together-6526",
       "https://www.icobnj.org/announcements/summer-camp-2026",
-      "https://www.icobnj.org/announcements/youth-mentorship-6726"
+      "https://www.icobnj.org/announcements/youth-mentorship-6726",
+      "https://www.icobnj.org/announcements?format=rss"
     ]
   },
   {
@@ -282,7 +284,8 @@
       "https://isbri.org/isbr-fajr-events/",
       "https://isbri.org/our-events-2/",
       "https://isbri.org/programs/",
-      "https://isbri.org/programs/quran-lessons/"
+      "https://isbri.org/programs/quran-lessons/",
+      "https://isbri.org/events/?ical=1"
     ]
   },
   {
@@ -559,7 +562,10 @@
     "directory_only": true,
     "published_category": "Sunni (Traditional)",
     "official_url": "https://istijabah.org/",
-    "public_social_urls": []
+    "public_social_urls": [],
+    "audit_pages": [
+      "https://istijabah.org/ima-programs/"
+    ]
   },
   {
     "id": "darut-tarbiya",
@@ -684,7 +690,8 @@
     "audit_pages": [
       "https://icsrnj.org/announcements/",
       "https://icsrnj.org/events/",
-      "https://icsrnj.org/ramadan-calendar-2026/"
+      "https://icsrnj.org/ramadan-calendar-2026/",
+      "https://icsrnj.org/feed/"
     ],
     "extra_pages": [
       "https://icsrnj.org/announcements/",
@@ -814,7 +821,8 @@
       "https://masjidsadar.com/programs/weekend-school/",
       "https://masjidsadar.com/programs/women-programs/",
       "https://masjidsadar.com/programs/youth-brothers/",
-      "https://masjidsadar.com/programs/youth-sisters/"
+      "https://masjidsadar.com/programs/youth-sisters/",
+      "https://masjidsadar.com/events/?ical=1"
     ],
     "extra_pages": [
       "https://masjidsadar.com/our-events-2/",
