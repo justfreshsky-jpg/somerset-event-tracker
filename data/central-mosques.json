@@ -158,7 +158,7 @@
     "directory_only": true
   },
   {
-    "id": "mcgp",
+    "id": "mcgp-events",
     "name": "Muslim Center of Greater Princeton",
     "url": "https://www.themuslimcenter.org/",
     "city": "West Windsor",
@@ -166,7 +166,7 @@
     "directory_only": true
   },
   {
-    "id": "mcnj",
+    "id": "mcnj-website",
     "name": "Muslim Community of New Jersey",
     "url": "https://mcnjonline.com/",
     "city": "Fords",
@@ -174,7 +174,7 @@
     "directory_only": true
   },
   {
-    "id": "alwali",
+    "id": "alwali-events",
     "name": "Masjid Al-Wali",
     "url": "https://masjidalwali.org/",
     "city": "Edison",
