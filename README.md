@@ -351,3 +351,13 @@ source; corrections require review. The expandable coverage panel lists observed
 access gaps without claiming that readable pages contain every event. Reviewed
 RSS/iCalendar endpoints join the existing daily coverage scan; old feed entries
 and publication dates never become new event occurrences.
+
+## Scheduled-run registration repair
+
+On November 30, push publications succeeded but no native schedule receipt was
+created after November 29. Repository Actions and the workflow were enabled.
+The cron expression was rewritten equivalently under the authenticated repository
+owner to refresh its schedule association. The single schedule still targets
+14:17 UTC with hourly recovery through 22:17 UTC; no timer or credential was added.
+This repairs registration, but only a subsequent original `schedule` run with
+complete coverage and matching served hashes establishes unattended recovery.
