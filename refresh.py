@@ -199,6 +199,15 @@ def build_catalog(sources, fetcher, catalogs, now):
             record.update(last_success=checked, status="ok")
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
+                from cloud_discovery import UNAVAILABLE_URLS, REPORT
+                retained = [normalize(row, source, row['checked'])
+                            for row in previous.get(source['id'], {}).get('events', [])
+                            if discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS
+                            and discovery.eligible(row, now)]
+                if retained:
+                    events.extend(retained)
+                    record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
+                REPORT['retained_after_outage'] = len(retained)
         except Exception as error:
             failure = failure_details(error)
             print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")
@@ -268,6 +277,36 @@ def deduplicate_sources(events, sources):
     return result
 
 
+def coverage(catalog, previous):
+    """Count distinct programs separately from recurring dated occurrences."""
+    from mosque_affiliations import REGISTRY, evidence, organizer_profile
+    def organizer(event):
+        profile = organizer_profile(event)
+        if profile:
+            return profile['id']
+        link = evidence(event)
+        return next((m['id'] for m in REGISTRY['mosques'] if m['evidence_url'] == link), event['organizer'])
+    def program(event):
+        return (organizer(event), *(re.sub(r'[\W_]+', '', str(event.get(key, '')).casefold())
+                                    for key in ('title', 'city')))
+    programs = {program(event) for event in catalog['events']}
+    newest = max((old for old in previous if isinstance(old, dict) and old.get('version') == 2
+                  and isinstance(old.get('events'), list) and isinstance(old.get('generated_at'), str)),
+                 key=lambda old: old.get('generated_at', ''), default=None)
+    earlier = {program(event) for event in newest['events']} if newest else None
+    cloud = catalog.get('discovery', {})
+    cloud['published'] = sum(event['source_id'] == discovery.SOURCE['id'] for event in catalog['events'])
+    cloud['status'] = ('unavailable' if not cloud.get('checked_at') else 'verified' if cloud.get('accepted')
+                       else 'needs_review' if cloud.get('candidates') else 'empty')
+    catalog['coverage'] = {
+        'dated_listings': len(catalog['events']), 'distinct_programs': len(programs),
+        'new_programs_since_previous_build': len(programs - earlier) if earlier is not None else None,
+        'organizers_with_events': len({organizer(event) for event in catalog['events']}),
+        'unavailable_sources': [source['id'] for source in catalog['sources'] if source['status'] != 'ok'],
+        'pending_discovery': cloud.get('pending', 0),
+    }
+
+
 def main():
     from public_sources import SOURCES, fetch_events
     now = datetime.now(timezone.utc)
@@ -285,6 +324,7 @@ def main():
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     catalog['sources'] = [s for s in catalog['sources'] if s['id'] != 'icna-georgia']
+    coverage(catalog, previous)
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     temporary.replace(OUTPUT)

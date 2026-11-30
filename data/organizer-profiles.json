@@ -1,0 +1,41 @@
+{
+  "reviewed_at": "2026-11-29",
+  "basis": "Existing reviewed non-mosque sources. Exact official hosts establish scope eligibility only; every discovery event still needs independently verified event facts.",
+  "organizers": [
+    {
+      "id": "cair-nj",
+      "name": "CAIR New Jersey",
+      "aliases": ["CAIR-NJ"],
+      "source_type": "civil_rights_organization",
+      "source_ids": ["cair-nj"],
+      "official_host": "cair-nj.org",
+      "identity_url": "https://cair-nj.org/events/"
+    },
+    {
+      "id": "myna",
+      "name": "Muslim Youth of North America",
+      "source_type": "youth_organization",
+      "source_ids": ["myna"],
+      "official_host": "os.myna.org",
+      "identity_url": "https://os.myna.org/embed/events"
+    },
+    {
+      "id": "icna-national",
+      "name": "ICNA-MAS Annual Convention",
+      "source_type": "convention",
+      "source_ids": ["icna-national"],
+      "official_host": "icnaconvention.org",
+      "identity_url": "https://icnaconvention.org/"
+    },
+    {
+      "id": "iltdp-online",
+      "name": "ILTDP · listed by UECNJ",
+      "source_type": "online_program",
+      "source_ids": ["iltdp-online"],
+      "official_host": "uecnj.org",
+      "identity_url": "https://uecnj.org/event/iltdp-informational-meeting-islamic-leadership-training-development-program/",
+      "event_urls": ["https://uecnj.org/event/iltdp-informational-meeting-islamic-leadership-training-development-program/"],
+      "kinds": ["online"]
+    }
+  ]
+}

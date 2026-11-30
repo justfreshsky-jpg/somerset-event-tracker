@@ -4,6 +4,7 @@ import unittest
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import discovery as d
 from refresh import build_catalog, validate_live_catalog
@@ -33,6 +34,18 @@ def rows(events=None, now=NOW):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_partial_discovery_outage_retains_only_original_unexpired_verification(self):
+        before = build_catalog([d.SOURCE], lambda *_: rows(), [], NOW)
+        with patch('cloud_discovery.UNAVAILABLE_URLS', {EVENT['evidence_url']}):
+            after = build_catalog([d.SOURCE], lambda *_: [], [before], NOW + timedelta(hours=1))
+            self.assertEqual(after['events'][0]['checked'], VERIFIED)
+            self.assertEqual(after['sources'][0]['status'], 'partial')
+            expired = build_catalog([d.SOURCE], lambda *_: [], [before], NOW + timedelta(days=8))
+            self.assertEqual(expired['events'], [])
+        with patch('cloud_discovery.UNAVAILABLE_URLS', set()):
+            withdrawn = build_catalog([d.SOURCE], lambda *_: [], [before], NOW + timedelta(hours=1))
+            self.assertEqual(withdrawn['events'], [])
+
     def test_preserves_identity_evidence_and_real_verification(self):
         event, = rows()
         built = build_catalog([d.SOURCE], lambda *_: [event], [], NOW)

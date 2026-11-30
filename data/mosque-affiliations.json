@@ -15,6 +15,7 @@
     {
       "id": "mcmc",
       "name": "Muslim Center of Middlesex County",
+      "aliases": ["MCMC"],
       "official_host": "mcmcnj.org",
       "source_ids": [
         "mcmc",

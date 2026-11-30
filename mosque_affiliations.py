@@ -3,9 +3,31 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from discovery import canonical_url
+
 REGISTRY = json.loads((Path(__file__).parent / 'data/mosque-affiliations.json').read_text())
 # These are reviewed non-mosque publishers, not denomination classifications.
-NON_MOSQUE_SOURCES = {'myna', 'icna-national', 'cair-nj', 'iltdp-online'}
+ORGANIZERS = json.loads((Path(__file__).parent / 'data/organizer-profiles.json').read_text())['organizers']
+
+
+def organizer_profile(event):
+    """Return only a checked-in profile; a discovery row cannot classify itself."""
+    source_id = event.get('source_id')
+    host = urlsplit(event.get('source_url', '')).hostname
+    for profile in ORGANIZERS:
+        if source_id in profile['source_ids']:
+            return profile
+        if source_id != 'daily-discovery' or host != profile['official_host']:
+            continue
+        # The reviewed ILTDP session does not approve other UECNJ programs.
+        if 'event_urls' in profile:
+            url = event.get('evidence_url')
+            if not url or canonical_url(url) not in {canonical_url(u) for u in profile['event_urls']}:
+                continue
+        if 'kinds' in profile and event.get('kind') not in profile['kinds']:
+            continue
+        return profile
+    return None
 
 
 def evidence(event):
@@ -29,7 +51,7 @@ def apply(catalog):
             event['affiliation_url'] = link
             event['affiliation_label'] = 'Zabihah: Sunni (Traditional)'
             kept.append(event)
-        elif event['source_id'] in NON_MOSQUE_SOURCES:
+        elif organizer_profile(event):
             kept.append(event)
         else:
             held[event['source_id']] = held.get(event['source_id'], 0) + 1

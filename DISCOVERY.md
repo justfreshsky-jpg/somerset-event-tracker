@@ -19,7 +19,12 @@ The existing publisher runs at 14:17 UTC, after discovery. It rereads the latest
 seven intake rows, checks at most 80 distinct candidates with four workers, and
 independently opens their official websites and announcements. Events require
 matching title, explicit full date including year, venue, town/state and time
-evidence. Cross-host announcements require a direct official-site link. Routine
+evidence. Matching organizer-published JSON-LD Event records can supply explicit
+dates, times and venues even when research quotes omit that information. Only the
+matching event is used, with a scheduled status, explicit dates/timezone and its
+own venue; visible cancellation notices still prevent publication. Reviewed
+official hosts supply canonical organizer names instead of guessed research names.
+Cross-host announcements require a direct official-site link. Routine
 Friday prayers stay with dedicated adapters. Missing, blocked, cancelled,
 conflicting or unsupported facts are omitted. Only schema-whitelisted short facts
 and public links reach the catalog; AI text alone is not verification.
@@ -27,8 +32,18 @@ and public links reach the catalog; AI text alone is not verification.
 Studio inserts each batch after the header, so the public CSV read stays bounded
 as the research history grows. A missing/invalid intake or no cloud run within
 36 hours fails the discovery source and preserves its previously verified dates.
-Rejected suggestions are counted in `events.json` under `discovery`; they do not
-become cards. A valid empty discovery result is possible and is not full coverage.
+Rejected suggestions are counted by fixed reason in `events.json` under `discovery`;
+they do not become cards. Unresolved candidates are retried on each publisher run
+for seven days from their latest actual research observation. A bounded 80-item
+Actions cache preserves them when intake rows rotate; it is outside `site/` and is
+never deployed. Cache eviction loses retry history but the intake remains usable.
+Retries never renew the original research date or count as verification. Invalid
+links and Friday suggestions handled by dedicated adapters leave the retry queue.
+If an announcement is temporarily unreachable, its previously verified event may
+remain until the original seven-day expiry, with a partial-source warning. Explicit
+cancellations and unsupported facts do not receive this outage fallback.
+Research gaps are recorded only as category counts, not AI claims about organizers.
+A valid empty discovery result is possible and is not full coverage.
 Checks cover public text pages; login-only social posts and image-only dates are
 coverage gaps. Website verification cannot guarantee an organizer never changes
 details later. Readers should follow the source links.
@@ -39,6 +54,13 @@ There is no new paid API, infrastructure subscription or company-backend change.
 Workspace quotas can interrupt runs; no paid fallback or auto-upgrade is enabled.
 Source changes still use the branch/PR workflow. The local reviewed manifest is
 retained for deliberate corrections; rebuilding it never renews verification.
+
+The catalog's `coverage` report separates dated listings from distinct programs
+(reviewed organizer, normalized title and town), identifies programs newly seen
+since the previous build, and counts organizers, unavailable sources and pending
+discovery. Repeated weekly occurrences do not count as new programs. Discovery's
+`accepted` count is before ordinary-adapter deduplication; `published` is after it.
+Neither a successful fetch nor an empty batch proves complete coverage.
 
 ## Manual research and corrections
 
@@ -137,6 +159,12 @@ reviewed Zabihah categories and exact listing links are in
 tracker's scope. Unknown or conflicting affiliations are held for review, not
 assigned a denomination. Directory classifications are attributed to their source
 and may need correction; they are not an independent theological determination.
+
+`data/organizer-profiles.json` separately lists already reviewed non-mosque
+publishers by exact official host. Research cannot approve itself as a community
+organization. The UECNJ exception covers only the previously reviewed ILTDP online
+announcement; it does not approve that host's other events. This change does not
+add a mosque to the reviewed affiliation set.
 
 The publisher applies this scope after fallback recovery, so old cached listings
 cannot bypass it. Newly discovered mosque identities remain pending until their
