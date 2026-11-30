@@ -266,7 +266,6 @@
       "https://isbri.org/events/",
       "https://isbri.org/community-programs/",
       "https://isbri.org/isbr-fajr-events/",
-      "https://isbri.org/our-events-2/",
       "https://isbri.org/programs/",
       "https://isbri.org/programs/quran-lessons/"
     ],
@@ -341,7 +340,8 @@
       "https://www.nbic.org/ongoing-programs",
       "https://www.nbic.org/programs-1",
       "https://www.nbic.org/seasonal-programs"
-    ]
+    ],
+    "official_url": "https://www.nbic.org/"
   },
   {
     "id": "mcmc",
@@ -607,7 +607,8 @@
     ],
     "extra_pages": [
       "https://cicnj.net/events/"
-    ]
+    ],
+    "friday_pattern": "JUMAH (\\d{1,2}:\\d{2} PM) 1st JUMAH (\\d{1,2}:\\d{2} PM) 2nd JUMAH"
   },
   {
     "id": "monroe-islamic",
@@ -775,7 +776,8 @@
         "first": "2026-09-28",
         "last": "2026-12-21"
       }
-    ]
+    ],
+    "friday_pattern": "Jumu'ah (\\d{1,2}:\\d{2} PM)"
   },
   {
     "id": "jamia-edison",
@@ -920,7 +922,8 @@
       "https://icocnj.org/announcements",
       "https://icocnj.org/events",
       "https://icocnj.org/programs"
-    ]
+    ],
+    "friday_pattern": "Jumu'ah (Khutbah \\d{1,2}:\\d{2} PM) (Iqama \\d{1,2}:\\d{2} PM)"
   },
   {
     "id": "ul-jihad-trenton",
