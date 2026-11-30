@@ -8,8 +8,8 @@ class MosqueScopeTests(unittest.TestCase):
                               {'source_id': 'daily-discovery', 'source_url': 'https://www.icebnj.net/'},
                               {'source_id': 'daily-discovery', 'source_url': 'https://icebnj.net.fake.example/'}]}
         m.apply(catalog)
-        self.assertEqual(len(catalog['events']), 3)
-        self.assertEqual([event['source_id'] for event in catalog['events']], ['nbic', 'cair-nj', 'daily-discovery'])
+        self.assertEqual(len(catalog['events']), 2)
+        self.assertEqual([event['source_id'] for event in catalog['events']], ['nbic', 'daily-discovery'])
         self.assertNotIn('mosque_scope', catalog)
         self.assertTrue(all('affiliation_url' not in event and 'affiliation_label' not in event
                             for event in catalog['events']))
@@ -37,13 +37,12 @@ class MosqueScopeTests(unittest.TestCase):
 
     def test_reviewed_non_mosque_hosts_can_publish_verified_discovery(self):
         events = [{'source_id': 'daily-discovery', 'source_url': 'https://' + host + '/'}
-                  for host in ('cair-nj.org', 'os.myna.org', 'icnaconvention.org')]
+                  for host in ('os.myna.org', 'icnaconvention.org')]
         catalog = m.apply({'events': events})
         self.assertEqual(catalog['events'], events)
         self.assertNotIn('mosque_scope', catalog)
         self.assertTrue(all('affiliation_label' not in event for event in events))
-        self.assertEqual(m.organizer_profile(events[0])['identity_url'], 'https://cair-nj.org/events/')
-        self.assertEqual(m.organizer_profile(events[0])['aliases'], ['CAIR-NJ'])
+        self.assertIsNone(m.organizer_profile({'source_id': 'cair-nj'}))
 
     def test_unreviewed_hosts_cannot_claim_non_mosque_scope(self):
         events = [{'source_id': 'daily-discovery', 'source_url': 'https://' + host + '/',
@@ -64,7 +63,7 @@ class MosqueScopeTests(unittest.TestCase):
         self.assertIsNone(m.organizer_profile({**event, 'kind': 'local'}))
 
     def test_existing_non_mosque_adapters_remain_approved(self):
-        for source_id in ('cair-nj', 'myna', 'icna-national', 'iltdp-online'):
+        for source_id in ('myna', 'icna-national', 'iltdp-online'):
             with self.subTest(source_id=source_id):
                 self.assertEqual(m.organizer_profile({'source_id': source_id})['id'], source_id)
 

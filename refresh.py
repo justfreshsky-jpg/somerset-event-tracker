@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 import discovery
+from organizer_exclusions import excluded
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "site/events.json"
@@ -50,6 +51,8 @@ def public_url(value):
 
 def normalize(event, source, checked):
     """Whitelist the public schema; reject malformed facts instead of guessing."""
+    if excluded(event) or excluded(source):
+        return None
     status = event.get("status", "scheduled")
     if status not in {"scheduled", "cancelled", "postponed", "rescheduled"}:
         raise ValueError("Unknown event status")
@@ -189,6 +192,8 @@ def build_catalog(sources, fetcher, catalogs, now):
                 continue
     result = {"version": 2, "generated_at": checked, "sources": [], "events": []}
     for source in sources:
+        if excluded(source):
+            continue
         record = {k: source[k] for k in ("id", "name", "url", "state", "tz", "reuse_basis") if k in source}
         record.update(last_attempt=checked, last_success=None, status="error", event_count=0)
         try:
@@ -203,7 +208,7 @@ def build_catalog(sources, fetcher, catalogs, now):
                 retained = [normalize(row, source, row['checked'])
                             for row in previous.get(source['id'], {}).get('events', [])
                             if discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS
-                            and discovery.eligible(row, now)]
+                            and not excluded(row) and discovery.eligible(row, now)]
                 if retained:
                     events.extend(retained)
                     record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
