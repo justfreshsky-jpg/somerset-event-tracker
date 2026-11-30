@@ -23,5 +23,7 @@ if __name__ == '__main__':
     site = Path(__file__).parent / 'site'
     data = (json.dumps(receipt(site, os.environ), sort_keys=True, separators=(',', ':')) + '\n').encode()
     (site / 'health.json').write_bytes(data)
+    r = json.loads(data)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('digest=' + hashlib.sha256(data).hexdigest() + '\n')
+        output.write('coverage=' + str(r['coverage']['successful']) + '/' + str(r['coverage']['required']) + '\n')

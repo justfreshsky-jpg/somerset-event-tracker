@@ -25,6 +25,7 @@ jobs:
   publish:
     outputs:
       receipt: ${{ steps.health.outputs.digest }}
+      coverage: ${{ steps.health.outputs.coverage }}
     needs: verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -58,7 +59,7 @@ jobs:
         uses: actions/deploy-pages@v4
   receipt:
     needs: publish
-    name: Public receipt sha256 ${{ needs.publish.outputs.receipt }}
+    name: Public receipt sha256 ${{ needs.publish.outputs.receipt }} sources ${{ needs.publish.outputs.coverage }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
