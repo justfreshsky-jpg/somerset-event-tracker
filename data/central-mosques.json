@@ -242,5 +242,55 @@
         ]
       }
     ]
+  },
+  {
+    "id": "as-saffat",
+    "name": "Masjid As-Saffat",
+    "city": "Trenton",
+    "address": "25 Oxford Street",
+    "url": "https://www.zabihah.com/mosques/133c82d3-776a-11ef-95ae-6045bdeb9f57/masjid-as-saffat-trenton-nj",
+    "identity": "Masjid As-Saffat",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)"
+  },
+  {
+    "id": "sameer-mahdi",
+    "name": "Masjid Sameer Mahdi",
+    "city": "Mercerville",
+    "address": "2400 Whitehorse Mercerville Road",
+    "url": "https://www.zabihah.com/mosques/41d1fa05-171e-4c95-8b54-6c1b99c84969/masjid-sameer-mahdi-mercerville-nj",
+    "identity": "Masjid Sameer Mahdi",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)"
+  },
+  {
+    "id": "ic-plainfield",
+    "name": "Islamic Center of Plainfield",
+    "city": "Plainfield",
+    "address": "151 North Avenue",
+    "url": "https://www.zabihah.com/mosques/13426157-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-plainfield-plainfield-nj",
+    "identity": "Islamic Center of Plainfield",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)"
+  },
+  {
+    "id": "istijabah",
+    "name": "Istijabah Muslim Association",
+    "city": "Trenton",
+    "address": "4 Montgomery Place",
+    "url": "https://www.zabihah.com/mosques/cebd890a-de9a-4ff4-96a4-26ff89cf350d/istijabah-muslim-association-trenton-nj",
+    "identity": "Istijabah Muslim Association",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)"
+  },
+  {
+    "id": "darut-tarbiya",
+    "name": "Darut Tarbiya Wat Tazkiya",
+    "city": "Hamilton Township",
+    "address": "1720 Greenwood Avenue",
+    "url": "https://www.zabihah.com/mosques/c1ec589a-52b8-4403-9c7e-41f851e55e58/darut-tarbiya-wat-tazkiya-hamilton-township-nj",
+    "identity": "Darut Tarbiya Wat Tazkiya",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)"
   }
 ]

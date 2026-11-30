@@ -63,7 +63,7 @@ function render() {
     const directory = node('details'); directory.append(node('summary', t('Mosque websites and schedules')));
     for (const mosque of catalog.mosques || []) {
       const p = node('p', mosque.name + ' · ' + mosque.city + ' · ');
-      const a = node('a', t('Official website')); a.href = mosque.url; a.rel = 'noreferrer'; p.append(a); directory.append(p);
+      const a = node('a', t('Website and details')); a.href = mosque.url; a.rel = 'noreferrer'; p.append(a); directory.append(p);
     }
     box.append(directory);
   }
