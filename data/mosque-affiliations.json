@@ -297,6 +297,16 @@
       ],
       "category": "Sunni (Traditional)",
       "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj"
+    },
+    {
+      "id": "jamiatul-haq",
+      "name": "Jamiatul Haq (Islamic Society of Franklin Township)",
+      "official_host": "jamiatulhaq.org",
+      "source_ids": [
+        "jamiatul-haq"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://directory.alfafaa.com/north-america/"
     }
   ]
 }

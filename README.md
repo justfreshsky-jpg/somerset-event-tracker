@@ -2,8 +2,7 @@
 
 A free, anonymous event finder for Central Jersey residents. The default view shows
 reviewed Central Jersey mosque and community events without city, device-location,
-or radius controls. Other views cover regional trips (other NJ and Mid-Atlantic
-venues), national gatherings, online programs and Central Jersey Jummah.
+or radius controls. Other tabs cover national gatherings, online programs and Central Jersey Jummah.
 
 Local venue towns are explicitly listed in `site/filters.js`; this is selected
 coverage, not a complete county or mosque directory. National and online programs
