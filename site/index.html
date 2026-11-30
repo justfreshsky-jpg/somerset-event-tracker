@@ -10,7 +10,7 @@
     *{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 system-ui,sans-serif}
     main{width:min(100%,960px);margin:auto;padding:clamp(20px,5vw,54px)}
     h1,h2,h3,p{margin-top:0}h1{font:500 clamp(2.35rem,7vw,4.5rem)/1.05 Georgia,serif;letter-spacing:-.035em;max-width:690px;margin-bottom:20px}h2{font:500 1.65rem/1.2 Georgia,serif}h3{font:600 1.25rem/1.3 Georgia,serif;margin-bottom:8px}
-    .eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--green);margin-bottom:18px}.intro{max-width:650px;color:var(--muted);margin-bottom:12px}.scope{font-size:.9rem;color:var(--muted)}
+    .language{max-width:180px;margin:0 0 24px auto}.eyebrow{font-size:.78rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--green);margin-bottom:18px}.intro{max-width:650px;color:var(--muted);margin-bottom:12px}.scope{font-size:.9rem;color:var(--muted)}
     a{color:var(--green);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}button,input,select{font:inherit;border:1px solid #708d7c;border-radius:8px;min-height:46px;padding:10px 12px;max-width:100%;color:var(--ink);background:white}button{cursor:pointer}button.primary{background:var(--green);color:white;border-color:var(--green)}button:hover{filter:brightness(.96)}:focus-visible{outline:3px solid #bd7a25;outline-offset:3px}
     .controls{background:white;border:1px solid var(--line);border-radius:16px;padding:22px;margin:28px 0}.location-fields{display:grid;grid-template-columns:110px 1fr auto;align-items:end;gap:12px}label{display:grid;gap:5px;font-size:.9rem;font-weight:650}label input,label select{width:100%;font-weight:400}#origin{color:var(--muted);font-size:.9rem;margin:12px 0 20px}.browse{max-width:390px}.status{border-left:3px solid var(--green);padding:8px 14px;margin:20px 0;font-size:.9rem;color:var(--muted)}.status.warning{border-color:#b67523;background:#fff7e7;color:#704a1e}
     .result-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:32px 0 8px}.result-heading h2{margin:0}#result-count{font-size:.9rem;color:var(--muted)}#view-note{color:var(--muted);font-size:.9rem}.event{background:white;border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:14px}.event p{margin-bottom:8px}.event .when{font-size:.9rem;font-weight:650;color:var(--green)}.event .where{color:var(--muted)}.event .verified{display:block;font-size:.82rem;color:var(--muted);margin:14px 0 10px}.event .caution{font-size:.9rem;color:#80531d}.empty{padding:24px;background:white;border:1px dashed #8ca493;border-radius:12px}.empty p:last-child{margin-bottom:0}
@@ -21,39 +21,42 @@
 <body>
 <main>
   <header>
-    <p class="eyebrow">Gather with your community</p>
-    <h1>Islamic events for<br>Central Jersey.</h1>
-    <p class="intro">Mosque programs and community gatherings close to home, plus regional trips, national gatherings and online events.</p>
-    <p class="scope">For Central Jersey residents. Selected public sources; coverage is growing and is not complete.</p>
+    <label class="language" for="language">Language / Dil<select id="language"><option value="en" lang="en">English</option><option value="tr" lang="tr">Türkçe</option></select></label>
+    <p class="eyebrow" data-i18n>Gather with your community</p>
+    <h1 data-i18n>Islamic events for Central Jersey.</h1>
+    <p class="intro" data-i18n>Mosque programs and community gatherings close to home, plus regional trips, national gatherings and online events.</p>
+    <p class="scope" data-i18n>For Central Jersey residents. Selected public sources; coverage is growing and is not complete.</p>
+    <p class="scope" data-i18n>Event titles, times, venue details and organizer notes are shown in their original language.</p>
   </header>
   <section class="controls" aria-label="Find events">
-    <label class="browse" for="mode">Browse<select id="mode">
-      <option value="central">Central Jersey events</option>
-      <option value="regional">Regional trips</option>
-      <option value="national">National gatherings</option>
-      <option value="online">Online events</option>
-      <option value="jummah">Central Jersey Jummah</option>
-      <option value="all">All community listings</option>
+    <label class="browse" for="mode"><span data-i18n>Browse</span><select id="mode">
+      <option value="central" data-i18n>Central Jersey events</option>
+      <option value="regional" data-i18n>Regional trips</option>
+      <option value="national" data-i18n>National gatherings</option>
+      <option value="online" data-i18n>Online events</option>
+      <option value="jummah" data-i18n>Central Jersey Jummah</option>
+      <option value="all" data-i18n>All community listings</option>
     </select></label>
   </section>
-  <div id="freshness" class="status" role="status">Checking the event catalog…</div>
-  <div class="result-heading"><h2 id="view-title">Around Central Jersey</h2><span id="result-count"></span></div>
+  <div id="freshness" class="status" role="status" data-i18n>Checking the event catalog…</div>
+  <div class="result-heading"><h2 id="view-title" data-i18n>Around Central Jersey</h2><span id="result-count"></span></div>
   <p id="view-note"></p>
-  <section id="events" aria-live="polite" aria-label="Event results">Loading events…</section>
-  <details><summary>Organizers and coverage</summary><p class="scope">Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.</p><div id="sources"></div></details>
-  <details><summary>More public events and mosque directories</summary>
-    <p><a href="https://ummahapp.io/events/city/newark-us" rel="noreferrer">Ummah: New Jersey event discovery</a> · <a href="https://ummahx.org/events" rel="noreferrer">UmmahX community posts and events</a></p>
-    <p><a href="https://www.zabihah.com/mosques/13300b9e-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-central-jersey-south-brunswick-township-nj" rel="noreferrer">Zabihah: ISCJ mosque directory entry</a> · <a href="https://www.iscj.org/" rel="noreferrer">ISCJ official website and social links</a></p>
-    <p>Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.</p>
+  <section id="events" aria-live="polite" aria-label="Event results" data-i18n>Loading events…</section>
+  <details><summary data-i18n>Organizers and coverage</summary><p class="scope" data-i18n>Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.</p><div id="sources"></div></details>
+  <details><summary data-i18n>More public events and mosque directories</summary>
+    <p><a href="https://ummahapp.io/events/city/newark-us" rel="noreferrer" data-i18n>Ummah: New Jersey event discovery</a> · <a href="https://ummahx.org/events" rel="noreferrer" data-i18n>UmmahX community posts and events</a></p>
+    <p><a href="https://www.zabihah.com/mosques/13300b9e-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-central-jersey-south-brunswick-township-nj" rel="noreferrer" data-i18n>Zabihah: ISCJ mosque directory entry</a> · <a href="https://www.iscj.org/" rel="noreferrer" data-i18n>ISCJ official website and social links</a></p>
+    <p data-i18n>Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.</p>
   </details>
   <footer>
-    <p>Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.</p>
-    <p>Free to browse. No account or tracking cookies. No location permission needed.</p>
-    <div class="footer-links"><a href="mailto:admin@freshskyllc.org?subject=Event%20listing%20correction">Suggest an event or correction</a></div>
+    <p data-i18n>Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.</p>
+    <p data-i18n>Free to browse. No account or tracking cookies. No location permission needed.</p>
+    <div class="footer-links"><a href="mailto:admin@freshskyllc.org?subject=Event%20listing%20correction" data-i18n>Suggest an event or correction</a></div>
   </footer>
 </main>
 
 <script src="filters.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

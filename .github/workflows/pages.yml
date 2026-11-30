@@ -21,7 +21,7 @@ jobs:
       - run: python3 discovery.py --validate
       - run: python3 -m unittest discover -s tests -v
       - run: node --test tests/filters.cjs
-      - run: node --check site/app.js && node --check site/filters.js
+      - run: node --check site/app.js && node --check site/filters.js && node --check site/i18n.js
   publish:
     needs: verify
     if: github.event_name != 'pull_request'
