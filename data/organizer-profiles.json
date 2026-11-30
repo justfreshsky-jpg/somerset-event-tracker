@@ -3,6 +3,23 @@
   "basis": "Existing reviewed non-mosque sources. Exact official hosts establish scope eligibility only; every discovery event still needs independently verified event facts.",
   "organizers": [
     {
+      "id": "mas-chicago",
+      "name": "MAS Annual Convention",
+      "aliases": ["MASCON"],
+      "source_type": "convention",
+      "source_ids": ["mas-chicago"],
+      "official_host": "masconvention.org",
+      "identity_url": "https://masconvention.org/"
+    },
+    {
+      "id": "msa-national",
+      "name": "MSA National",
+      "source_type": "student_organization",
+      "source_ids": ["msa-national"],
+      "official_host": "www.msanational.org",
+      "identity_url": "https://www.msanational.org/about"
+    },
+    {
       "id": "cair-nj",
       "name": "CAIR New Jersey",
       "aliases": ["CAIR-NJ"],

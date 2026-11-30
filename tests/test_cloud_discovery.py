@@ -101,6 +101,17 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(event['evidence_url'], EVENT['evidence_url'])
         self.assertNotIn('title_quote', event)
 
+    def test_national_discovery_uses_venue_timezone(self):
+        item = dict(EVENT, kind='national', state='IL', city='Chicago', tz='America/Chicago')
+        body = BODY.replace('Edison, NJ', 'Chicago, IL')
+        item['venue_quote'] = 'Example Hall in Chicago, IL'
+        self.assertEqual(c.verify(item, NOW, lambda _: body)[0]['tz'], 'America/Chicago')
+        for tz in ('Europe/London', 'UTC'):
+            with self.assertRaises(ValueError):
+                c.verify(dict(item, tz=tz), NOW, lambda _: body)
+        with self.assertRaises(ValueError):
+            c.verify(dict(EVENT, tz='America/Chicago'), NOW, lambda _: BODY)
+
     def test_rejects_invented_year_venue_time_title_and_identity(self):
         for changes in [dict(date_quote='December 4, 2027'), dict(start='2027-12-04', end='2027-12-04'),
                         dict(venue='Different Hall'), dict(time='8 PM'), dict(title='Different Event'),

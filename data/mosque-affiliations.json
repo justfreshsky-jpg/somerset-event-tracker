@@ -49,7 +49,9 @@
     {
       "id": "mcnj",
       "name": "Muslim Community of New Jersey",
-      "official_host": null,
+      "aliases": ["MCNJ"],
+      "official_host": "mcnjonline.com",
+      "identity_url": "https://mcnjonline.com/contact/",
       "source_ids": [
         "mcnj-community"
       ],
@@ -59,7 +61,9 @@
     {
       "id": "icmc",
       "name": "Islamic Center of Morris County",
-      "official_host": null,
+      "aliases": ["ICMC"],
+      "official_host": "icmcnj.com",
+      "identity_url": "https://icmcnj.com/contactus/",
       "source_ids": [
         "icmc-listings"
       ],
@@ -69,7 +73,8 @@
     {
       "id": "alwali",
       "name": "Masjid Al-Wali",
-      "official_host": null,
+      "official_host": "masjidalwali.org",
+      "identity_url": "https://masjidalwali.org/",
       "source_ids": [
         "alwali-events"
       ],
