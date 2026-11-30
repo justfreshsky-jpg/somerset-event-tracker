@@ -18,6 +18,7 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 import discovery as d
+from organizer_exclusions import excluded
 
 # Public facts only; owner remains the sole writer. No credential is needed.
 FEED = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPuAHTRwO_zvODsnltrPy4d_d953hgJLfCtvazP8xi74Qa8YhZKbBAsGEGKpCoKqm2ZEjMgiQhxJuB/pub?gid=676504906&single=true&output=csv&range=A1:B8'
@@ -409,6 +410,8 @@ def load(now):
             invalid += 1
     pending = state.merge(clean, state.load(), now)
     def check(item):
+        if excluded(item):
+            return [], 'invalid_candidate'
         try:
             rows = verify(item, now)
             if not rows:

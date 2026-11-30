@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
+from organizer_exclusions import excluded
 from nbic_source import fetch_nbic
 from listing_sources import LISTINGS, fetch_listing
 from calendar_sources import SOURCES as CALENDARS, fetch_calendar
@@ -40,6 +41,7 @@ SOURCES.extend(dict(source) for source in NATIONAL)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
 SOURCES.append(DISCOVERY)
+SOURCES = [source for source in SOURCES if not excluded(source)]
 
 _robots = {}
 

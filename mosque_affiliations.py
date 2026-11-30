@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from discovery import canonical_url
+from organizer_exclusions import excluded
 
 REGISTRY = json.loads((Path(__file__).parent / 'data/mosque-affiliations.json').read_text())
 # These are reviewed non-mosque publishers, not denomination classifications.
@@ -12,6 +13,8 @@ ORGANIZERS = json.loads((Path(__file__).parent / 'data/organizer-profiles.json')
 
 def organizer_profile(event):
     """Return only a checked-in profile; a discovery row cannot classify itself."""
+    if excluded(event):
+        return None
     source_id = event.get('source_id')
     host = urlsplit(event.get('source_url', '')).hostname
     for profile in ORGANIZERS:
@@ -46,7 +49,7 @@ def evidence(event):
 def apply(catalog):
     kept = []
     for event in catalog['events']:
-        if evidence(event) or organizer_profile(event):
+        if not excluded(event) and (evidence(event) or organizer_profile(event)):
             # Eligibility evidence stays in the publisher, including on fallback
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)

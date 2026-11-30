@@ -142,8 +142,8 @@ public social links remain the final source for registration and changes.
 
 ## Expanded community calendars
 
-The nightly source set also reads MCGP's public upcoming-event list and CAIR-NJ's
-event directory. MCGP dates come from actual published calendar occurrences;
+The nightly source set also reads MCGP's public upcoming-event list.
+MCGP dates come from actual published calendar occurrences;
 promotional date tags and all-day placeholders are not treated as event times.
 Prayer-relative starts retain the organizer's wording, and duplicate cards for
 the same Hikam session are combined. MCGP's official event sitemap now supplies
@@ -242,3 +242,7 @@ steps and 14:17 UTC schedule are unchanged. If a workflow never starts, remains
 stuck, or is cancelled before its receipt job runs, missing completion evidence
 detects the overdue update but cannot distinguish those causes. No publisher is
 rerun to test monitoring. Discovery and private planner receipts remain separate.
+
+Publisher exclusions are enforced before source fetching and at event publication,
+including discovery candidates and retained snapshots. CAIR and its chapters are
+outside the publisher’s editorial scope; this is not a legal designation.

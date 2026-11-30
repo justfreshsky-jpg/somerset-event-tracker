@@ -159,18 +159,6 @@
       "event_count": 17
     },
     {
-      "id": "cair-nj",
-      "name": "CAIR New Jersey",
-      "url": "https://cair-nj.org/events/",
-      "state": "NJ",
-      "tz": "America/New_York",
-      "reuse_basis": "Minimal public event facts with official organizer links; no descriptions, images or contact records copied.",
-      "last_attempt": "2026-11-29T20:45:00.807503+00:00",
-      "last_success": "2026-11-29T20:45:00.807503+00:00",
-      "status": "ok",
-      "event_count": 1
-    },
-    {
       "id": "mcmc-programs",
       "name": "MCMC · public program announcements",
       "url": "https://mcmcnj.org/GazaBookTalk",
@@ -1394,25 +1382,6 @@
       "checked": "2026-11-29T20:45:00.807503+00:00",
       "status": "scheduled",
       "id": "mcmc:06195f6b9f0a06013ac9"
-    },
-    {
-      "source_id": "cair-nj",
-      "title": "CAIR-NJ’s 20th Anniversary Banquet (South Jersey)",
-      "start": "2026-12-05",
-      "end": "2026-12-05",
-      "time": "5:00 PM",
-      "tz": "America/New_York",
-      "kind": "regional",
-      "state": "NJ",
-      "city": "Pennsauken Township",
-      "venue": "Eden Garden, 1444 NJ-73",
-      "coords": null,
-      "organizer": "CAIR New Jersey",
-      "url": "https://cair-nj.org/event/cair-njs-20th-anniversary-banquet-south-jersey/",
-      "checked": "2026-11-29T20:45:00.807503+00:00",
-      "status": "scheduled",
-      "note": "Registration and admission details are on the organizer page; confirm the end time there.",
-      "id": "cair-nj:357e6424d387bf42723c"
     },
     {
       "source_id": "community-discovery",
