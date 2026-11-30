@@ -403,5 +403,100 @@
     "tr": "Kadınlar için Kur’an kulübü",
     "ar": "نادي القرآن للنساء",
     "ur": "خواتین کا قرآن کلب"
+  },
+  "Sanad: Aqidah": {
+    "tr": "Sanad: Akaid",
+    "ar": "سند: العقيدة",
+    "ur": "سند: عقیدہ"
+  },
+  "Sanad: Tasawwuf": {
+    "tr": "Sanad: Tasavvuf",
+    "ar": "سند: التصوف",
+    "ur": "سند: تصوف"
+  },
+  "Sanad: Maliki Fiqh 1 & 2": {
+    "tr": "Sanad: Maliki Fıkhı 1 ve 2",
+    "ar": "سند: الفقه المالكي 1 و2",
+    "ur": "سند: مالکی فقہ 1 اور 2"
+  },
+  "Sanad: Sarf (Arabic Morphology)": {
+    "tr": "Sanad: Sarf (Arapça Kelime Bilgisi)",
+    "ar": "سند: الصرف العربي",
+    "ur": "سند: عربی صرف"
+  },
+  "Sanad: Shafi’i Fiqh 2": {
+    "tr": "Sanad: Şafii Fıkhı 2",
+    "ar": "سند: الفقه الشافعي 2",
+    "ur": "سند: شافعی فقہ 2"
+  },
+  "Sanad: Hanafi Fiqh 1": {
+    "tr": "Sanad: Hanefi Fıkhı 1",
+    "ar": "سند: الفقه الحنفي 1",
+    "ur": "سند: حنفی فقہ 1"
+  },
+  "Sanad: Hanafi Fiqh 2": {
+    "tr": "Sanad: Hanefi Fıkhı 2",
+    "ar": "سند: الفقه الحنفي 2",
+    "ur": "سند: حنفی فقہ 2"
+  },
+  "Sanad: Hanbali Fiqh 1": {
+    "tr": "Sanad: Hanbeli Fıkhı 1",
+    "ar": "سند: الفقه الحنبلي 1",
+    "ur": "سند: حنبلی فقہ 1"
+  },
+  "Sanad: Seerah": {
+    "tr": "Sanad: Siyer",
+    "ar": "سند: السيرة النبوية",
+    "ur": "سند: سیرت النبی"
+  },
+  "Sisters Quran Tafseer": {
+    "tr": "Kadınlar için Kur’an Tefsiri",
+    "ar": "تفسير القرآن للنساء",
+    "ur": "خواتین کے لیے تفسیر قرآن"
+  },
+  "Fajr Suhba": {
+    "tr": "Sabah Namazı Sohbeti",
+    "ar": "صحبة الفجر",
+    "ur": "فجر کی صحبت"
+  },
+  "Women’s Shotokan Karate": {
+    "tr": "Kadınlar için Shotokan Karate",
+    "ar": "كاراتيه شوتوكان للنساء",
+    "ur": "خواتین کے لیے شوتوکان کراٹے"
+  },
+  "Bustan Al Falah: Sisters Quran Reflection": {
+    "tr": "Bustan Al Falah: Kadınlar için Kur’an Tefekkürü",
+    "ar": "بستان الفلاح: تدبر القرآن للنساء",
+    "ur": "بستان الفلاح: خواتین کے لیے قرآن پر غور و فکر"
+  },
+  "Riwaq Foundations for High School Students": {
+    "tr": "Lise Öğrencileri için Riwaq Temel Bilgiler Programı",
+    "ar": "برنامج رواق التأسيسي لطلاب المرحلة الثانوية",
+    "ur": "ہائی اسکول کے طلبہ کے لیے رواق کا بنیادی پروگرام"
+  },
+  "My Deen for Middle School Students": {
+    "tr": "Ortaokul Öğrencileri için My Deen Programı",
+    "ar": "برنامج ديني لطلاب المرحلة المتوسطة",
+    "ur": "مڈل اسکول کے طلبہ کے لیے میرا دین پروگرام"
+  },
+  "Riyad As-Saliheen": {
+    "tr": "Riyazü’s-Salihin",
+    "ar": "رياض الصالحين",
+    "ur": "ریاض الصالحین"
+  },
+  "Madarij al Salikeen": {
+    "tr": "Medaricü’s-Salikin",
+    "ar": "مدارج السالكين",
+    "ur": "مدارج السالکین"
+  },
+  "The Fiqh of Siyaam": {
+    "tr": "Oruç Fıkhı",
+    "ar": "فقه الصيام",
+    "ur": "روزے کی فقہ"
+  },
+  "Regular schedule projection from the organizer’s published program; confirm registration, holidays and changes before attending.": {
+    "tr": "Organizatörün yayımladığı düzenli programa göre oluşturulan tahmini tarihlerdir. Katılmadan önce kayıt koşullarını, tatilleri ve değişiklikleri teyit edin.",
+    "ar": "مواعيد متوقعة وفق البرنامج الدوري المنشور للجهة المنظمة؛ يرجى تأكيد التسجيل والعطلات والتغييرات قبل الحضور.",
+    "ur": "منتظم کے شائع کردہ باقاعدہ پروگرام کے مطابق متوقع تاریخیں؛ شرکت سے پہلے رجسٹریشن، تعطیلات اور تبدیلیوں کی تصدیق کریں۔"
   }
 }
