@@ -1,8 +1,9 @@
 import json
 import unittest
 from datetime import datetime, timezone
+from urllib.error import HTTPError
 
-from calendar_sources import parse_mcgp, parse_cair, fetch_calendar
+from calendar_sources import parse_mcgp, parse_cair, fetch_calendar, MCGP_SITEMAP, mcgp_event_urls
 
 NOW = datetime(2026, 11, 29, 18, tzinfo=timezone.utc)
 
@@ -21,6 +22,53 @@ def item(title='Public program', **updates):
 
 
 class Calendars(unittest.TestCase):
+    def test_mcgp_discovers_later_details_without_inventing_occurrences(self):
+        base = 'https://www.themuslimcenter.org/event-details/'
+        later = item('Later public program', slug='later-program', scheduling={'config': {
+            'startDate': '2027-01-06T01:00:00Z', 'endDate': '2027-01-06T02:00:00Z',
+            'timeZoneId': 'America/New_York'}})
+        sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+            '<url><loc>' + url + '</loc></url>' for url in
+            [base + 'public-program', base + 'later-program', base + 'removed-program',
+             base + 'later-program/form', 'https://unrelated.example/event-details/fake']) + '</urlset>'
+        calls = []
+        def read(url):
+            calls.append(url)
+            if url.endswith('/event-list'):
+                return calendar([item()])
+            if url == MCGP_SITEMAP:
+                return sitemap
+            if url.endswith('/removed-program'):
+                raise HTTPError(url, 410, 'removed', {}, None)
+            self.assertEqual(url, base + 'later-program')
+            return '<script id="wix-warmup-data">' + json.dumps({'event': {'event': later}}) + '</script>'
+        rows = fetch_calendar('mcgp-events', NOW, read)
+        self.assertEqual([row['start'] for row in rows], ['2026-12-01', '2027-01-05'])
+        self.assertNotIn('NEVER_IMPORT', json.dumps(rows))
+        self.assertEqual(set(calls), {'https://www.themuslimcenter.org/event-list', MCGP_SITEMAP,
+                                      base + 'later-program', base + 'removed-program'})
+
+    def test_mcgp_sitemap_does_not_hide_transient_failure_or_changed_identity(self):
+        url = 'https://www.themuslimcenter.org/event-details/later-program'
+        sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + url + '</loc></url></urlset>'
+        for outcome in ('unavailable', 'wrong-event'):
+            def read(target):
+                if target.endswith('/event-list'):
+                    return calendar([])
+                if target == MCGP_SITEMAP:
+                    return sitemap
+                if outcome == 'unavailable':
+                    raise HTTPError(target, 503, 'unavailable', {}, None)
+                return '<script id="wix-warmup-data">' + json.dumps({'event': item()}) + '</script>'
+            with self.subTest(outcome=outcome), self.assertRaises((HTTPError, ValueError)):
+                fetch_calendar('mcgp-events', NOW, read)
+        with self.assertRaises(ValueError):
+            mcgp_event_urls('<html>Changed</html>')
+        empty = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"/>'
+        self.assertEqual(mcgp_event_urls(empty), [])
+        self.assertEqual(fetch_calendar('mcgp-events', NOW,
+                                       lambda target: empty if target == MCGP_SITEMAP else calendar([])), [])
+
     def test_mcgp_dates_locations_and_private_metadata(self):
         row = parse_mcgp(calendar([item()]), NOW)[0]
         self.assertEqual((row['start'], row['time'], row['city']), ('2026-12-01', '8:00 PM', 'West Windsor'))

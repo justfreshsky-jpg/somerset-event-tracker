@@ -52,6 +52,16 @@ The private planner consumes the same public catalog at its existing 9 p.m.
 Eastern refresh. Its private school/family feeds and sharing are separate.
 There is no new paid API, infrastructure subscription or company-backend change.
 Workspace quotas can interrupt runs; no paid fallback or auto-upgrade is enabled.
+The November 29 scope expansion keeps the same daily flow and categories. Research
+checks the live public catalog for duplicates, then seeks new or materially changed
+Central Jersey, regional, national and online programs each day. The 20-candidate
+research batch is a quota bound, not the catalog's event limit: direct calendar
+readers independently collect their published occurrences. The research target is
+8 local, 4 regional, 4 national and 4 online leads, with unused slots reallocated.
+It follows public website, social, community and registration links, rotates towns
+and organizers, and looks for an official text/calendar counterpart to inaccessible
+or image-only announcements. Search snippets alone are insufficient evidence.
+No one-time sweep can establish that every available internet event was captured.
 Source changes still use the branch/PR workflow. The local reviewed manifest is
 retained for deliberate corrections; rebuilding it never renews verification.
 

@@ -1,7 +1,10 @@
 """Upcoming facts from the public MCGP and CAIR-NJ event calendars."""
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from urllib.error import HTTPError
+from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 SOURCES = [
@@ -10,6 +13,7 @@ SOURCES = [
     {'id': 'cair-nj', 'name': 'CAIR New Jersey', 'url': 'https://cair-nj.org/events/'},
 ]
 ZONE = ZoneInfo('America/New_York')
+MCGP_SITEMAP = 'https://www.themuslimcenter.org/event-pages-sitemap.xml'
 
 
 def mcgp_items(body):
@@ -25,6 +29,9 @@ def mcgp_items(body):
             if isinstance(value.get('events'), list) and 'hasMore' in value:
                 recognized = True
                 result.extend(value['events'])
+            elif {'title', 'slug', 'scheduling', 'location', 'status'} <= value.keys():
+                recognized = True
+                result.append(value)
             else:
                 for item in value.values():
                     visit(item)
@@ -38,10 +45,14 @@ def mcgp_items(body):
 
 
 def parse_mcgp(body, now):
+    return parse_mcgp_items(mcgp_items(body), now)
+
+
+def parse_mcgp_items(items, now):
     from public_sources import event, plain, cancelled
     today = now.astimezone(ZONE).date()
     rows = {}
-    for item in mcgp_items(body):
+    for item in items:
         title = plain(item.get('title', ''))
         config = item.get('scheduling', {}).get('config', {})
         if item.get('status') != 0 or config.get('scheduleTbd') or cancelled(title) or re.search(r'\btest\b', title, re.I):
@@ -85,6 +96,42 @@ def parse_mcgp(body, now):
     return list(rows.values())
 
 
+def mcgp_event_urls(body):
+    """The official robots sitemap supplies links, never inferred recurrence."""
+    root = ElementTree.fromstring(body)
+    if root.tag != '{http://www.sitemaps.org/schemas/sitemap/0.9}urlset':
+        raise ValueError('MCGP event sitemap changed')
+    urls = set()
+    for node in root:
+        url = node.findtext('{http://www.sitemaps.org/schemas/sitemap/0.9}loc', '')
+        if re.fullmatch(r'https://www\.themuslimcenter\.org/event-details/[a-z0-9-]+', url):
+            urls.add(url)
+    if len(urls) > 300:
+        raise ValueError('MCGP sitemap size needs review')
+    return sorted(urls)
+
+
+def fetch_mcgp(now, read):
+    items = mcgp_items(read(SOURCES[0]['url']))
+    known = {item.get('slug') for item in items}
+    urls = [url for url in mcgp_event_urls(read(MCGP_SITEMAP)) if url.rsplit('/', 1)[-1] not in known]
+    def detail(url):
+        try:
+            events = mcgp_items(read(url))
+        except HTTPError as error:
+            if error.code in (404, 410):
+                return []  # Withdrawn pages can remain in the public sitemap.
+            raise
+        if len(events) != 1 or events[0].get('slug') != url.rsplit('/', 1)[-1]:
+            raise ValueError('MCGP event page identity changed')
+        return events
+    # Bound requests and memory; do not retain full pages or registration data.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for events in pool.map(detail, urls):
+            items.extend(events)
+    return parse_mcgp_items(items, now)
+
+
 def parse_cair(body, now):
     from listing_sources import structured_events
     from public_sources import event, plain, cancelled
@@ -116,7 +163,7 @@ def parse_cair(body, now):
 
 def fetch_calendar(source_id, now, read):
     if source_id == 'mcgp-events':
-        return parse_mcgp(read(SOURCES[0]['url']), now)
+        return fetch_mcgp(now, read)
     body = read(SOURCES[1]['url'])
     urls = sorted(set(re.findall(r'href="(https://cair-nj.org/event/[a-z0-9-]+/)', body)))
     if len(urls) > 40:

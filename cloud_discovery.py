@@ -24,6 +24,8 @@ FEED = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPuAHTRwO_zvODsnltrPy4d
 AGENT = 'FreshSkyEventTracker/1.0'
 LIMIT = 2_000_000
 UNKNOWN_TIME = 'Time unconfirmed — check organizer'
+US_TIMEZONES = {'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix',
+                'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'}
 FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'title',
           'start', 'end', 'time', 'tz', 'kind', 'state', 'city', 'venue',
           'title_quote', 'date_quote', 'venue_quote', 'time_quote'}
@@ -237,7 +239,10 @@ def structured_evidence(body, item):
             try:
                 parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
                 if parsed.tzinfo:
+                    offset = parsed.utcoffset()
                     parsed = parsed.astimezone(ZoneInfo(item['tz']))
+                    if offset and offset != parsed.utcoffset():
+                        raise ValueError('Structured event timezone conflicts')
                 elif 'T' in value:
                     raise ValueError('Structured event timezone missing')
                 dates.append(parsed)
@@ -291,7 +296,9 @@ def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
         raise ValueError('Friday schedules use dedicated adapters')
-    if item['tz'] != 'America/New_York' or (item['kind'] not in {'local', 'regional', 'national', 'online'}):
+    if item['tz'] not in US_TIMEZONES or (item['kind'] not in {'local', 'regional', 'national', 'online'}):
+        raise ValueError('Unsupported cloud event scope')
+    if item['state'] in {'NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA'} and item['tz'] != 'America/New_York':
         raise ValueError('Unsupported cloud event scope')
     # A hosting platform cannot attest to every organizer hosted on that domain.
     source_host = urlsplit(item['source_url']).hostname

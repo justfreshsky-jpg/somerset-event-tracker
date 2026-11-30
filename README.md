@@ -138,8 +138,10 @@ The nightly source set also reads MCGP's public upcoming-event list and CAIR-NJ'
 event directory. MCGP dates come from actual published calendar occurrences;
 promotional date tags and all-day placeholders are not treated as event times.
 Prayer-relative starts retain the organizer's wording, and duplicate cards for
-the same Hikam session are combined. MCGP's server-rendered upcoming list is a
-rolling window, not its entire archive or every result behind Load More.
+the same Hikam session are combined. MCGP's official event sitemap now supplies
+public detail pages beyond its short first list. Up to 300 exact event links are
+checked with four workers; only actual published occurrences within 90 days are
+included. Removed pages are dropped and temporary failures retain the dated snapshot.
 
 ICMC's organizer page is checked for newly published Eventbrite listings each
 night, with reviewed later dates also included. A source's short first page no
@@ -157,6 +159,15 @@ do not automatically approve every new program or platform-generated recurrence.
 Freehaven's December anniversary has one card with a separate childcare note.
 The MCMC book talk is checked against its exact public registration announcement;
 the tracker never submits that form. No social login or paid API is used.
+
+MAS's official convention site now supplies its current linked RegFox convention
+registration, and MSA National's public event directory supplies current program
+pages. These are separate reviewed non-mosque organizers. The MSA conference at
+MASCON is a parallel program within the same gathering, not another convention.
+Venue-local timezones are retained; conflicting or multi-day session clocks remain
+unconfirmed. These readers run with the existing daily publisher and do not submit
+registrations. ISNA's script-only page and the MAS retreat's insufficient structured
+facts remain coverage gaps.
 
 ## Languages
 

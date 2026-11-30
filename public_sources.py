@@ -15,6 +15,7 @@ from listing_sources import LISTINGS, fetch_listing
 from calendar_sources import SOURCES as CALENDARS, fetch_calendar
 from community_sources import SOURCES as COMMUNITY, fetch_community, HEDGES_FORM
 from mosque_sources import SOURCES as MOSQUES, fetch_mosque
+from national_sources import SOURCES as NATIONAL, fetch_national
 from discovery import SOURCE as DISCOVERY, load_manifest
 
 AGENT = "FreshSkyEventTracker/1.0 (+https://justfreshsky-jpg.github.io/somerset-event-tracker/)"
@@ -32,6 +33,7 @@ SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in LIS
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in CALENDARS)
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in COMMUNITY)
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in MOSQUES)
+SOURCES.extend(dict(source) for source in NATIONAL)
 for source in SOURCES:
     source["reuse_basis"] = "Minimal public event facts with official organizer links; no descriptions, images or contact records copied."
 SOURCES.append(DISCOVERY)
@@ -59,7 +61,8 @@ def read_public(url, binary=False):
     if parsed.scheme != "https" or parsed.hostname not in {
         "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
-        "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org"
+        "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
+        "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org"
     }:
         raise ValueError("Unreviewed organizer endpoint")
     origin = parsed.scheme + "://" + parsed.netloc
@@ -250,6 +253,8 @@ def parse_jummah(source_id, body, now):
 
 
 def fetch_events(source_id, now):
+    if source_id in {source['id'] for source in NATIONAL}:
+        return fetch_national(source_id, now, read_public)
     if source_id == DISCOVERY['id']:
         from cloud_discovery import load
         return load_manifest(now) + load(now)
