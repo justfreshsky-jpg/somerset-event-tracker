@@ -378,5 +378,30 @@
     "tr": "ICNA-MAS Yıllık Kongresi",
     "ar": "مؤتمر ICNA-MAS السنوي",
     "ur": "ICNA-MAS سالانہ کنونشن"
+  },
+  "Adult Arabic Classes": {
+    "tr": "Yetişkinler için Arapça dersleri",
+    "ar": "دروس العربية للكبار",
+    "ur": "بالغوں کے لیے عربی کی کلاسیں"
+  },
+  "Adult Spanish Classes": {
+    "tr": "Yetişkinler için İspanyolca dersleri",
+    "ar": "دروس الإسبانية للكبار",
+    "ur": "بالغوں کے لیے ہسپانوی کی کلاسیں"
+  },
+  "Men's Revert Class": {
+    "tr": "Yeni Müslüman erkekler için ders",
+    "ar": "درس للرجال المسلمين الجدد",
+    "ur": "نئے مسلمان مردوں کے لیے کلاس"
+  },
+  "Quran Class": {
+    "tr": "Kur’an dersi",
+    "ar": "درس القرآن",
+    "ur": "قرآن کی کلاس"
+  },
+  "Sister's Quran Club": {
+    "tr": "Kadınlar için Kur’an kulübü",
+    "ar": "نادي القرآن للنساء",
+    "ur": "خواتین کا قرآن کلب"
   }
 }
