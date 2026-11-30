@@ -449,5 +449,16 @@
     "published_category": "Sunni",
     "evidence_url": "https://ict.org.il/UserFiles/IRI-in-NJ-Fleisher-Mar15.pdf",
     "evidence_year": 2015
+  },
+  {
+    "id": "jamiatul-haq",
+    "name": "Jamiatul Haq (Islamic Society of Franklin Township)",
+    "url": "https://jamiatulhaq.org/",
+    "city": "Somerset",
+    "address": "385 Lewis Street",
+    "identity": "Islamic Society of Franklin Township",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://directory.alfafaa.com/north-america/"
   }
 ]
