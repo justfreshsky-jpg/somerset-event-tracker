@@ -39,6 +39,14 @@ date, title, venue and time evidence before importing an event. See
 keeps its actual verification date and expires after seven days without a
 successful recheck; a build never makes old research look fresh.
 
+The November 29 production check received HTTP 403 from ICEB and MCNJ, although
+their public pages were readable during direct verification. Those readers keep
+their normal daily attempts and honest unavailable-source notices. Independently
+checked ICEB occurrences can enter through the existing reviewed manifest with
+their actual verification timestamp and seven-day expiry. This does not establish
+reliable unattended access to those sites; no proxy, paid scraper or access-control
+bypass is used.
+
 Discovery now uses reviewed organizer identities and matching structured event
 facts where available. Unresolved public candidates have bounded automatic retries;
 temporary outages retain previously verified events with their original expiry.
