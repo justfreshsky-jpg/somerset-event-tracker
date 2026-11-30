@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from urllib.error import HTTPError
 from zoneinfo import ZoneInfo
 
 MOSQUES = json.loads((Path(__file__).parent / 'data/central-mosques.json').read_text())
@@ -45,7 +46,14 @@ def fetch_mosque(source_id, now, read):
             if '@graph' in item: yield from walk(item['@graph'])
     links = sorted({urljoin(m['url'], link) for link in re.findall(r'href=[\"\']([^\"\']+)[\"\']', body) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
     links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname][:6]
-    pages = body + '\n' + '\n'.join(read(link) for link in links)
+    pages = body
+    for link in links:
+        try:
+            pages += '\n' + read(link)
+        except HTTPError as error:
+            if error.code not in (404, 410):
+                raise
+            # Removed pages have no current occurrences; other outages still fail.
     for script in re.findall(r'<script[^>]*type=[\"\']application/ld\+json[\"\'][^>]*>([\s\S]*?)</script>', pages, re.I):
         for item in walk(json.loads(script)):
             start = str(item.get('startDate',''))[:10]
