@@ -299,3 +299,23 @@ ISNA's public website bundle contains its literal upcoming-event list; the reade
 follows the current linked asset daily without executing JavaScript. Contradictory
 venue labels are omitted. Mobile tabs scroll within the page; organizer choices
 follow the selected tab, and mosque-directory names/towns are searchable.
+
+## Automatic recovery (November 30)
+
+The single existing workflow schedule now offers hourly attempts at minute17
+from14:17 through22:17UTC. The14:17 target and15:47 health deadline remain;
+late recovery is recorded honestly. This replaces the single daily cron entry,
+not a second scheduler. GitHub may delay or drop scheduled events, so this
+improves recovery but cannot guarantee service during a provider outage.
+
+Each attempt first checks today's original automatic run proof, complete required
+source coverage, and the exact served receipt and asset hashes. After a healthy
+automatic update, later attempts skip tests, translation and publication. Missing,
+failed, partial or stale results allow another bounded attempt. A later original
+scheduled run can repair the day's failed receipt; manual reruns and push builds
+never become automatic proof. The existing workflow concurrency serializes all
+publishers, and skipped recovery probes do not overwrite receipts.
+
+All work remains on free standard GitHub-hosted runners for this public source
+repository. No private planner data, new credential, cloud account, paid runner,
+Mac task or extra Google trigger is added. Existing monitoring remains independent.
