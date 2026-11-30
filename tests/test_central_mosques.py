@@ -1,4 +1,5 @@
 import unittest
+from urllib.error import HTTPError
 from datetime import datetime, timezone
 from central_mosques import fetch_mosque
 from geography import relevant
@@ -21,3 +22,9 @@ class CentralMosquesTests(unittest.TestCase):
     def test_town_scope_excludes_regional_and_keeps_national_online(self):
         for kind,city,want in [('local','Ewing',True),('local','Rockaway',False),('national','Rockaway',True),('online','',True)]:
             self.assertEqual(relevant({'kind':kind,'city':city,'state':'NJ'}),want)
+
+    def test_removed_detail_page_does_not_hide_verified_friday(self):
+        def read(url):
+            if '/events/' in url: raise HTTPError(url,404,'Removed',{},None)
+            return 'Islamic Society of Central Jersey Jumu’ah Khutbahs 12:00 PM 1:10 PM <a href="/events/old">Old event</a>'
+        self.assertEqual(len(fetch_mosque('iscj',NOW,read)),1)
