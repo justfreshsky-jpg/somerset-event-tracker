@@ -11,6 +11,7 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 from organizer_exclusions import excluded
+from central_mosques import SOURCES as CENTRAL_MOSQUES, fetch_mosque as fetch_central_mosque
 from nbic_source import fetch_nbic
 from listing_sources import LISTINGS, fetch_listing
 from calendar_sources import SOURCES as CALENDARS, fetch_calendar
@@ -33,6 +34,7 @@ SOURCES = [
     {"id": "myna", "name": "Muslim Youth of North America", "url": "https://os.myna.org/embed/events", "state": "", "tz": "America/New_York"},
     {"id": "icna-national", "name": "ICNA-MAS Annual Convention", "url": "https://icnaconvention.org/", "state": "MD", "tz": "America/New_York"},
 ]
+SOURCES.extend(CENTRAL_MOSQUES)
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in LISTINGS)
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in CALENDARS)
 SOURCES.extend(dict(source, state="NJ", tz="America/New_York") for source in COMMUNITY)
@@ -64,7 +66,7 @@ def read_public(url, binary=False):
     if parsed.hostname == 'docs.google.com' and url != HEDGES_FORM:
         raise ValueError('Unreviewed public registration page')
     if parsed.scheme != "https" or parsed.hostname not in {
-        "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
+        "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
         "masconvention.org", "maschicagonfp.regfox.com", "www.msanational.org", "mcnjonline.com"
@@ -258,6 +260,8 @@ def parse_jummah(source_id, body, now):
 
 
 def fetch_events(source_id, now):
+    if source_id in {s["id"] for s in CENTRAL_MOSQUES}:
+        return fetch_central_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in NATIONAL}:
         return fetch_national(source_id, now, read_public)
     if source_id == DISCOVERY['id']:

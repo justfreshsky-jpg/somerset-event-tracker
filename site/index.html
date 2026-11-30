@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Islamic events for Central Jersey residents: local mosques, regional trips, national gatherings and online programs, with source links.">
+  <meta name="description" content="Islamic events for Central Jersey residents: local mosques, national gatherings and online programs, with source links.">
   <title>Central Jersey Islamic events</title>
-  <link rel="stylesheet" href="style.css?v=20261129-groups">
+  <link rel="stylesheet" href="style.css?v=20261130-tabs">
 </head>
 <body>
 <main>
@@ -20,14 +20,12 @@
   </header>
   <section id="find" class="controls" aria-label="Find events">
     <label class="search" for="search"><span data-i18n>Search events, mosques or towns</span><input id="search" type="search" autocomplete="off"></label>
-    <label class="browse" for="mode"><span data-i18n>Browse</span><select id="mode">
-      <option value="central" data-i18n>Central Jersey events</option>
-      <option value="regional" data-i18n>Regional trips</option>
-      <option value="national" data-i18n>National gatherings</option>
-      <option value="online" data-i18n>Online events</option>
-      <option value="jummah" data-i18n>Central Jersey Jummah</option>
-      <option value="all" data-i18n>All community listings</option>
-    </select></label>
+    <nav id="mode" class="event-tabs" role="tablist" aria-label="Browse events">
+      <button id="tab-central" type="button" role="tab" aria-controls="events" aria-selected="true" tabindex="0" data-mode="central" data-i18n>Central Jersey events</button>
+      <button id="tab-national" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="national" data-i18n>National gatherings</button>
+      <button id="tab-online" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="online" data-i18n>Online events</button>
+      <button id="tab-jummah" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="jummah" data-i18n>Central Jersey Jummah</button>
+    </nav>
     <label for="period"><span data-i18n>When</span><select id="period"><option value="all" data-i18n>All upcoming</option><option value="7" data-i18n>Next 7 days</option><option value="30" data-i18n>Next 30 days</option></select></label>
     <label for="event-type"><span data-i18n>Event type</span><select id="event-type"><option value="all" data-i18n>All types</option></select></label>
     <label for="organizer"><span data-i18n>Organizer</span><select id="organizer"><option value="all" data-i18n>All organizers</option></select></label>
@@ -36,10 +34,10 @@
   <div id="freshness" class="status" role="status" data-i18n>Checking the event catalog…</div>
   <div class="result-heading"><h2 id="view-title" data-i18n>Around Central Jersey</h2><span id="result-count"></span></div>
   <p id="view-note"></p>
-  <section id="events" aria-live="polite" aria-label="Event results" data-i18n>Loading events…</section>
+  <section id="events" role="tabpanel" aria-labelledby="tab-central" tabindex="0" aria-live="polite" aria-label="Event results" data-i18n>Loading events…</section>
   <button id="show-more" class="show-more" type="button" hidden data-i18n>Show more events</button>
   <p class="content-note" data-i18n>Event titles, times, venue details and organizer notes are shown in their original language.</p>
-  <details><summary data-i18n>Organizers and coverage</summary><p class="scope" data-i18n>Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.</p><div id="sources"></div></details>
+  <details><summary data-i18n>Organizers and coverage</summary><p class="scope" data-i18n>Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.</p><div id="sources"></div></details>
   <details><summary data-i18n>More public events and mosque directories</summary>
     <p><a href="https://ummahapp.io/events/city/newark-us" rel="noreferrer" data-i18n>Ummah: New Jersey event discovery</a> · <a href="https://ummahx.org/events" rel="noreferrer" data-i18n>UmmahX community posts and events</a></p>
     <p><a href="https://www.iscj.org/" rel="noreferrer" data-i18n>ISCJ official website and social links</a></p>
@@ -52,8 +50,8 @@
   </footer>
 </main>
 
-<script src="filters.js?v=20261129-groups"></script>
-<script src="i18n.js?v=20261129-groups"></script>
-<script src="app.js?v=20261129-groups"></script>
+<script src="filters.js?v=20261130-tabs"></script>
+<script src="i18n.js?v=20261130-tabs"></script>
+<script src="app.js?v=20261130-tabs"></script>
 </body>
 </html>

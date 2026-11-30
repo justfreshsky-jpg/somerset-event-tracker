@@ -322,13 +322,15 @@ def main():
     if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
         raise RuntimeError("Live catalog and an organizer check are unavailable; preserving the published catalog.")
     # Retain only events useful to this Central Jersey audience.
-    catalog['events'] = [e for e in catalog['events'] if e['kind'] in {'online', 'national'}
-                         or e['state'] in {'NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA'}]
+    from geography import relevant
+    catalog['events'] = [e for e in catalog['events'] if relevant(e)]
     from mosque_affiliations import apply
     apply(catalog)
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     catalog['sources'] = [s for s in catalog['sources'] if s['id'] != 'icna-georgia']
+    from central_mosques import MOSQUES
+    catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in MOSQUES]
     coverage(catalog, previous)
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")

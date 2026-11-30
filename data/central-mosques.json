@@ -1,0 +1,93 @@
+[
+  {
+    "id": "iscj",
+    "name": "Islamic Society of Central Jersey",
+    "url": "https://www.iscj.org/",
+    "city": "Monmouth Junction",
+    "address": "4145 Route 1 South",
+    "identity": "Islamic Society of Central Jersey",
+    "friday_pattern": "Jumu['\u2019]ah Khutbahs\\s+(\\d{1,2}:\\d{2}\\s*PM)\\s+(\\d{1,2}:\\d{2}\\s*PM)"
+  },
+  {
+    "id": "dinj",
+    "name": "Dawatul Islamia of Somerset",
+    "url": "https://dinj.org/",
+    "city": "Somerset",
+    "address": "122 Churchill Avenue",
+    "identity": "Somerset"
+  },
+  {
+    "id": "ismc",
+    "name": "Islamic Society of Monmouth County",
+    "url": "https://ismcnj.org/",
+    "city": "Middletown",
+    "address": "496 Red Hill Road",
+    "identity": "ISLAMIC SOCIETY OF MONMOUTH COUNTY",
+    "friday_pattern": "1ST JUMU[\u2019']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\s+2ND JUMU[\u2019']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)"
+  },
+  {
+    "id": "icmc-mercer",
+    "name": "Islamic Circle of Mercer County",
+    "url": "https://icmcmasjid.org/",
+    "city": "Lawrenceville",
+    "address": "336 Lawrence Station Road",
+    "identity": "Islamic Circle of Mercer County"
+  },
+  {
+    "id": "icob",
+    "name": "Islamic Center of Old Bridge",
+    "url": "https://www.icobnj.org/",
+    "city": "Old Bridge Township",
+    "address": "205 Route 35",
+    "identity": "Islamic Center of Old Bridge",
+    "friday_pattern": "First Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)\\s+Second Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)"
+  },
+  {
+    "id": "ewing",
+    "name": "Islamic Center of Ewing",
+    "url": "https://www.icoewing.org/",
+    "read_url": "https://www.icoewing.org/current-activities",
+    "city": "Ewing",
+    "address": "685 Parkway Avenue",
+    "identity": "685 Parkway Avenue",
+    "friday_pattern": "Jummah\\s+Fridays\\s+(\\d{1,2}:\\d{2} pm)",
+    "recurring": [
+      [
+        "New Shahadah Class",
+        "Wednesdays",
+        2,
+        "5:00 pm"
+      ],
+      [
+        "Arabic Class",
+        "Tuesday",
+        1,
+        "7:00 pm"
+      ],
+      [
+        "Youth Sunday School",
+        "Sundays",
+        6,
+        "10:00 am"
+      ],
+      [
+        "Family Fun Night",
+        "1st Friday of each month",
+        4,
+        "7:00 pm"
+      ],
+      [
+        "Quran Reading Group",
+        "Thursdays",
+        3,
+        "7:00 pm"
+      ],
+      [
+        "Food Pantry",
+        "Wednesdays",
+        2,
+        "5:30 pm"
+      ]
+    ]
+  }
+]
