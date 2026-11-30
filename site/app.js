@@ -52,7 +52,7 @@ function render() {
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = titles[mode.value];
   get('view-note').textContent = notes[mode.value];
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language});
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language, town:get('town').value, audience:get('audience').value});
   const events = Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -81,7 +81,9 @@ function render() {
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
     card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', eventText(event, 'title'), 'original'));
     const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
+    if(event.kind!=='jummah')card.append(node('p', t(Tracker.scheduleKind(event)), 'schedule-label'));
     card.append(node('p', where, 'where original'));
+    card.append(node('small', t('Registration, fees and age limits: check the source.'), 'where'));
     if (event.note) {
       const details = node('details');
       details.append(node('summary', t('Before you go')), node('p', eventText(event, 'note'), 'where original'));
@@ -111,6 +113,7 @@ function render() {
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
+    const correction=node('a',t('Report a correction'),'correction'); correction.href=Tracker.correctionUrl(event); card.append(correction);
 
     if (event.occurrences.length > 1) {
       const dates = node('details');
@@ -127,7 +130,7 @@ function render() {
   }
   if (!events.length) {
     const empty = node('div', '', 'empty');
-    empty.append(node('h3', get('search').value.trim() || get('period').value !== 'all' ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t('No current listings in this view')));
+    empty.append(node('h3', get('search').value.trim() || ['period','town','audience','event-type','organizer'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t('No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
     if (mode.value !== 'all') {
       const more = node('button', t('Clear filters'));
@@ -159,6 +162,7 @@ function renderSources() {
     else entry.append(node('p', t('Organizer checked successfully.')));
     sources.append(entry);
   }
+  renderCoverage();
   const overdue = catalog.sources.filter(source => source.status !== 'ok' ||
     ((source.id !== 'daily-discovery' || source.event_count > 0) && Tracker.ageHours(source, now) > 36));
   const freshness = get('freshness');
@@ -167,6 +171,23 @@ function renderSources() {
   freshness.textContent = overdue.length
     ? overdue.length + (language === 'ur' ? ' ذرائع کی جانچ' : language === 'ar' ? ' من فحوص المصادر' : language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
     : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
+}
+
+function renderCoverage() {
+  const target=get('coverage-list'); target.replaceChildren();
+  const coverage=catalog.mosque_source_coverage;
+  if(!coverage){target.append(node('p',t('Coverage details unavailable.')));return;}
+  target.append(node('p',checkedText(coverage.checked_at)));
+  const labels={readable_page:'Readable page; coverage may be incomplete',unavailable:'Could not check',limited_social_access:'Social access limited',script_or_empty_page:'Needs manual review'};
+  for(const mosque of coverage.mosques || []) {
+    const details=node('details'); details.append(node('summary',mosque.name));
+    if(!mosque.official_site_identified)details.append(node('p',t('Official website not identified.')));
+    for(const page of mosque.pages || []) {
+      const row=node('p'),link=node('a',page.url);link.href=page.url;link.rel='noreferrer';
+      row.append(node('span',t(labels[page.status] || 'Needs manual review')+' · '),link);details.append(row);
+    }
+    target.append(details);
+  }
 }
 
 function updateFilters() {
@@ -181,12 +202,15 @@ function updateFilters() {
     }
     get('organizer').value = [...get('organizer').options].some(o => o.value === selected) ? selected : 'all';
     get('event-type').disabled = mode.value === 'jummah';
+    get('audience').disabled=mode.value==='jummah'; if(mode.value==='jummah')get('audience').value='all';
+    get('town').disabled=['national','online'].includes(mode.value);if(get('town').disabled)get('town').value='all';
     get('organizer').disabled = mode.value === 'jummah';
   }
   render();
 }
-function clearFilters() { get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; updateFilters(); }
+function clearFilters() { get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; get('town').value='all'; get('audience').value='all'; updateFilters(); }
 
+get('town').onchange=updateFilters; get('audience').onchange=updateFilters;
 get('event-type').onchange = updateFilters;
 get('organizer').onchange = updateFilters;
 get('search').oninput = updateFilters;
@@ -198,7 +222,7 @@ get('language').onchange = () => {
   language = ['en', 'tr', 'ar', 'ur'].includes(get('language').value) ? get('language').value : 'en';
   try { localStorage.setItem('tracker-language', language); } catch {}
   applyLanguage();
-  if (catalog) { renderSources(); render(); }
+  if (catalog) { renderSources(); updateFilters(); }
   else if (loadFailed) renderLoadError();
 };
 
@@ -214,6 +238,8 @@ fetch('events.json', {cache: 'no-cache'}).then(response => {
 }).then(data => {
   if (data.version !== 2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Unexpected catalog');
   catalog = data;
+  for(const label of [...new Set(data.events.filter(Tracker.isCentral).map(e=>e.city))].sort()){const option=node('option',label);option.value=label;get('town').append(option);}
+  for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
   for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
     const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
   }

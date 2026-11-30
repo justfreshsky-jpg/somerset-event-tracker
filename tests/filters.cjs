@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {visibleEvents, ageHours} = require('../site/filters.js');
+const Tracker = require('../site/filters.js');
+const {visibleEvents, ageHours} = Tracker;
 const now = new Date('2026-11-29T07:17:00Z');
 const source = {id:'example',last_success:now.toISOString(),status:'ok'};
 const event = {source_id:'example',title:'Gathering',start:'2026-12-04',end:'2026-12-04',
@@ -65,4 +66,18 @@ test('search finds selected-language titles and notes as well as originals',()=>
   assert.equal(visibleEvents([translated],[source],{mode:'central',now,language,query}).length,1);
  }
  assert.equal(visibleEvents([translated],[source],{mode:'central',now,language:'en',query:'buluşması'}).length,0);
+});
+
+test('mosque acronyms, accents, today and explicit audience narrow results',()=>{
+ const e={title:'Sisters Qur’an study',organizer:'Islamic Society of Central Jersey',source_id:'iscj',start:'2026-11-30',end:'2026-11-30',state:'NJ',city:'Monmouth Junction',tz:'America/New_York',kind:'local',status:'scheduled'};
+ const options={mode:'central',now:new Date('2026-11-30T15:00:00Z'),query:'ISCJ sisters',days:'1',audience:'Women',town:'Monmouth Junction'};
+ assert.equal(Tracker.visibleEvents([e],[],options).length,1);
+ assert.equal(Tracker.visibleEvents([e],[],{...options,audience:'Men'}).length,0);
+ assert.equal(Tracker.visibleEvents([{...e,start:'2026-12-01',end:'2026-12-01'}],[],options).length,0);
+ assert.equal(Tracker.searchText('İSLAMİ Şafii'),Tracker.searchText('islami safii'));
+ assert.deepEqual(Tracker.audiences({...e,title:'Open program'}),['Not specified']);
+});
+test('correction drafts contain only supplied public facts and preserve source links',()=>{
+ const e={title:'Quran & reflection',start:'2026-12-01',url:'https://example.org/event?day=1&slot=2',note:'Regular schedule projection'};
+ const u=new URL(Tracker.correctionUrl(e));assert.equal(u.protocol,'mailto:');assert(u.searchParams.get('body').includes(e.url));assert.equal(Tracker.scheduleKind(e),'Regular schedule — confirm date');
 });

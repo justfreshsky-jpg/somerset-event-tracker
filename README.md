@@ -339,3 +339,15 @@ Sanad Shafi'i 1 times, expired/yearless LiT courses, old Carteret announcements,
 conflicting Carteret weekly times, and suspended Masjidullah classes are omitted.
 Private NUI consumes only approved public catalog fields through its existing
 nightly import and separate family publication; no private data flows back.
+
+## Browsing and source transparency
+
+Simple mobile tabs remain visible. Today, town and title-based audience filters
+help narrow results; audience labels are hints, not admission requirements.
+Regular schedule projections are distinguished from published dates. Fees,
+registration and age eligibility remain organizer-confirmed facts. Correction
+links compose an email containing only public event fields and request an official
+source; corrections require review. The expandable coverage panel lists observed
+access gaps without claiming that readable pages contain every event. Reviewed
+RSS/iCalendar endpoints join the existing daily coverage scan; old feed entries
+and publication dates never become new event occurrences.

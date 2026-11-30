@@ -14,9 +14,20 @@
     return Number.isFinite(checked) ? (now.getTime() - checked) / 3600000 : Infinity;
   }
 
+  function searchText(value) {
+    return String(value || '').toLocaleLowerCase('en-US').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+  }
+  const aliases = {'Islamic Society of Central Jersey':'ISCJ', 'Muslim Center of Middlesex County':'MCMC', 'Muslim Center of Greater Princeton':'MCGP', 'Islamic Center of East Brunswick':'ICEB', 'Muslim Community of New Jersey':'MCNJ', 'New Brunswick Islamic Center':'NBIC', 'Islamic Society of Basking Ridge':'ISBR'};
+  const audienceRules = {'Children':/\bchildren|\bkids|middle school|junior/i, 'Youth':/\byouth|\bteen|high school/i, 'Women':/\bwomen|\bladies|\bsisters|\bgirls/i, 'Men':/\bmen[’'s]*\b|\bbrothers|\bboys/i, 'Families':/\bfamil(?:y|ies)\b/i, 'Seniors':/\bseniors?\b/i};
+  function audiences(event) { const found=Object.keys(audienceRules).filter(k=>audienceRules[k].test(event.title)); return found.length?found:['Not specified']; }
+  function scheduleKind(event) { return /regular schedule|schedule projection/i.test(event.note || '') ? 'Regular schedule — confirm date' : 'Published date'; }
+  function correctionUrl(event) {
+    return 'mailto:admin@freshskyllc.org?subject='+encodeURIComponent('Event correction: '+event.title)+'&body='+encodeURIComponent('Public event: '+event.title+'\nDate: '+event.start+'\nSource: '+event.url+'\n\nWhat needs correcting?\nPlease include an official source link. Do not include private family or school information.');
+  }
+
   function visibleEvents(events, sources, options) {
     const {mode, now = new Date()} = options;
-    const query = String(options.query || '').trim().toLocaleLowerCase();
+    const query = searchText(options.query).trim();
     const days = Number(options.days);
     const byId = new Map(sources.map(source => [source.id, source]));
     return events.filter(event => {
@@ -24,8 +35,11 @@
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
       if (!relevant(event)) return false;
-      if (query && ![event.title, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, event.venue, event.city, event.state].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)) return false;
-      if ([7, 30].includes(days)) {
+      const haystack=searchText([event.title, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));
+      if (query && !query.split(/\s+/).every(word=>haystack.includes(word))) return false;
+      if (options.town && options.town !== 'all' && event.city !== options.town) return false;
+      if (options.audience && options.audience !== 'all' && !audiences(event).includes(options.audience)) return false;
+      if ([1, 7, 30].includes(days)) {
         const last = new Date(today + 'T12:00:00Z');
         last.setUTCDate(last.getUTCDate() + days - 1);
         if (event.start > last.toISOString().slice(0, 10)) return false;
@@ -69,14 +83,14 @@
   function groupPrograms(events) {
     const groups = new Map();
     for (const event of events) {
-      const key = JSON.stringify([organizerKey(event), event.title.toLowerCase(), event.venue, event.city, event.state, event.kind, event.tz]);
+      const key = JSON.stringify([organizerKey(event), event.title.toLowerCase(), event.venue, event.city, event.state, event.kind, event.tz, scheduleKind(event)]);
       if (!groups.has(key)) groups.set(key, {...event, occurrences: []});
       groups.get(key).occurrences.push(event);
     }
     return [...groups.values()];
   }
 
-  const api = {isCentral, relevant, ageHours, visibleEvents, organizerKey, eventTypes, typeRules, groupPrograms};
+  const api = {isCentral, relevant, ageHours, visibleEvents, organizerKey, eventTypes, typeRules, groupPrograms, searchText, audiences, audienceRules, scheduleKind, correctionUrl};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tracker = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

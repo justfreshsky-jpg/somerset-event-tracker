@@ -35,3 +35,8 @@ class CoverageTests(unittest.TestCase):
  def test_link_discovery_rejects_credentials_and_other_hosts(self):
   result=inspect('https://example.org/',lambda u:'<a href="https://user:password@example.org/events/new">bad</a><a href="https://other.org/events/new">other</a><a href="/events/new">new</a>')
   self.assertEqual(result['discovered_links'],['https://example.org/events/new'])
+
+ def test_rss_exposes_same_host_review_links_without_importing_post_dates(self):
+  result=inspect('https://example.org/feed/',lambda _: '<rss><channel><item><link>https://example.org/new-announcement/</link><pubDate>Mon, 30 Nov 2026</pubDate></item><item><link>https://other.org/event</link></item></channel></rss>')
+  self.assertEqual(result['discovered_links'],['https://example.org/new-announcement/'])
+  self.assertEqual(result['event_coverage'],'not_established_by_page_access')
