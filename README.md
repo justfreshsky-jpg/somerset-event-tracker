@@ -150,3 +150,12 @@ do not automatically approve every new program or platform-generated recurrence.
 Freehaven's December anniversary has one card with a separate childcare note.
 The MCMC book talk is checked against its exact public registration announcement;
 the tracker never submits that form. No social login or paid API is used.
+
+## Languages
+
+The Language / Dil selector offers English and Turkish interface text and dates.
+The choice is saved locally in the browser when storage is available; blocked
+storage does not prevent switching. Organizer titles, time wording, venue details
+and notes retain their original language, explicitly noted on the page. Source
+links and event filtering are the same in both languages. No translation service
+or external request is used.
