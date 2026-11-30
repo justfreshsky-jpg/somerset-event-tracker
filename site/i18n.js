@@ -1,4 +1,17 @@
 const Turkish = {
+"Event type": "Etkinlik türü",
+"All types": "Tüm türler",
+"Organizer": "Organizatör",
+"All organizers": "Tüm organizatörler",
+"More dates": "Diğer tarihler",
+"Family & Youth": "Aile ve gençlik",
+"Education": "Eğitim",
+"Culture & Social": "Kültür ve sosyalleşme",
+"Festivals": "Festivaller",
+"Sports & Wellness": "Spor ve sağlıklı yaşam",
+"Community Service": "Topluma hizmet",
+"Other programs": "Diğer programlar",
+
   "Central Jersey Islamic events": "Central Jersey İslami Etkinlikler",
   "Gather with your community": "Topluluğunuzla bir araya gelin",
   "Islamic events for Central Jersey.": "Central Jersey için İslami etkinlikler.",
@@ -73,6 +86,19 @@ const Turkish = {
   "No matching events. Try clearing your filters.": "Eşleşen etkinlik yok. Filtrelerinizi temizlemeyi deneyin."
 };
 const Arabic = {
+"Event type": "نوع الفعالية",
+"All types": "كل الأنواع",
+"Organizer": "الجهة المنظمة",
+"All organizers": "كل الجهات المنظمة",
+"More dates": "مواعيد أخرى",
+"Family & Youth": "الأسرة والشباب",
+"Education": "التعليم",
+"Culture & Social": "الثقافة والتواصل",
+"Festivals": "المهرجانات",
+"Sports & Wellness": "الرياضة والعافية",
+"Community Service": "خدمة المجتمع",
+"Other programs": "برامج أخرى",
+
   "Central Jersey Islamic events": "الفعاليات الإسلامية في وسط نيوجيرسي",
   "Gather with your community": "التقوا بأفراد مجتمعكم",
   "Islamic events for Central Jersey.": "فعاليات إسلامية في وسط نيوجيرسي.",
