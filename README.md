@@ -214,3 +214,5 @@ Optional next-7/30-day filters use each event’s local date and include ongoing
 programs. Cards load in groups of 12 with Show more; the result count includes
 all matches. Expand Before you go for organizer notes. All browsing runs locally
 in the visitor’s browser without accounts, analytics or a search service.
+
+Program browsing keeps geographic scopes intact and groups matching organizer/title/venue programs under their next date. Each additional occurrence retains its own source link and verification date. Optional organizer and overlapping event-type filters run locally; type suggestions use title keywords, with unmatched items under Other programs. No exact-time filter or new scheduler is introduced.

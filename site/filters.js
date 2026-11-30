@@ -50,7 +50,35 @@
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
 
-  const api = {isCentral, relevant, ageHours, visibleEvents};
+  function organizerKey(event) {
+    const name = event.organizer.split(' · ')[0];
+    const aliases = {'MCNJ': 'Muslim Community of New Jersey', 'MCMC': 'Muslim Center of Middlesex County'};
+    if (event.source_id === 'community-discovery') return event.venue.includes('1000 Hoes') ? aliases.MCMC : aliases.MCNJ;
+    return aliases[name] || name;
+  }
+  const typeRules = {
+    'Family & Youth': /family|youth|kids|children|mommy|tutor|junior/i,
+    'Education': /class|lecture|quran|qur.an|reading|writing|book|workshop|study|fiqh|hadith|learning/i,
+    'Culture & Social': /social|chai|suhba|meetup|breakfast|game|cocoa|gathering/i,
+    'Festivals': /festival|bazaar|eid|celebration/i,
+    'Sports & Wellness': /sport|soccer|pilates|martial|fitness|wellness|ping pong|taekwondo/i,
+    'Community Service': /volunteer|fundrais|charity|food pantry|service|banquet/i
+  };
+  function eventTypes(event) {
+    const matches = Object.keys(typeRules).filter(key => typeRules[key].test(event.title));
+    return matches.length ? matches : ['Other programs'];
+  }
+  function groupPrograms(events) {
+    const groups = new Map();
+    for (const event of events) {
+      const key = JSON.stringify([organizerKey(event), event.title.toLowerCase(), event.venue, event.city, event.state, event.kind, event.tz]);
+      if (!groups.has(key)) groups.set(key, {...event, occurrences: []});
+      groups.get(key).occurrences.push(event);
+    }
+    return [...groups.values()];
+  }
+
+  const api = {isCentral, relevant, ageHours, visibleEvents, organizerKey, eventTypes, typeRules, groupPrograms};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tracker = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

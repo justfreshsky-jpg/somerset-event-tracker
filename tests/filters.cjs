@@ -46,3 +46,15 @@ test('next seven days includes today and six following dates, including ongoing 
  assert.equal(visibleEvents([{...event,start:'2026-12-06',end:'2026-12-06'}],[source],options).length,0);
  assert.equal(visibleEvents([{...event,start:'2026-11-28',end:'2026-12-01'}],[source],options).length,1);
 });
+
+test('program grouping preserves different venues and occurrence links', () => {
+  const T = require('../site/filters.js');
+  const base = {organizer:'MCNJ · public community post', title:'Family Night', venue:'Hall', city:'Fords', state:'NJ', kind:'local', tz:'America/New_York'};
+  const rows = [{...base,start:'2026-12-01',url:'https://example.org/1'}, {...base,start:'2026-12-08',url:'https://example.org/2'}, {...base,venue:'Park',start:'2026-12-08'}];
+  const groups = T.groupPrograms(rows);
+  assert.equal(groups.length,2);
+  assert.equal(groups[0].occurrences[1].url,'https://example.org/2');
+  assert.equal(T.organizerKey(base),'Muslim Community of New Jersey');
+  assert.deepEqual(T.eventTypes(base),['Family & Youth']);
+  assert.deepEqual(T.eventTypes({...base,title:'Unclassified program'}),['Other programs']);
+});

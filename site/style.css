@@ -7,3 +7,5 @@ label{display:grid;gap:6px;font-size:.78rem;font-weight:650}label input,label se
 @media(max-width:850px){.hero{grid-template-columns:1fr 150px}.hero-copy{padding:32px}.controls{grid-template-columns:1fr 1fr}.search{grid-column:1/-1}.controls button{align-self:end}.hero-art .arch{left:15px}.star{left:45px}}
 @media(max-width:600px){main{padding:18px 16px 30px}.topbar{gap:10px;margin-bottom:18px}.brand{font-size:.8rem;max-width:170px}.brand-mark{flex-shrink:0;width:34px;height:34px}.language{max-width:160px;font-size:.65rem}.hero{display:block;border-radius:20px}.hero-copy{padding:28px 24px}.hero-art{display:none}h1{font-size:2.5rem}.intro{font-size:.95rem}.controls{padding:16px;gap:12px}.controls button{grid-column:1/-1}#events{grid-template-columns:1fr}.event{padding:21px}.result-heading{align-items:flex-start}h2{font-size:1.6rem}.status{line-height:1.6}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.event{transition:none}}
+
+.day-heading{grid-column:1/-1;margin:18px 0 0;font-size:1.2rem}.controls{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:850px){.controls{grid-template-columns:1fr 1fr}}

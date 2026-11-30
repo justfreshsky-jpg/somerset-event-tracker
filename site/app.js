@@ -32,11 +32,17 @@ function render() {
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = titles[mode.value];
   get('view-note').textContent = notes[mode.value];
-  const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value});
-  get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' listing' : ' listings');
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value});
+  const events = Tracker.groupPrograms(dated.filter(event =>
+    (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
+    (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
+
+  get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
   box.replaceChildren();
   get('show-more').hidden = events.length <= shown;
+  let day = '';
   for (const event of events.slice(0, shown)) {
+    if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
     const source = catalog.sources.find(item => item.id === event.source_id);
     const verification = {last_success: event.checked || source?.last_success};
     const card = node('article', '', 'event');
@@ -64,6 +70,17 @@ function render() {
     link.rel = 'noreferrer';
     card.append(link);
 
+    if (event.occurrences.length > 1) {
+      const dates = node('details');
+      dates.append(node('summary', t('More dates') + ' (' + (event.occurrences.length - 1) + ')'));
+      for (const occurrence of event.occurrences.slice(1)) {
+        const row = node('p'), occurrenceLink = node('a', dateText(occurrence.start) + ' · ' + occurrence.time);
+        occurrenceLink.href = occurrence.url; occurrenceLink.rel = 'noreferrer';
+        row.append(occurrenceLink, node('small', ' · ' + checkedText(occurrence.checked)));
+        dates.append(row);
+      }
+      card.append(dates);
+    }
     box.append(card);
   }
   if (!events.length) {
@@ -111,8 +128,10 @@ function renderSources() {
 }
 
 function updateFilters() { shown = 12; render(); }
-function clearFilters() { mode.value = 'all'; get('search').value = ''; get('period').value = 'all'; updateFilters(); }
+function clearFilters() { mode.value = 'all'; get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; updateFilters(); }
 mode.onchange = updateFilters;
+get('event-type').onchange = updateFilters;
+get('organizer').onchange = updateFilters;
 get('search').oninput = updateFilters;
 get('period').onchange = updateFilters;
 get('clear').onclick = clearFilters;
@@ -138,6 +157,13 @@ fetch('events.json', {cache: 'no-cache'}).then(response => {
 }).then(data => {
   if (data.version !== 2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Unexpected catalog');
   catalog = data;
+  for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
+    const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
+  }
+  for (const label of [...new Set(data.events.map(Tracker.organizerKey))].sort()) {
+    const option = node('option', label); option.value = label; get('organizer').append(option);
+  }
+  applyLanguage();
   renderSources();
   render();
 }).catch(() => {
