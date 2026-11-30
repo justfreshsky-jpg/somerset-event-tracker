@@ -287,6 +287,16 @@
       ],
       "category": "Sunni",
       "evidence_url": "https://web.prayersconnect.com/mosques/84063655-iqra-academy-piscataway-new-jersey-united-states"
+    },
+    {
+      "id": "icoc-ocean",
+      "name": "Islamic Center of Ocean County (Masjid Al Mustafa)",
+      "official_host": "icocnj.org",
+      "source_ids": [
+        "icoc-ocean"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj"
     }
   ]
 }
