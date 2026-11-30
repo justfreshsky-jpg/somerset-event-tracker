@@ -6,7 +6,102 @@
     "city": "Monmouth Junction",
     "address": "4145 Route 1 South",
     "identity": "Islamic Society of Central Jersey",
-    "friday_pattern": "Jumu['’]ah Khutbahs\\s+(\\d{1,2}:\\d{2}\\s*PM)\\s+(\\d{1,2}:\\d{2}\\s*PM)"
+    "friday_pattern": "Jumu['’]ah Khutbahs\\s+(\\d{1,2}:\\d{2}\\s*PM)\\s+(\\d{1,2}:\\d{2}\\s*PM)",
+    "public_social_urls": [
+      "https://www.facebook.com/ISCJ1/",
+      "https://www.instagram.com/iscj_official/",
+      "https://www.youtube.com/user/iscjtv"
+    ],
+    "audit_pages": [
+      "https://qa.iscj.org/",
+      "https://lit.iscj.org/",
+      "https://www.iscjwes.org/",
+      "https://sanad.deandesk.com/"
+    ],
+    "extra_pages": [],
+    "program_rules": [
+      {
+        "title": "Sanad: Aqidah",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Aqidah.*?Schedule: Saturdays 10:00 – 11:00 AM",
+        "weekdays": [
+          5
+        ],
+        "time": "10:00–11:00 AM"
+      },
+      {
+        "title": "Sanad: Tasawwuf",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Tasawwuf.*?Schedule: Saturdays 11:00 AM – 12:00 PM",
+        "weekdays": [
+          5
+        ],
+        "time": "11:00 AM–12:00 PM"
+      },
+      {
+        "title": "Sanad: Maliki Fiqh 1 & 2",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Maliki Fiqh 1 & 2.*?Schedule: Mondays 7:00 – 8:30 PM",
+        "weekdays": [
+          0
+        ],
+        "time": "7:00–8:30 PM"
+      },
+      {
+        "title": "Sanad: Sarf (Arabic Morphology)",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Sarf \\(Arabic Morphology\\).*?Schedule: Tuesdays 7:00 – 8:30 PM",
+        "weekdays": [
+          1
+        ],
+        "time": "7:00–8:30 PM"
+      },
+      {
+        "title": "Sanad: Shafi’i Fiqh 2",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Shafi'i Fiqh 2.*?Schedule: Thursdays 7:00 – 8:30 PM",
+        "weekdays": [
+          3
+        ],
+        "time": "7:00–8:30 PM"
+      },
+      {
+        "title": "Sanad: Hanafi Fiqh 1",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Hanafi Fiqh 1.*?Schedule: Saturdays 9:00 – 10:30 AM",
+        "weekdays": [
+          5
+        ],
+        "time": "9:00–10:30 AM"
+      },
+      {
+        "title": "Sanad: Hanafi Fiqh 2",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Hanafi Fiqh 2.*?Schedule: Wednesdays 7:00 – 8:30 PM",
+        "weekdays": [
+          2
+        ],
+        "time": "7:00–8:30 PM"
+      },
+      {
+        "title": "Sanad: Hanbali Fiqh 1",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Hanbali Fiqh 1.*?Schedule: Wednesdays 8:00 – 9:30 PM",
+        "weekdays": [
+          2
+        ],
+        "time": "8:00–9:30 PM"
+      },
+      {
+        "title": "Sanad: Seerah",
+        "url": "https://sanad.deandesk.com/",
+        "pattern": "Seerah.*?Schedule: Sundays 7:00 – 8:30 PM",
+        "weekdays": [
+          6
+        ],
+        "time": "7:00–8:30 PM"
+      }
+    ]
   },
   {
     "id": "dinj",
@@ -14,7 +109,10 @@
     "url": "https://dinj.org/",
     "city": "Somerset",
     "address": "122 Churchill Avenue",
-    "identity": "Somerset"
+    "identity": "Somerset",
+    "public_social_urls": [],
+    "audit_pages": [],
+    "extra_pages": []
   },
   {
     "id": "ismc",
@@ -23,7 +121,18 @@
     "city": "Middletown",
     "address": "496 Red Hill Road",
     "identity": "ISLAMIC SOCIETY OF MONMOUTH COUNTY",
-    "friday_pattern": "1ST JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\s+2ND JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)"
+    "friday_pattern": "1ST JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\s+2ND JUMU[’']AH\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)",
+    "public_social_urls": [
+      "https://www.facebook.com/groups/110228235745/?ref=share",
+      "https://www.instagram.com/masjid_al_aman/",
+      "https://www.youtube.com/channel/UC9zFqOq056KcMepZxkC_Y9w/videos"
+    ],
+    "audit_pages": [
+      "https://ismcnj.org/event-calendar/"
+    ],
+    "extra_pages": [
+      "https://ismcnj.org/event-calendar/"
+    ]
   },
   {
     "id": "icmc-mercer",
@@ -31,7 +140,21 @@
     "url": "https://icmcmasjid.org/",
     "city": "Lawrenceville",
     "address": "336 Lawrence Station Road",
-    "identity": "Islamic Circle of Mercer County"
+    "identity": "Islamic Circle of Mercer County",
+    "public_social_urls": [
+      "https://twitter.com/ICMCMASJID",
+      "https://www.facebook.com/icmcmasjid/",
+      "https://www.instagram.com/icmcmasjid/",
+      "https://www.youtube.com/channel/UChcDh3UIe46Hm2QcGiz17ow/featured"
+    ],
+    "audit_pages": [
+      "https://icmcmasjid.org/our-events/",
+      "https://icmcmasjid.org/programs/"
+    ],
+    "extra_pages": [
+      "https://icmcmasjid.org/our-events/",
+      "https://icmcmasjid.org/programs/"
+    ]
   },
   {
     "id": "icob",
@@ -40,7 +163,26 @@
     "city": "Old Bridge Township",
     "address": "205 Route 35",
     "identity": "Islamic Center of Old Bridge",
-    "friday_pattern": "First Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)\\s+Second Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)"
+    "friday_pattern": "First Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)\\s+Second Jummah\\s+(Lecture: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s+(Iqamah: \\d{1,2}:\\d{2} PM)",
+    "public_social_urls": [
+      "https://facebook.com/ICOB.NJ",
+      "https://instagram.com/icobnj",
+      "https://www.facebook.com/ICOB.NJ/",
+      "https://www.youtube.com/c/ImamkhalidRazaNajmi",
+      "https://www.youtube.com/user/ICOBMASJID"
+    ],
+    "audit_pages": [
+      "https://www.icobnj.org/announcements/athan-workshop-61426",
+      "https://www.icobnj.org/announcements/eid-al-adha-2026",
+      "https://www.icobnj.org/announcements/fall-festival-2026",
+      "https://www.icobnj.org/announcements/family-night-42426",
+      "https://www.icobnj.org/announcements/family-night-61226",
+      "https://www.icobnj.org/announcements/hajj-training-session",
+      "https://www.icobnj.org/announcements/health-amp-wellness-62026",
+      "https://www.icobnj.org/announcements/sisters-eid-get-together-6526",
+      "https://www.icobnj.org/announcements/summer-camp-2026",
+      "https://www.icobnj.org/announcements/youth-mentorship-6726"
+    ]
   },
   {
     "id": "ewing",
@@ -88,6 +230,13 @@
         2,
         "5:30 pm"
       ]
+    ],
+    "public_social_urls": [],
+    "audit_pages": [
+      "https://www.icoewing.org/current-activities"
+    ],
+    "extra_pages": [
+      "https://www.icoewing.org/current-activities"
     ]
   },
   {
@@ -99,7 +248,11 @@
     "identity": "Muslim Center of Somerset County",
     "extra_pages": [
       "https://www.mcscmasjid.org/breakfastclub.html"
-    ]
+    ],
+    "public_social_urls": [
+      "https://www.facebook.com/Muslim-Center-of-Somerset-County-210855989315234/"
+    ],
+    "audit_pages": []
   },
   {
     "id": "isbr",
@@ -110,9 +263,28 @@
     "identity": "Islamic Society of Basking Ridge",
     "read_url": "https://isbri.org/services/prayers/",
     "extra_pages": [
-      "https://isbri.org/events/"
+      "https://isbri.org/events/",
+      "https://isbri.org/community-programs/",
+      "https://isbri.org/isbr-fajr-events/",
+      "https://isbri.org/our-events-2/",
+      "https://isbri.org/programs/",
+      "https://isbri.org/programs/quran-lessons/"
     ],
-    "friday_pattern": "Jummah Prayer\\s+(First Adhan: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s*[–-]\\s*(Iqamah: \\d{1,2}:\\d{2} PM)"
+    "friday_pattern": "Jummah Prayer\\s+(First Adhan: \\d{1,2}:\\d{2} PM)\\s+(Khutbah: \\d{1,2}:\\d{2} PM)\\s*[–-]\\s*(Iqamah: \\d{1,2}:\\d{2} PM)",
+    "public_social_urls": [
+      "https://www.facebook.com/ISBRI/",
+      "https://www.instagram.com/isbri",
+      "https://www.instagram.com/islamicsocietybr",
+      "https://www.youtube.com/@islamicsocietyofbaskingrid1685"
+    ],
+    "audit_pages": [
+      "https://isbri.org/community-programs/",
+      "https://isbri.org/events/",
+      "https://isbri.org/isbr-fajr-events/",
+      "https://isbri.org/our-events-2/",
+      "https://isbri.org/programs/",
+      "https://isbri.org/programs/quran-lessons/"
+    ]
   },
   {
     "id": "tawheed-edison",
@@ -120,7 +292,14 @@
     "url": "https://tawheeddawahnj.org/",
     "city": "Edison",
     "address": "6 Kilmer Road",
-    "identity": "6 Kilmer Road"
+    "identity": "6 Kilmer Road",
+    "public_social_urls": [],
+    "audit_pages": [
+      "https://tawheeddawahnj.org/programs/"
+    ],
+    "extra_pages": [
+      "https://tawheeddawahnj.org/programs/"
+    ]
   },
   {
     "id": "masjidullah-plainfield",
@@ -130,7 +309,17 @@
     "address": "321 Grant Avenue",
     "identity": "321 GRANT AVENUE",
     "extra_pages": [
-      "https://masjidullah-plainfield.org/activities"
+      "https://masjidullah-plainfield.org/activities",
+      "https://masjidullah-plainfield.org/current-upcoming-events",
+      "https://masjidullah-plainfield.org/programs1"
+    ],
+    "public_social_urls": [
+      "https://www.facebook.com/masjidullahplainfield/"
+    ],
+    "audit_pages": [
+      "https://masjidullah-plainfield.org/activities",
+      "https://masjidullah-plainfield.org/current-upcoming-events",
+      "https://masjidullah-plainfield.org/programs1"
     ]
   },
   {
@@ -139,7 +328,20 @@
     "url": "https://nbic.org/",
     "city": "North Brunswick",
     "address": "1330 Livingston Avenue",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://www.instagram.com/reel/DgLr1Y9tUUv/?jplx=aGw2MjIxN2FoMHRr"
+    ],
+    "audit_pages": [
+      "https://www.nbic.org/ongoing-programs",
+      "https://www.nbic.org/programs-1",
+      "https://www.nbic.org/seasonal-programs"
+    ],
+    "extra_pages": [
+      "https://www.nbic.org/ongoing-programs",
+      "https://www.nbic.org/programs-1",
+      "https://www.nbic.org/seasonal-programs"
+    ]
   },
   {
     "id": "mcmc",
@@ -147,7 +349,14 @@
     "url": "https://mcmcnj.org/",
     "city": "Piscataway",
     "address": "1000 Hoes Lane East",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://www.instagram.com/mcmcnj/",
+      "https://www.youtube.com/user/MCMCNJORG",
+      "https://twitter.com/MCMC_NJ"
+    ],
+    "audit_pages": [],
+    "extra_pages": []
   },
   {
     "id": "iceb",
@@ -155,7 +364,21 @@
     "url": "https://www.icebnj.net/",
     "city": "East Brunswick",
     "address": "402 New Brunswick Avenue",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://www.facebook.com/icebnjorg/",
+      "https://x.com/icebnj"
+    ],
+    "audit_pages": [
+      "https://www.icebnj.net/events/",
+      "https://www.icebnj.net/events/categories/qaf/",
+      "https://www.icebnj.net/events/qabas-the-light-within-2026-12-02/",
+      "https://www.icebnj.net/events/qabeelah-chai-shai-sisters-only-2026-09-24-2026-10-08-2026-10-22-2026-11-05-2026-11-19-2026-12-03/",
+      "https://www.icebnj.net/events/qawl-word-to-the-wise-a-hadith-after-isha-2026-09-15-2026-09-22-2026-09-29-2026-10-06-2026-10-13-2026-10-20-2026-10-27-2026-11-03-2026-11-10-2026-11-17-2026-11-24-2026-12-01/",
+      "https://www.icebnj.net/events/qiblah-the-fiqh-of-worship-after-isha-2026-09-16-2026-09-23-2026-09-30-2026-10-07-2026-10-14-2026-10-21-2026-10-28-2026-11-04-2026-11-11-2026-11-18-2026-11-25-2026-12-02/",
+      "https://www.icebnj.net/events/quran-for-brothers-sisters-2026-12-03/",
+      "https://www.icebnj.net/events/quran-for-kids-under-13-2026-09-15-2026-09-22-2026-09-29-2026-10-06-2026-10-13-2026-10-20-2026-10-27-2026-11-03-2026-11-10-2026-11-17-2026-11-24-2026-12-01/"
+    ]
   },
   {
     "id": "mcgp-events",
@@ -163,7 +386,16 @@
     "url": "https://www.themuslimcenter.org/",
     "city": "West Windsor",
     "address": "2030 Old Trenton Road",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://www.facebook.com/mcgpnj/",
+      "https://www.instagram.com/mcgprinceton",
+      "https://www.instagram.com/themuslimcenter_nj/",
+      "https://www.youtube.com/@mcgpnj",
+      "https://www.youtube.com/channel/UCIQfWHD1nshaXQ0wSXM2Zgw/videos"
+    ],
+    "audit_pages": [],
+    "extra_pages": []
   },
   {
     "id": "mcnj-website",
@@ -171,7 +403,27 @@
     "url": "https://mcnjonline.com/",
     "city": "Fords",
     "address": "15 South 2nd Street",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://twitter.com/MCNJOnline/",
+      "https://www.facebook.com/mcnjonline",
+      "https://www.instagram.com/mcnjonline/",
+      "https://www.youtube.com/mcnjonline",
+      "https://www.youtube.com/watch?v=93kjPt6ajaA",
+      "https://www.youtube.com/watch?v=f6iR5elhDdk"
+    ],
+    "audit_pages": [
+      "https://mcnjonline.com/events/5-states-of-the-life-cycle/",
+      "https://mcnjonline.com/events/eid-festival-2/",
+      "https://mcnjonline.com/events/hadith-circle/",
+      "https://mcnjonline.com/events/how-to-increase-our-faith/",
+      "https://mcnjonline.com/events/legacy-of-dawood-as/",
+      "https://mcnjonline.com/events/pre-ramadan-bazaar/",
+      "https://mcnjonline.com/events/the-importance-of-time/",
+      "https://mcnjonline.com/events/welcome-ramadan/",
+      "https://mcnjonline.com/islamic-programs/",
+      "https://mcnjonline.com/mcnj-events/"
+    ]
   },
   {
     "id": "alwali-events",
@@ -179,7 +431,14 @@
     "url": "https://masjidalwali.org/",
     "city": "Edison",
     "address": "10 Olsen Avenue",
-    "directory_only": true
+    "directory_only": true,
+    "public_social_urls": [
+      "https://twitter.com/masjid_alwali",
+      "https://www.facebook.com/MasjidAlWali/",
+      "https://www.youtube.com/channel/UCMLaHewmFNfIO5Ivq3DK4IQ"
+    ],
+    "audit_pages": [],
+    "extra_pages": []
   },
   {
     "id": "ichc",
@@ -241,6 +500,18 @@
           ]
         ]
       }
+    ],
+    "public_social_urls": [
+      "https://www.facebook.com/Islamic-Center-of-Hunterdon-County-806645676122567/",
+      "https://www.youtube.com/@ichc6749"
+    ],
+    "audit_pages": [
+      "https://www.ichcnj.org/ichc-calendar.html",
+      "https://www.ichcnj.org/programming.html"
+    ],
+    "extra_pages": [
+      "https://www.ichcnj.org/ichc-calendar.html",
+      "https://www.ichcnj.org/programming.html"
     ]
   },
   {
@@ -251,7 +522,9 @@
     "url": "https://www.zabihah.com/mosques/133c82d3-776a-11ef-95ae-6045bdeb9f57/masjid-as-saffat-trenton-nj",
     "identity": "Masjid As-Saffat",
     "directory_only": true,
-    "published_category": "Sunni (Traditional)"
+    "published_category": "Sunni (Traditional)",
+    "official_url": "https://masjidassaffat.com/",
+    "public_social_urls": []
   },
   {
     "id": "sameer-mahdi",
@@ -261,7 +534,8 @@
     "url": "https://www.zabihah.com/mosques/41d1fa05-171e-4c95-8b54-6c1b99c84969/masjid-sameer-mahdi-mercerville-nj",
     "identity": "Masjid Sameer Mahdi",
     "directory_only": true,
-    "published_category": "Sunni (Traditional)"
+    "published_category": "Sunni (Traditional)",
+    "public_social_urls": []
   },
   {
     "id": "ic-plainfield",
@@ -271,7 +545,9 @@
     "url": "https://www.zabihah.com/mosques/13426157-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-plainfield-plainfield-nj",
     "identity": "Islamic Center of Plainfield",
     "directory_only": true,
-    "published_category": "Sunni (Traditional)"
+    "published_category": "Sunni (Traditional)",
+    "official_url": "https://www.pcienj.org/",
+    "public_social_urls": []
   },
   {
     "id": "istijabah",
@@ -281,7 +557,9 @@
     "url": "https://www.zabihah.com/mosques/cebd890a-de9a-4ff4-96a4-26ff89cf350d/istijabah-muslim-association-trenton-nj",
     "identity": "Istijabah Muslim Association",
     "directory_only": true,
-    "published_category": "Sunni (Traditional)"
+    "published_category": "Sunni (Traditional)",
+    "official_url": "https://istijabah.org/",
+    "public_social_urls": []
   },
   {
     "id": "darut-tarbiya",
@@ -291,7 +569,9 @@
     "url": "https://www.zabihah.com/mosques/c1ec589a-52b8-4403-9c7e-41f851e55e58/darut-tarbiya-wat-tazkiya-hamilton-township-nj",
     "identity": "Darut Tarbiya Wat Tazkiya",
     "directory_only": true,
-    "published_category": "Sunni (Traditional)"
+    "published_category": "Sunni (Traditional)",
+    "official_url": "https://tarbiyatazkiya.org/",
+    "public_social_urls": []
   },
   {
     "id": "quba-carteret",
@@ -299,10 +579,18 @@
     "url": "https://mqcnj.org/",
     "city": "Carteret",
     "address": "70 Essex Street",
-    "identity": "Masjid Quba",
-    "directory_only": true,
+    "identity": "70 Essex",
     "published_category": "Sunni (Traditional)",
-    "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj"
+    "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj",
+    "public_social_urls": [],
+    "audit_pages": [
+      "https://mqcnj.org/Calendar/",
+      "https://mqcnj.org/Event/"
+    ],
+    "extra_pages": [
+      "https://mqcnj.org/Calendar/",
+      "https://mqcnj.org/Event/"
+    ]
   },
   {
     "id": "carteret-islamic",
@@ -310,10 +598,16 @@
     "city": "Carteret",
     "address": "525 Roosevelt Avenue",
     "url": "https://cicnj.net/",
-    "identity": "Carteret Islamic Center (Masjid Al-Islam)",
-    "directory_only": true,
+    "identity": "525 Roosevelt",
     "published_category": "Sunni",
-    "evidence_url": "https://prayersconnect.com/mosques/93734-carteret-islamic-center-carteret-new-jersey"
+    "evidence_url": "https://prayersconnect.com/mosques/93734-carteret-islamic-center-carteret-new-jersey",
+    "public_social_urls": [],
+    "audit_pages": [
+      "https://cicnj.net/events/"
+    ],
+    "extra_pages": [
+      "https://cicnj.net/events/"
+    ]
   },
   {
     "id": "monroe-islamic",
@@ -322,9 +616,30 @@
     "address": "200 Buckelew Avenue",
     "url": "https://monroeislamiccenter.org/",
     "identity": "Monroe Islamic Center",
-    "directory_only": true,
     "published_category": "Sunni",
-    "evidence_url": "https://muslimans.com/mosque/monroe-islamic-center-mic-jamesburg"
+    "evidence_url": "https://muslimans.com/mosque/monroe-islamic-center-mic-jamesburg",
+    "public_social_urls": [
+      "https://www.facebook.com/share/18CsLLkeUW/?mibextid=wwXIfr",
+      "https://www.instagram.com/mic08831/",
+      "https://www.youtube.com/@MIC08831"
+    ],
+    "audit_pages": [
+      "https://monroeislamiccenter.org/events-and-programs"
+    ],
+    "extra_pages": [
+      "https://monroeislamiccenter.org/events-and-programs"
+    ],
+    "program_rules": [
+      {
+        "title": "Sisters Quran Tafseer",
+        "url": "https://monroeislamiccenter.org/events-and-programs",
+        "pattern": "Sisters Quran Tafseer Every Thursday @ 10:00 am",
+        "weekdays": [
+          3
+        ],
+        "time": "10:00 AM"
+      }
+    ]
   },
   {
     "id": "dibra-freehold",
@@ -335,7 +650,8 @@
     "identity": "Dibra Community Center (Albanian Community Center and Mosque)",
     "directory_only": true,
     "published_category": "Sunni",
-    "evidence_url": "https://prayersconnect.com/mosques/84042125-albanian-community-center-and-mosque-freehold-new-jersey-united-states"
+    "evidence_url": "https://prayersconnect.com/mosques/84042125-albanian-community-center-and-mosque-freehold-new-jersey-united-states",
+    "public_social_urls": []
   },
   {
     "id": "fatima-somerville",
@@ -346,7 +662,10 @@
     "identity": "Fatima Masjid of Somerville",
     "directory_only": true,
     "published_category": "Sunni",
-    "evidence_url": "https://www.fatimamasjid.org/"
+    "evidence_url": "https://www.fatimamasjid.org/",
+    "public_social_urls": [],
+    "audit_pages": [],
+    "extra_pages": []
   },
   {
     "id": "icsr",
@@ -355,20 +674,108 @@
     "address": "8 Thomas Street",
     "url": "https://icsrnj.org/",
     "identity": "Islamic Center of South River",
-    "directory_only": true,
     "published_category": "Sunni",
-    "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states"
+    "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states",
+    "public_social_urls": [
+      "https://www.youtube.com/@ICSRMasjid",
+      "https://www.youtube.com/@icsrmasjid"
+    ],
+    "audit_pages": [
+      "https://icsrnj.org/announcements/",
+      "https://icsrnj.org/events/",
+      "https://icsrnj.org/ramadan-calendar-2026/"
+    ],
+    "extra_pages": [
+      "https://icsrnj.org/announcements/",
+      "https://icsrnj.org/events/",
+      "https://icsrnj.org/ramadan-calendar-2026/"
+    ]
   },
   {
     "id": "alfalah-bridgewater",
     "name": "Al Falah Center",
-    "url": "https://www.alfalahcenter.org/",
+    "url": "https://alfalahcenter.org/",
     "city": "Bridgewater",
     "address": "881 Route 206",
-    "identity": "Al Falah Center",
-    "directory_only": true,
+    "identity": "881 Route 206",
     "published_category": "Sunni",
-    "evidence_url": "https://prayersconnect.com/mosques/84077191-al-falah-center-bridgewater-twp-new-jersey-united-states"
+    "evidence_url": "https://prayersconnect.com/mosques/84077191-al-falah-center-bridgewater-twp-new-jersey-united-states",
+    "public_social_urls": [
+      "https://twitter.com/alfalahcenter",
+      "https://www.instagram.com/alfalahcenternj/",
+      "https://www.youtube.com/@AlFalahCenter/streams",
+      "https://www.youtube.com/channel/UCAJk3d9uRqAvWbdcKaJVf6A",
+      "https://www.youtube.com/channel/UCAJk3d9uRqAvWbdcKaJVf6A/",
+      "https://www.youtube.com/watch?v=A-dEdFFohlU",
+      "https://www.youtube.com/watch?v=C6ZldD9liwI",
+      "https://www.youtube.com/watch?v=djucf34EYaI",
+      "https://www.youtube.com/watch?v=ws0CibMyHMc",
+      "https://www.youtube.com/watch?v=xfAvKWMKlvw",
+      "https://www.youtube.com/watch?v=yiexVeY2StM"
+    ],
+    "audit_pages": [
+      "https://alfalahcenter.org/events/"
+    ],
+    "extra_pages": [
+      "https://alfalahcenter.org/events/"
+    ],
+    "program_rules": [
+      {
+        "title": "Fajr Suhba",
+        "url": "https://alfalahcenter.org/",
+        "pattern": "13 Sep 2026 To 07 Feb 2027.*?Every Sunday after Fajr",
+        "weekdays": [
+          6
+        ],
+        "time": "After Fajr — confirm with organizer",
+        "first": "2026-09-13",
+        "last": "2027-02-07"
+      },
+      {
+        "title": "Women’s Shotokan Karate",
+        "url": "https://alfalahcenter.org/",
+        "pattern": "Women’s Shotokan Karate classes.*?08 Jan 2026 To 31 Dec 2026 06:30 PM To 07:30 PM Days: Thursday",
+        "weekdays": [
+          3
+        ],
+        "time": "6:30–7:30 PM",
+        "first": "2026-01-08",
+        "last": "2026-12-31"
+      },
+      {
+        "title": "Bustan Al Falah: Sisters Quran Reflection",
+        "url": "https://alfalahcenter.org/",
+        "pattern": "Bustan Al Falah Sister Quran Reflection Circle – Thursday After Magrib.*?08 Jan 2026 To 04 Feb 2027",
+        "weekdays": [
+          3
+        ],
+        "time": "After Maghrib — confirm with organizer",
+        "first": "2026-01-08",
+        "last": "2027-02-04"
+      },
+      {
+        "title": "Riwaq Foundations for High School Students",
+        "url": "https://alfalahcenter.org/",
+        "pattern": "28 Sep 2026 To 21 Dec 2026.*?Mondays, 6:45 PM–7:45 PM",
+        "weekdays": [
+          0
+        ],
+        "time": "6:45–7:45 PM",
+        "first": "2026-09-28",
+        "last": "2026-12-21"
+      },
+      {
+        "title": "My Deen for Middle School Students",
+        "url": "https://alfalahcenter.org/",
+        "pattern": "My Deen for Middle School Students.*?28 Sep 2026 To 21 Dec 2026.*?Mondays, 5:30 PM–6:30 PM",
+        "weekdays": [
+          0
+        ],
+        "time": "5:30–6:30 PM",
+        "first": "2026-09-28",
+        "last": "2026-12-21"
+      }
+    ]
   },
   {
     "id": "jamia-edison",
@@ -379,7 +786,8 @@
     "identity": "Jamia Musallah",
     "directory_only": true,
     "published_category": "Sunni (Prayers Connect); Nondenominational (Zabihah)",
-    "evidence_url": "https://prayersconnect.com/mosques/79864-jamia-musallah-edison-new-jersey-united-states"
+    "evidence_url": "https://prayersconnect.com/mosques/79864-jamia-musallah-edison-new-jersey-united-states",
+    "public_social_urls": []
   },
   {
     "id": "sadar-parlin",
@@ -387,10 +795,35 @@
     "url": "https://masjidsadar.com/",
     "city": "Parlin",
     "address": "216 Ernston Road",
-    "identity": "Masjid Sadar",
-    "directory_only": true,
+    "identity": "216 Ernston",
     "published_category": "Sunni",
-    "evidence_url": "https://prayersconnect.com/mosques/84016689-masjid-sadar-community-center-parlin-new-jersey-undefined"
+    "evidence_url": "https://prayersconnect.com/mosques/84016689-masjid-sadar-community-center-parlin-new-jersey-undefined",
+    "public_social_urls": [
+      "https://twitter.com/masjidsadar",
+      "https://www.facebook.com/masjidsadarcc",
+      "https://www.instagram.com/masjidsadar",
+      "https://www.youtube.com/channel/UCyBoQRm-6PY0FmdDf0U2JDg"
+    ],
+    "audit_pages": [
+      "https://masjidsadar.com/our-events-2/",
+      "https://masjidsadar.com/our-events/",
+      "https://masjidsadar.com/programs/",
+      "https://masjidsadar.com/programs/evening-school/",
+      "https://masjidsadar.com/programs/weekend-school/",
+      "https://masjidsadar.com/programs/women-programs/",
+      "https://masjidsadar.com/programs/youth-brothers/",
+      "https://masjidsadar.com/programs/youth-sisters/"
+    ],
+    "extra_pages": [
+      "https://masjidsadar.com/our-events-2/",
+      "https://masjidsadar.com/our-events/",
+      "https://masjidsadar.com/programs/",
+      "https://masjidsadar.com/programs/evening-school/",
+      "https://masjidsadar.com/programs/weekend-school/",
+      "https://masjidsadar.com/programs/women-programs/",
+      "https://masjidsadar.com/programs/youth-brothers/",
+      "https://masjidsadar.com/programs/youth-sisters/"
+    ]
   },
   {
     "id": "iqra-piscataway",
@@ -398,10 +831,60 @@
     "url": "https://iqraacademynj.org/",
     "city": "Piscataway",
     "address": "1032 Stelton Road, Suite 102",
-    "identity": "IQRA Academy",
-    "directory_only": true,
+    "identity": "1032 Stelton",
     "published_category": "Sunni",
-    "evidence_url": "https://web.prayersconnect.com/mosques/84063655-iqra-academy-piscataway-new-jersey-united-states"
+    "evidence_url": "https://web.prayersconnect.com/mosques/84063655-iqra-academy-piscataway-new-jersey-united-states",
+    "public_social_urls": [
+      "https://www.facebook.com/IQRA-Academy-111057957240612"
+    ],
+    "audit_pages": [
+      "https://iqraacademynj.org/events/",
+      "https://iqraacademynj.org/events/riyad-as-salihin-2025/",
+      "https://iqraacademynj.org/events/tazkiyah-family-and-relationships-2-2/",
+      "https://iqraacademynj.org/events/the-fiqh-of-salah/",
+      "https://iqraacademynj.org/live-program-iqra-academy/"
+    ],
+    "extra_pages": [
+      "https://iqraacademynj.org/events/",
+      "https://iqraacademynj.org/events/riyad-as-salihin-2025/",
+      "https://iqraacademynj.org/events/tazkiyah-family-and-relationships-2-2/",
+      "https://iqraacademynj.org/events/the-fiqh-of-salah/"
+    ],
+    "program_rules": [
+      {
+        "title": "Riyad As-Saliheen",
+        "url": "https://iqraacademynj.org/events/riyad-as-salihin-2025/",
+        "pattern": "Date Dec 02 2026 - Apr 21 2027.*?Every Wednesday after Maghrib",
+        "weekdays": [
+          2
+        ],
+        "time": "After Maghrib — confirm with organizer",
+        "first": "2026-12-02",
+        "last": "2027-04-21"
+      },
+      {
+        "title": "Madarij al Salikeen",
+        "url": "https://iqraacademynj.org/events/tazkiyah-family-and-relationships-2-2/",
+        "pattern": "Date Dec 04 2026 - Mar 05 2027.*?Every Friday after Isha",
+        "weekdays": [
+          4
+        ],
+        "time": "After Isha — confirm with organizer",
+        "first": "2026-12-04",
+        "last": "2027-03-05"
+      },
+      {
+        "title": "The Fiqh of Siyaam",
+        "url": "https://iqraacademynj.org/events/the-fiqh-of-salah/",
+        "pattern": "Date Dec 03 2026 - Apr 16 2027.*?Every Thursday, after Isha",
+        "weekdays": [
+          3
+        ],
+        "time": "After Isha — confirm with organizer",
+        "first": "2026-12-03",
+        "last": "2027-04-16"
+      }
+    ]
   },
   {
     "id": "dawah-metuchen",
@@ -413,7 +896,8 @@
     "directory_only": true,
     "published_category": "Sunni",
     "evidence_url": "https://prayersconnect.com/mosques/84060496-dawah-education-academy-metuchen-new-jersey-united-states",
-    "address_note": "Directory sources disagree between 212 and 213 Durham Avenue; consult linked details."
+    "address_note": "Directory sources disagree between 212 and 213 Durham Avenue; consult linked details.",
+    "public_social_urls": []
   },
   {
     "id": "icoc-ocean",
@@ -422,9 +906,21 @@
     "city": "Toms River",
     "address": "2116 Whitesville Road",
     "identity": "Islamic Center of Ocean County",
-    "directory_only": true,
     "published_category": "Sunni (Traditional)",
-    "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj"
+    "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj",
+    "public_social_urls": [
+      "https://www.facebook.com/icocmasjid/"
+    ],
+    "audit_pages": [
+      "https://icocnj.org/announcements",
+      "https://icocnj.org/events",
+      "https://icocnj.org/programs"
+    ],
+    "extra_pages": [
+      "https://icocnj.org/announcements",
+      "https://icocnj.org/events",
+      "https://icocnj.org/programs"
+    ]
   },
   {
     "id": "ul-jihad-trenton",
@@ -436,7 +932,8 @@
     "directory_only": true,
     "published_category": "Sunni",
     "evidence_url": "https://ict.org.il/UserFiles/IRI-in-NJ-Fleisher-Mar15.pdf",
-    "evidence_year": 2015
+    "evidence_year": 2015,
+    "public_social_urls": []
   },
   {
     "id": "iii-parlin",
@@ -448,7 +945,8 @@
     "directory_only": true,
     "published_category": "Sunni",
     "evidence_url": "https://ict.org.il/UserFiles/IRI-in-NJ-Fleisher-Mar15.pdf",
-    "evidence_year": 2015
+    "evidence_year": 2015,
+    "public_social_urls": []
   },
   {
     "id": "jamiatul-haq",
@@ -459,6 +957,9 @@
     "identity": "Islamic Society of Franklin Township",
     "directory_only": true,
     "published_category": "Sunni",
-    "evidence_url": "https://directory.alfafaa.com/north-america/"
+    "evidence_url": "https://directory.alfafaa.com/north-america/",
+    "public_social_urls": [],
+    "audit_pages": [],
+    "extra_pages": []
   }
 ]

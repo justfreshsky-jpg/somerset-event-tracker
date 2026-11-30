@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+from central_mosques import MOSQUES
 from urllib.error import HTTPError
 from datetime import datetime, timezone
 from central_mosques import fetch_mosque
@@ -6,6 +8,13 @@ from geography import relevant
 
 NOW = datetime(2026,11,30,tzinfo=timezone.utc)
 class CentralMosquesTests(unittest.TestCase):
+    def setUp(self):
+        # These fixtures exercise the original prayer/structured-event contract.
+        roster = [dict(m, program_rules=[]) for m in MOSQUES]
+        self.patcher = patch('central_mosques.MOSQUES', roster)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+
     def test_explicit_friday_clock_and_changed_markup(self):
         html='Islamic Society of Central Jersey Jumu’ah Khutbahs 12:00 PM 1:10 PM'
         rows=fetch_mosque('iscj',NOW,lambda _:html)

@@ -55,6 +55,28 @@ def fetch_mosque(source_id, now, read):
                     row = event(title, day.isoformat(), time=clock, city=m['city'], venue=m['address'], url=m['url'])
                     row['note'] = 'Regular schedule projection from the organizer’s current activities page; confirm before attending.'
                     rows.append(row)
+    # Recheck reviewed schedule facts each day; never infer dates from flyers.
+    page_cache = {m.get('read_url', m['url']): body}
+    for rule in m.get('program_rules', []):
+        url = rule['url']
+        if url not in page_cache:
+            page_cache[url] = read(url)
+        schedule_text = plain(page_cache[url])
+        match = re.search(rule['pattern'], schedule_text, re.I)
+        if not match:
+            raise ValueError('Reviewed program schedule changed')
+        if re.search(r'cancelled|canceled|postponed|suspended', match[0], re.I):
+            continue
+        for offset in range(35):
+            day = today + timedelta(days=offset)
+            if (day.weekday() not in rule['weekdays']
+                    or day.isoformat() < rule.get('first', day.isoformat())
+                    or day.isoformat() > rule.get('last', day.isoformat())):
+                continue
+            row = event(rule['title'], day.isoformat(), time=rule['time'],
+                        city=m['city'], venue=m['address'], url=url)
+            row['note'] = 'Regular schedule projection from the organizer’s published program; confirm registration, holidays and changes before attending.'
+            rows.append(row)
     # Only explicit structured occurrences qualify. Image-only announcements
     # remain source links, not invented dates or recurring events.
     def walk(item):
@@ -64,8 +86,8 @@ def fetch_mosque(source_id, now, read):
             if item.get('@type') == 'Event': yield item
             if '@graph' in item: yield from walk(item['@graph'])
     for extra in m.get('extra_pages', []):
-        body += '\n' + read(extra)
-    links = sorted({urljoin(m['url'], link) for link in re.findall(r'href=[\"\']([^\"\']+)[\"\']', body) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
+        body += '\n' + (page_cache[extra] if extra in page_cache else read(extra))
+    links = sorted({urljoin(m['url'], link) for link in re.findall(r'<a\b[^>]*href=[\"\']([^\"\']+)[\"\']', body, re.I) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
     links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname][:6]
     pages = body
     for link in links:

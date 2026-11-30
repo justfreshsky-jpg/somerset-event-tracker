@@ -319,3 +319,23 @@ publishers, and skipped recovery probes do not overwrite receipts.
 All work remains on free standard GitHub-hosted runners for this public source
 repository. No private planner data, new credential, cloud account, paid runner,
 Mac task or extra Google trigger is added. Existing monitoring remains independent.
+
+## Mosque website and public-social coverage (November 30)
+
+Every existing roster entry now has a daily page-access receipt in
+`events.json` → `mosque_source_coverage`, including its reviewed official pages
+and linked public social accounts. This uses the existing cloud publisher, not a
+new timer. Readable HTML is explicitly **not** proof of complete event coverage:
+social login/JavaScript shells, robots restrictions, transport failures, missing
+official sites, image-only announcements and conflicting/undated schedules remain
+gaps. Discovered public program/social links are recorded for source review;
+unreviewed links never become verified event facts automatically.
+
+The event readers additionally check reviewed ISCJ Sanad, Al Falah, Iqra Academy
+and Monroe schedules each day. Regular occurrences are labelled projections,
+limited to 35 days, and capped by any published term end. Changed expected facts
+fail the source rather than silently extending an old schedule. Conflicting
+Sanad Shafi'i 1 times, expired/yearless LiT courses, old Carteret announcements,
+conflicting Carteret weekly times, and suspended Masjidullah classes are omitted.
+Private NUI consumes only approved public catalog fields through its existing
+nightly import and separate family publication; no private data flows back.

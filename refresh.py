@@ -331,6 +331,9 @@ def main():
     from central_mosques import MOSQUES
     catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in MOSQUES]
     coverage(catalog, previous)
+    from mosque_coverage import review
+    from public_sources import read_public
+    catalog['mosque_source_coverage'] = review(now, read_public)
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     temporary.replace(OUTPUT)
