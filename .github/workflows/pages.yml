@@ -23,6 +23,8 @@ jobs:
       - run: node --test tests/filters.cjs tests/languages.cjs
       - run: node --check site/app.js && node --check site/filters.js && node --check site/i18n.js
   publish:
+    outputs:
+      receipt: ${{ steps.health.outputs.digest }}
     needs: verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -42,6 +44,8 @@ jobs:
           key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: discovery-v1-
       - run: python3 refresh.py
+      - id: health
+        run: python3 health_receipt.py
       - uses: actions/cache/save@v4
         with:
           path: .cache/discovery-state.json
@@ -52,3 +56,10 @@ jobs:
           retention-days: 1
       - id: deploy
         uses: actions/deploy-pages@v4
+  receipt:
+    needs: publish
+    name: Public receipt sha256 ${{ needs.publish.outputs.receipt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo 'Public deployment receipt recorded.'
