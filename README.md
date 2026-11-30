@@ -216,3 +216,13 @@ all matches. Expand Before you go for organizer notes. All browsing runs locally
 in the visitor’s browser without accounts, analytics or a search service.
 
 Program browsing keeps geographic scopes intact and groups matching organizer/title/venue programs under their next date. Each additional occurrence retains its own source link and verification date. Optional organizer and overlapping event-type filters run locally; type suggestions use title keywords, with unmatched items under Other programs. No exact-time filter or new scheduler is introduced.
+
+## Deployment health receipt
+
+The existing publication workflow writes `health.json` with hashes of the exact
+public files and current source-check coverage. After successful deployment, its
+`receipt` job records the receipt SHA-256 in the job name. A signed-out monitor
+can compare the independently retrieved GitHub job digest, served receipt, and
+served files. This requires no GitHub token and does not change the schedule.
+A receipt from a push/manual run is not proof of a scheduled run. Discovery and
+private planner receipts are separate; this public receipt contains neither.
