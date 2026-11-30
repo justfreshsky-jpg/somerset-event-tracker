@@ -1,6 +1,6 @@
 {
   "reviewed_at": "2026-11-30",
-  "basis": "Published Zabihah listing category, not an independent theological determination. Unclear affiliations are held for review.",
+  "basis": "Published organizer and directory affiliation information; source labels retained as published, not an independent theological determination. Explicitly excluded affiliations remain outside scope.",
   "mosques": [
     {
       "id": "nbic",
@@ -207,6 +207,86 @@
       ],
       "category": "Sunni (Traditional)",
       "evidence_url": "https://www.zabihah.com/mosques/13426c30-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-hunterdon-county-flemington-nj"
+    },
+    {
+      "id": "quba-carteret",
+      "name": "Masjid Quba’a Carteret",
+      "official_host": "mqcnj.org",
+      "source_ids": [
+        "quba-carteret"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj"
+    },
+    {
+      "id": "carteret-islamic",
+      "name": "Carteret Islamic Center (Masjid Al-Islam)",
+      "official_host": "cicnj.net",
+      "source_ids": [
+        "carteret-islamic"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://prayersconnect.com/mosques/93734-carteret-islamic-center-carteret-new-jersey"
+    },
+    {
+      "id": "monroe-islamic",
+      "name": "Monroe Islamic Center",
+      "official_host": "monroeislamiccenter.org",
+      "source_ids": [
+        "monroe-islamic"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://muslimans.com/mosque/monroe-islamic-center-mic-jamesburg"
+    },
+    {
+      "id": "fatima-somerville",
+      "name": "Fatima Masjid of Somerville",
+      "official_host": "fatimamasjid.org",
+      "source_ids": [
+        "fatima-somerville"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://www.fatimamasjid.org/"
+    },
+    {
+      "id": "icsr",
+      "name": "Islamic Center of South River",
+      "official_host": "icsrnj.org",
+      "source_ids": [
+        "icsr"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states"
+    },
+    {
+      "id": "alfalah-bridgewater",
+      "name": "Al Falah Center",
+      "official_host": "alfalahcenter.org",
+      "source_ids": [
+        "alfalah-bridgewater"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://prayersconnect.com/mosques/84077191-al-falah-center-bridgewater-twp-new-jersey-united-states"
+    },
+    {
+      "id": "sadar-parlin",
+      "name": "Masjid Sadar & Community Center",
+      "official_host": "masjidsadar.com",
+      "source_ids": [
+        "sadar-parlin"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://prayersconnect.com/mosques/84016689-masjid-sadar-community-center-parlin-new-jersey-undefined"
+    },
+    {
+      "id": "iqra-piscataway",
+      "name": "Iqra Academy",
+      "official_host": "iqraacademynj.org",
+      "source_ids": [
+        "iqra-piscataway"
+      ],
+      "category": "Sunni",
+      "evidence_url": "https://web.prayersconnect.com/mosques/84063655-iqra-academy-piscataway-new-jersey-united-states"
     }
   ]
 }
