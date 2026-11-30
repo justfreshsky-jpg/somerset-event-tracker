@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
-from refresh import build_catalog, main, normalize, previous_catalogs, failure_details
+from refresh import build_catalog, main, normalize, previous_catalogs, failure_details, coverage
 
 NOW = datetime(2026, 11, 29, 7, 17, tzinfo=timezone.utc)
 SOURCE = {"id": "example", "name": "Example Center", "url": "https://example.org/",
@@ -18,6 +18,20 @@ EVENT = {"id": "gathering", "title": "Community gathering", "start": "2026-12-04
 
 
 class CatalogTests(unittest.TestCase):
+    def test_coverage_separates_occurrences_from_programs_and_new_additions(self):
+        item = dict(EVENT, source_id='nbic', organizer='New Brunswick Islamic Center')
+        old = {'version': 2, 'generated_at': NOW.isoformat(), 'events': [item]}
+        catalog = {'events': [item, dict(item, start='2026-12-11'), dict(item, title='New program')],
+                   'sources': [{'id': 'nbic', 'status': 'ok'}, {'id': 'other', 'status': 'error'}],
+                   'discovery': {'checked_at': NOW.isoformat(), 'candidates': 2, 'accepted': 0, 'pending': 2}}
+        coverage(catalog, [None, old])
+        self.assertEqual(catalog['coverage']['dated_listings'], 3)
+        self.assertEqual(catalog['coverage']['distinct_programs'], 2)
+        self.assertEqual(catalog['coverage']['new_programs_since_previous_build'], 1)
+        self.assertEqual(catalog['coverage']['organizers_with_events'], 1)
+        self.assertEqual(catalog['coverage']['unavailable_sources'], ['other'])
+        self.assertEqual(catalog['discovery']['status'], 'needs_review')
+
     def test_diagnostics_reveal_only_known_validation_messages_and_endpoint_kind(self):
         self.assertIn('On-site event section changed', failure_details(ValueError('On-site event section changed')))
         self.assertEqual(failure_details(ValueError('untrusted response or private detail')), 'ValueError')

@@ -39,6 +39,13 @@ date, title, venue and time evidence before importing an event. See
 keeps its actual verification date and expires after seven days without a
 successful recheck; a build never makes old research look fresh.
 
+Discovery now uses reviewed organizer identities and matching structured event
+facts where available. Unresolved public candidates have bounded automatic retries;
+temporary outages retain previously verified events with their original expiry.
+The catalog reports distinct programs, dated occurrences, pending reviews and
+unavailable sources separately. This improves verification and makes gaps visible;
+it does not make login-only or image-only social posts reliably readable.
+
 `.github/workflows/pages.yml` has one daily schedule, **14:17 UTC** (9:17 a.m.
 Eastern Standard Time; 10:17 a.m. Eastern Daylight Time), after Workspace research
 and before the private planner's existing evening refresh. GitHub may start scheduled

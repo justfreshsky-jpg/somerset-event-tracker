@@ -7,6 +7,7 @@ import ipaddress
 import json
 import re
 import socket
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -28,6 +29,7 @@ FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'tit
           'title_quote', 'date_quote', 'venue_quote', 'time_quote'}
 PART_FIELDS = (FIELDS - set(d.URL_FIELDS)) | {'website_host', 'identity_path', 'event_host', 'event_path'}
 REPORT = {}
+UNAVAILABLE_URLS = set()
 
 
 def clean_url(value):
@@ -102,6 +104,14 @@ def folded(value):
     return ' '.join(re.findall(r'\w+', value.casefold()))
 
 
+def reviewed_identity(item):
+    """A known official host owns its name, not the research model's wording."""
+    from mosque_affiliations import REGISTRY, organizer_profile
+    profile = organizer_profile(dict(item, source_id=d.SOURCE['id']))
+    host = urlsplit(item['source_url']).hostname.removeprefix('www.')
+    return profile or next((m for m in REGISTRY['mosques'] if m['official_host'] == host), None)
+
+
 def contains_date(quote, value):
     day = d.iso_day(value)
     quote = re.sub(r'(?<=\d)(st|nd|rd|th)\b', '', quote, flags=re.I)
@@ -125,12 +135,12 @@ def run_time(value):
         return result.astimezone(timezone.utc)
 
 
-def batches(body, now):
+def intake(body, now):
     csv.field_size_limit(LIMIT)
     reader = csv.DictReader(io.StringIO(body))
     if reader.fieldnames != ['run_started_at', 'public_event_batch_json']:
         raise ValueError('Unexpected public intake columns')
-    runs = []
+    runs, gaps = [], Counter()
     for row in reader:
         started = run_time(row['run_started_at'])
         if started > now:
@@ -141,22 +151,37 @@ def batches(body, now):
         if payload.startswith('```json') and payload.endswith('```'):
             payload = payload[7:-3].strip()
         data = json.loads(payload)
-        if set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > 20:
+        if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > 20
+                or not isinstance(data['gaps'], list) or len(data['gaps']) > 40):
             raise ValueError('Unexpected discovery batch')
         runs.append((started, data['events']))
+        # Raw AI prose is not published or stored as an organizer fact.
+        for gap in data['gaps']:
+            if isinstance(gap, str):
+                gaps['affiliation_review' if re.search(r'affiliation|sunni|denomination', gap, re.I)
+                     else 'access_blocked' if re.search(r'blocked|login|sign.in|robots', gap, re.I)
+                     else 'image_evidence' if re.search(r'image|flyer|poster', gap, re.I)
+                     else 'research_gap'] += 1
     if not runs or now - max(t for t, _ in runs) > timedelta(hours=36):
         raise ValueError('Cloud discovery is overdue')
     # Recheck the latest observation for each identity. Old batches never refresh themselves.
     unique = {}
     for started, events in sorted(runs, key=lambda run: run[0], reverse=True):
         for event in events:
+            if not isinstance(event, dict):
+                raise ValueError('Unexpected discovery candidate')
             key = (event.get('evidence_url') or (str(event.get('event_host')) + str(event.get('event_path'))),
                    event.get('start'), event.get('title'))
-            unique.setdefault(key, event)
-    return list(unique.values())[:80], max(t for t, _ in runs)
+            unique.setdefault(key, (event, started))
+    return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
 
 
-def verify(item, now, fetch=read_page):
+def batches(body, now):
+    observations, last, _ = intake(body, now)
+    return [item for item, _ in observations], last
+
+
+def normalize_candidate(item):
     if isinstance(item, dict) and set(item) == PART_FIELDS:
         item = dict(item)
         host, event_host = item.pop('website_host'), item.pop('event_host')
@@ -180,23 +205,109 @@ def verify(item, now, fetch=read_page):
     item = dict(item)
     for key in d.URL_FIELDS:
         item[key] = clean_url(item[key])
+    for key in FIELDS - set(d.URL_FIELDS):
+        d.text(item[key], 300 if key == 'time' else 160, empty=key in {'city', 'state', 'venue', 'time_quote'})
+    if d.iso_day(item['end']) < d.iso_day(item['start']):
+        raise ValueError('Invalid event date range')
     if item['url'] != item['evidence_url']:
         raise ValueError('Event link must be its evidence')
+    return item
+
+
+def structured_evidence(body, item):
+    """Read the matching Event object, never unrelated JSON or another card."""
+    from listing_sources import structured_events
+    try:
+        events = structured_events(body)
+    except (ValueError, TypeError):
+        return None
+    matches, conflict = [], False
+    for event in events:
+        event_url = clean_url(event['url']) if event.get('url') else None
+        if event_url and event_url != item['evidence_url']:
+            continue
+        if folded(str(event.get('name', ''))) != folded(item['title']):
+            conflict = conflict or event_url == item['evidence_url']
+            continue
+        if event.get('eventStatus', '').rsplit('/', 1)[-1] in ('EventCancelled', 'EventPostponed', 'EventRescheduled'):
+            raise ValueError('Possible cancellation or reschedule needs review')
+        dates = []
+        for key in ('startDate', 'endDate'):
+            value = event.get(key) or event.get('startDate', '')
+            try:
+                parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                if parsed.tzinfo:
+                    parsed = parsed.astimezone(ZoneInfo(item['tz']))
+                elif 'T' in value:
+                    raise ValueError('Structured event timezone missing')
+                dates.append(parsed)
+            except (ValueError, TypeError, AttributeError):
+                break
+        if len(dates) != 2 or [value.date().isoformat() for value in dates] != [item['start'], item['end']]:
+            conflict = conflict or event_url == item['evidence_url']
+            continue
+        matches.append((event, dates))
+    if not matches:
+        if conflict:
+            raise ValueError('Conflicting structured event evidence')
+        return None
+    if len(matches) != 1:
+        raise ValueError('Conflicting structured event evidence')
+    event, dates = matches[0]
+    if event.get('eventStatus', '').rsplit('/', 1)[-1] != 'EventScheduled':
+        raise ValueError('Possible cancellation or reschedule needs review')
+    description = plain(str(event.get('description', '')))
+    status_text = plain(body) if len(events) == 1 else description
+    if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', description + ' ' + status_text, re.I):
+        raise ValueError('Possible cancellation or reschedule needs review')
+    place = event.get('location', {})
+    if not isinstance(place, dict):
+        raise ValueError('Venue, town or state not supported')
+    if item['kind'] == 'online':
+        if place.get('@type') != 'VirtualLocation':
+            raise ValueError('Online venue not supported')
+    else:
+        address = place.get('address', {})
+        if not isinstance(address, dict):
+            raise ValueError('Venue, town or state not supported')
+        venue = ' '.join(str(value) for value in [place.get('name', ''), *address.values()])
+        quote = folded(item['venue_quote'])
+        named_venue = (len(events) == 1 and len(quote) >= 5 and quote in folded(plain(body))
+                       and folded(item['venue']) in quote)
+        if (not item['venue'] or (folded(item['venue']) not in folded(venue) and not named_venue)
+                or not re.search(r'\b' + re.escape(folded(item['city'])) + r'\b', folded(venue))
+                or not re.search(r'\b' + re.escape(item['state']) + r'\b', venue)
+                or (address.get('addressRegion') and item['state'] != address['addressRegion'])
+                or address.get('addressCountry') not in ('US', 'USA', 'United States')):
+            raise ValueError('Venue, town or state not supported')
+    if item['time'] != UNKNOWN_TIME:
+        clock = re.sub(r'\s+', '', item['time'].casefold()).replace(':00', '')
+        if not dates[0].tzinfo or clock != dates[0].strftime('%I:%M%p').lstrip('0').lower().replace(':00', ''):
+            raise ValueError('Time not supported')
+    return plain(str(event['name'])) + ' ' + description
+
+
+def verify(item, now, fetch=read_page):
+    item = normalize_candidate(item)
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
         raise ValueError('Friday schedules use dedicated adapters')
     if item['tz'] != 'America/New_York' or (item['kind'] not in {'local', 'regional', 'national', 'online'}):
         raise ValueError('Unsupported cloud event scope')
-    source_body = plain(fetch(item['source_url']))
-    if folded(item['organizer']) not in folded(source_body):
-        raise ValueError('Organizer identity not found')
     # A hosting platform cannot attest to every organizer hosted on that domain.
     source_host = urlsplit(item['source_url']).hostname
     if any(source_host == h or source_host.endswith('.' + h) for h in
            ('eventbrite.com', 'facebook.com', 'instagram.com', 'ummahx.org', 'ummahapp.io', 'google.com')):
         raise ValueError('Official organizer website required')
-    identity = fetch(item['identity_url'])
     if urlsplit(item['identity_url']).hostname != source_host:
         raise ValueError('Identity must be on official website')
+    identity = fetch(item['identity_url'])
+    profile = reviewed_identity(item)
+    names = [profile['name'], *profile.get('aliases', [])] if profile else [item['organizer']]
+    source_body = plain(fetch(item['source_url'])) + ' ' + plain(identity)
+    if not any(folded(name) in folded(source_body) for name in names):
+        raise ValueError('Organizer identity not found')
+    if profile:
+        item['organizer'] = profile['name']
     if urlsplit(item['evidence_url']).hostname != source_host:
         links = [urljoin(item['identity_url'], html.unescape(u)) for u in re.findall(r'href=["\']([^"\']+)', identity, re.I)]
         approved_links = set()
@@ -207,7 +318,30 @@ def verify(item, now, fetch=read_page):
                 continue
         if item['evidence_url'] not in approved_links:
             raise ValueError('Official website does not link to announcement')
-    evidence = plain(fetch(item['evidence_url']))
+    body = fetch(item['evidence_url'])
+    scoped = structured_evidence(body, item)
+    evidence = plain(body)
+    # Visible cancellation wording must not be overridden by stale JSON-LD.
+    if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
+        raise ValueError('Possible cancellation or reschedule needs review')
+    if scoped is None:
+        verify_text(item, evidence)
+    if item['kind'] == 'online':
+        item['venue'] = 'Online — check organizer'
+    key = hashlib.sha256((item['source_url'] + item['organizer']).encode()).hexdigest()[:20]
+    event = {k: v for k, v in item.items() if not k.endswith('_quote')}
+    prayer = re.search(r'\b(after|before)\s+(fajr|dhuhr|asr|maghrib|isha)\b',
+                       item['title'] if scoped is not None else item['title_quote'], re.I)
+    if prayer:
+        event['time'] = prayer.group(0) + ' — confirm with organizer'
+    event.update(id=hashlib.sha256((item['evidence_url'] + item['start'] + item['title']).encode()).hexdigest()[:24],
+                 registry_id='cloud-' + key, coords=None, status='scheduled', verified_at=now.isoformat())
+    source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
+                  identity_url=event['identity_url'], reviewed_at=now.isoformat())
+    return d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+
+
+def verify_text(item, evidence):
     for key in ('title_quote', 'date_quote', 'venue_quote'):
         quote = d.text(item[key], 160)
         if len(quote) < 5 or folded(quote) not in folded(evidence):
@@ -229,35 +363,71 @@ def verify(item, now, fetch=read_page):
         if (not item['time_quote'] or folded(item['time_quote']) not in folded(evidence)
                 or folded(item['time']) not in folded(item['time_quote'])):
             raise ValueError('Time not supported')
-    key = hashlib.sha256((item['source_url'] + item['organizer']).encode()).hexdigest()[:20]
-    event = {k: v for k, v in item.items() if not k.endswith('_quote')}
-    prayer = re.search(r'\b(after|before)\s+(fajr|dhuhr|asr|maghrib|isha)\b', item['title_quote'], re.I)
-    if prayer:
-        event['time'] = prayer.group(0) + ' — confirm with organizer'
-    event.update(id=hashlib.sha256((item['evidence_url'] + item['start'] + item['title']).encode()).hexdigest()[:24],
-                 registry_id='cloud-' + key, coords=None, status='scheduled', verified_at=now.isoformat())
-    source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
-                  identity_url=event['identity_url'], reviewed_at=now.isoformat())
-    return d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+
+
+def failure_reason(error):
+    if isinstance(error, HTTPError):
+        return 'access_blocked' if error.code in (401, 403, 429) else 'source_unavailable'
+    if not isinstance(error, ValueError):
+        return 'source_unavailable'
+    return {
+        'Friday schedules use dedicated adapters': 'dedicated_adapter',
+        'Organizer disallows automated access': 'access_blocked',
+        'Organizer identity not found': 'identity_unconfirmed',
+        'Official website does not link to announcement': 'identity_unconfirmed',
+        'Quoted event evidence not found': 'evidence_missing',
+        'Title does not match evidence': 'evidence_missing',
+        'Explicit full event date not supported': 'date_unconfirmed',
+        'Venue, town or state not supported': 'venue_unconfirmed',
+        'Online venue not supported': 'venue_unconfirmed',
+        'Time not supported': 'time_unconfirmed',
+        'Possible cancellation or reschedule needs review': 'cancellation_review',
+        'Conflicting structured event evidence': 'evidence_missing',
+    }.get(str(error), 'invalid_candidate')
 
 
 def load(now):
+    import discovery_state as state
+    from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
+    UNAVAILABLE_URLS.clear()
     read.cache_clear()
     read_page.cache_clear()
-    candidates, last_run = batches(read(FEED), now)
+    observations, last_run, gaps = intake(read(FEED), now)
+    clean, invalid = [], 0
+    for item, observed in observations:
+        try:
+            clean.append((normalize_candidate(item), observed))
+        except (ValueError, TypeError, KeyError):
+            invalid += 1
+    pending = state.merge(clean, state.load(), now)
     def check(item):
         try:
-            return verify(item, now), None
+            rows = verify(item, now)
+            if not rows:
+                return [], 'outside_horizon'
+            scoped = dict(rows[0], source_id=d.SOURCE['id'])
+            if not evidence(scoped) and not organizer_profile(scoped):
+                return [], 'affiliation_review'
+            return rows, 'accepted'
         except Exception as error:
-            # Only a bounded public URL plus fixed error class reaches diagnostics.
-            return [], type(error).__name__ + ': ' + (str(error) if isinstance(error, ValueError) else 'source unavailable')
+            return [], failure_reason(error)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(check, candidates))
+        results = list(pool.map(check, (entry['candidate'] for entry in pending)))
     rows = [row for batch, _ in results for row in batch]
+    transient = {'source_unavailable', 'access_blocked'}
+    unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
+    resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
+    UNAVAILABLE_URLS.update(unavailable - resolved)
+    remaining = state.record(pending, [reason for _, reason in results], now)
+    state.save(remaining)
+    reasons = Counter(reason for _, reason in results if reason != 'accepted')
+    if invalid:
+        reasons['invalid_candidate'] += invalid
     REPORT.clear()
     REPORT.update(last_cloud_run=last_run.isoformat(), checked_at=now.isoformat(),
-                  candidates=len(candidates), accepted=len(rows), rejected=sum(bool(e) for _, e in results),
-                  reasons=sorted(set(e for _, e in results if e)))
+                  candidates=len(pending) + invalid, accepted=len(rows), rejected=sum(reasons.values()),
+                  reasons=dict(sorted(reasons.items())), pending=len(remaining),
+                  retried=sum(entry['attempts'] > 0 for entry in pending), research_gaps=gaps)
     print('Cloud discovery: ' + json.dumps(REPORT))
     return rows

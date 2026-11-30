@@ -36,7 +36,16 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/discovery-state.json
+          key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: discovery-v1-
       - run: python3 refresh.py
+      - uses: actions/cache/save@v4
+        with:
+          path: .cache/discovery-state.json
+          key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

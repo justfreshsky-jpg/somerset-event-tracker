@@ -2,6 +2,8 @@ import csv
 import io
 import json
 import unittest
+from tempfile import TemporaryDirectory
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -27,6 +29,71 @@ def feed(events, started=NOW):
 
 
 class CloudTests(unittest.TestCase):
+    def test_reviewed_host_corrects_research_name_and_still_requires_identity(self):
+        item = dict(EVENT, source_url='https://mcmcnj.org/', identity_url='https://mcmcnj.org/events',
+                    url='https://mcmcnj.org/family', evidence_url='https://mcmcnj.org/family',
+                    organizer='Middlesex County Muslim Community')
+        body = BODY.replace('Example Center', 'Muslim Center of Middlesex County')
+        self.assertEqual(c.verify(item, NOW, lambda _: body)[0]['organizer'], 'Muslim Center of Middlesex County')
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            c.verify(item, NOW, lambda _: BODY)
+
+    def test_matching_structured_event_supports_date_without_trusting_research_quote(self):
+        facts = {'@type': 'Event', 'name': EVENT['title'], 'url': EVENT['url'],
+                 'startDate': '2026-12-04T19:00:00-05:00', 'endDate': '2026-12-04T20:00:00-05:00',
+                 'eventStatus': 'https://schema.org/EventScheduled',
+                 'location': {'@type': 'Place', 'name': 'Example Hall', 'address': {
+                     'addressLocality': 'Edison', 'addressRegion': 'NJ', 'addressCountry': 'US'}}}
+        item = dict(EVENT, date_quote='Dec 4', venue_quote='Example Hall')
+        def verify(data, visible=''):
+            body = '<script type="application/ld+json">' + json.dumps(data) + '</script>' + visible
+            return c.verify(item, NOW, lambda url: body if url == item['evidence_url'] else BODY)
+        self.assertEqual(len(verify(facts)), 1)
+        other = dict(facts, name='Other program', url='https://example.org/other',
+                     eventStatus='https://schema.org/EventCancelled', description='Other program cancelled')
+        self.assertEqual(len(verify([facts, other])), 1)
+        self.assertEqual(verify(dict(facts, description='Snacks after Isha'))[0]['time'], '7 PM')
+        for changes in [dict(eventStatus='https://schema.org/EventCancelled'), dict(description='Event postponed'),
+                        dict(startDate='2027-12-04T19:00:00-05:00'), dict(name='Changed program'),
+                        dict(startDate='2026-12-04T19:00:00'), dict(location={'name': 'Other Hall'}),
+                        dict(startDate='2026-12-04T20:00:00-05:00')]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                verify(dict(facts, **changes))
+        with self.assertRaisesRegex(ValueError, 'cancellation'):
+            verify(facts, 'This event is cancelled')
+        with self.assertRaisesRegex(ValueError, 'cancellation'):
+            verify([facts, other], 'Family Night is cancelled')
+        with self.assertRaisesRegex(ValueError, 'cancellation'):
+            verify(dict(facts, url=None, eventStatus='https://schema.org/EventCancelled',
+                        startDate='2026-12-05T19:00:00-05:00'), BODY)
+        online = dict(item, kind='online', city='', state='', venue='Unverified venue text')
+        payload = dict(facts, location={'@type': 'VirtualLocation'})
+        body = '<script type="application/ld+json">' + json.dumps(payload) + '</script>'
+        result = c.verify(online, NOW, lambda url: body if url == item['evidence_url'] else BODY)
+        self.assertEqual(result[0]['venue'], 'Online — check organizer')
+
+    def test_load_retries_rotated_candidates_and_reports_fixed_reasons(self):
+        import discovery_state as state
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.json'
+            saved_load, saved_save = state.load, state.save
+            with patch.object(state, 'load', side_effect=lambda: saved_load(path)), \
+                 patch.object(state, 'save', side_effect=lambda entries: saved_save(entries, path)), \
+                 patch.object(c, 'read') as read, patch.object(c, 'verify') as verify, \
+                 patch('mosque_affiliations.organizer_profile', return_value={'id': 'reviewed'}):
+                read.return_value = feed([EVENT])
+                verify.side_effect = OSError('Do not expose raw diagnostic or private URL')
+                self.assertEqual(c.load(NOW), [])
+                self.assertEqual(c.REPORT['reasons'], {'source_unavailable': 1})
+                self.assertEqual(c.REPORT['pending'], 1)
+                read.return_value = feed([], NOW + timedelta(days=1))
+                verify.side_effect = None
+                verify.return_value = [dict(EVENT)]
+                self.assertEqual(len(c.load(NOW + timedelta(days=1))), 1)
+                self.assertEqual(c.REPORT['retried'], 1)
+                self.assertEqual(c.REPORT['pending'], 0)
+                self.assertEqual(saved_load(path), [])
+
     def test_verified_facts_keep_public_links_and_expiry(self):
         event, = c.verify(EVENT, NOW, lambda _: BODY)
         self.assertEqual(event['verified_at'], NOW.isoformat())
@@ -38,7 +105,7 @@ class CloudTests(unittest.TestCase):
         for changes in [dict(date_quote='December 4, 2027'), dict(start='2027-12-04', end='2027-12-04'),
                         dict(venue='Different Hall'), dict(time='8 PM'), dict(title='Different Event'),
                         dict(organizer='Other Center'), dict(attendee_email='private'),
-                        dict(title='Jummah Prayer'), dict(identity_url='https://other.org/')]:
+                        dict(title='Jummah Prayer'), dict(identity_url='https://other.org/'), dict(end='2026-12-03')]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 c.verify(dict(EVENT, **changes), NOW, lambda _: BODY)
 
