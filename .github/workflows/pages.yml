@@ -58,9 +58,22 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v4
   receipt:
-    needs: publish
+    needs: [verify, publish]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Public receipt sha256 ${{ needs.publish.outputs.receipt }} sources ${{ needs.publish.outputs.coverage }}
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - run: echo 'Public deployment receipt recorded.'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 health_status.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          PUBLISH_RECEIPT: ${{ needs.publish.outputs.receipt }}
+          PUBLISH_COVERAGE: ${{ needs.publish.outputs.coverage }}

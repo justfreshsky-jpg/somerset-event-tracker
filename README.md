@@ -220,9 +220,25 @@ Program browsing keeps geographic scopes intact and groups matching organizer/ti
 ## Deployment health receipt
 
 The existing publication workflow writes `health.json` with hashes of the exact
-public files and current source-check coverage. After successful deployment, its
-`receipt` job records the receipt SHA-256 in the job name. A signed-out monitor
-can compare the independently retrieved GitHub job digest, served receipt, and
-served files. This requires no GitHub token and does not change the schedule.
-A receipt from a push/manual run is not proof of a scheduled run. Discovery and
-private planner receipts are separate; this public receipt contains neither.
+public files and current source-check coverage. Its final `receipt` job writes
+only minimal public status to `public.json` on the separate `health-status` branch.
+The signed-out raw GitHub URL supplies the expected receipt digest independently
+of Pages, so a cloud checker needs no GitHub token or Actions API access. The
+checker compares that digest with the served receipt and its exact public files.
+
+The status keeps the latest successful deployment and seven UTC dates of original
+scheduled outcomes. Native GitHub run identity/time, job results, receipt hash and
+coverage establish the evidence; event content, account names and credentials are
+never included. A scheduled run's first attempt is retained even if a later manual
+rerun succeeds. Push/manual results can update the latest deployment but cannot
+prove that the daily schedule worked. A failed/skipped verification or publication
+records its outcome while retaining the last successful deployment.
+
+Only the final receipt job has repository-content write permission. It uses the
+workflow's existing short-lived GitHub token inside Actions; no credentials leave
+GitHub. The status branch contains only `public.json` and cannot trigger the
+main-branch publisher. Pull requests still run tests only, and the publication
+steps and 14:17 UTC schedule are unchanged. If a workflow never starts, remains
+stuck, or is cancelled before its receipt job runs, missing completion evidence
+detects the overdue update but cannot distinguish those causes. No publisher is
+rerun to test monitoring. Discovery and private planner receipts remain separate.
