@@ -425,5 +425,29 @@
     "directory_only": true,
     "published_category": "Sunni (Traditional)",
     "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj"
+  },
+  {
+    "id": "ul-jihad-trenton",
+    "name": "Masjid Ul-Jihad",
+    "city": "Trenton",
+    "address": "10 Sanhican Drive",
+    "url": "https://www.masjidway.com/masjid/6089-masjid-ul-jihad",
+    "identity": "Masjid Ul-Jihad",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://ict.org.il/UserFiles/IRI-in-NJ-Fleisher-Mar15.pdf",
+    "evidence_year": 2015
+  },
+  {
+    "id": "iii-parlin",
+    "name": "Islamic Information Institute",
+    "city": "Parlin",
+    "address": "520 Ernston Road, Suite 9",
+    "url": "https://www.noormap.com/m/islamic-information-institute-parlin-nj",
+    "identity": "Islamic Information Institute",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://ict.org.il/UserFiles/IRI-in-NJ-Fleisher-Mar15.pdf",
+    "evidence_year": 2015
   }
 ]
