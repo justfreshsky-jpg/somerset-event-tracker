@@ -57,7 +57,20 @@ const Turkish = {
   "No successful check yet.": "Henüz başarılı kontrol yok.",
   "The catalog could not load. Please try again shortly.": "Etkinlik listesi yüklenemedi. Lütfen biraz sonra tekrar deneyin.",
   "Event information is temporarily unavailable. Please check your organizer directly.": "Etkinlik bilgilerine geçici olarak ulaşılamıyor. Lütfen doğrudan düzenleyenden kontrol edin.",
-  "Selected mosque and community events in Central Jersey. No radius needed.": "Central Jersey’de seçilmiş cami ve topluluk etkinlikleri. Mesafe sınırı uygulanmaz."
+  "Selected mosque and community events in Central Jersey. No radius needed.": "Central Jersey’de seçilmiş cami ve topluluk etkinlikleri. Mesafe sınırı uygulanmaz.",
+  "Community calendar": "Topluluk takvimi",
+  "Find your next community gathering.": "Bir sonraki buluşmanızı keşfedin.",
+  "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "Central Jersey ve çevresindeki cami programlarını, aile etkinliklerini ve topluluk buluşmalarını keşfedin.",
+  "Explore upcoming events": "Yaklaşan etkinlikleri keşfedin",
+  "Search events, mosques or towns": "Etkinlik, cami veya şehir arayın",
+  "When": "Ne zaman",
+  "All upcoming": "Tüm yaklaşan etkinlikler",
+  "Next 7 days": "Önümüzdeki 7 gün",
+  "Next 30 days": "Önümüzdeki 30 gün",
+  "Clear filters": "Filtreleri temizle",
+  "Show more events": "Daha fazla etkinlik göster",
+  "Before you go": "Gitmeden önce",
+  "No matching events. Try clearing your filters.": "Eşleşen etkinlik yok. Filtrelerinizi temizlemeyi deneyin."
 };
 const Arabic = {
   "Central Jersey Islamic events": "الفعاليات الإسلامية في وسط نيوجيرسي",
@@ -118,7 +131,20 @@ const Arabic = {
   "No successful check yet.": "لم يكتمل أي تحقق ناجح بعد.",
   "The catalog could not load. Please try again shortly.": "تعذر تحميل قائمة الفعاليات. يرجى المحاولة مجددًا بعد قليل.",
   "Event information is temporarily unavailable. Please check your organizer directly.": "معلومات الفعاليات غير متاحة مؤقتًا. يرجى مراجعة الجهة المنظمة مباشرة.",
-  "Selected mosque and community events in Central Jersey. No radius needed.": "فعاليات مختارة من المساجد والمجتمع في وسط نيوجيرسي. لا يُطبق حد للمسافة."
+  "Selected mosque and community events in Central Jersey. No radius needed.": "فعاليات مختارة من المساجد والمجتمع في وسط نيوجيرسي. لا يُطبق حد للمسافة.",
+  "Community calendar": "تقويم المجتمع",
+  "Find your next community gathering.": "اكتشفوا لقاءكم المجتمعي القادم.",
+  "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "اكتشفوا برامج المساجد والأنشطة العائلية واللقاءات المجتمعية في وسط نيوجيرسي وخارجها.",
+  "Explore upcoming events": "تصفح الفعاليات القادمة",
+  "Search events, mosques or towns": "ابحث عن فعالية أو مسجد أو بلدة",
+  "When": "الموعد",
+  "All upcoming": "كل المواعيد القادمة",
+  "Next 7 days": "الأيام السبعة القادمة",
+  "Next 30 days": "الأيام الثلاثون القادمة",
+  "Clear filters": "مسح عوامل التصفية",
+  "Show more events": "عرض المزيد من الفعاليات",
+  "Before you go": "قبل الذهاب",
+  "No matching events. Try clearing your filters.": "لا توجد فعاليات مطابقة. جرّب مسح عوامل التصفية."
 };
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar'].includes(saved)) language = saved; } catch {}

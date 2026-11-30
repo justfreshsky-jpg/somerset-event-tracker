@@ -33,3 +33,16 @@ test('discovery listings expire even when a build or research run is missed',()=
  assert.equal(filter([{...found,checked:'2026-12-01T08:00:00Z'}]).length,0);
  assert.equal(filter([{...found,expires_at:undefined}]).length,0);
 });
+test('search matches organizer, town and title without widening geographic coverage',()=>{
+ const options={mode:'central',now,query:' bridgeWATER '};
+ assert.equal(visibleEvents([event],[source],options).length,1);
+ assert.equal(visibleEvents([event],[source],{...options,query:'missing'}).length,0);
+ assert.equal(visibleEvents([{...event,organizer:'Local mosque'}],[source],{...options,query:'mosque'}).length,1);
+ assert.equal(visibleEvents([{...event,state:'CA'}],[source],options).length,0);
+});
+test('next seven days includes today and six following dates, including ongoing events',()=>{
+ const options={mode:'central',now,days:'7'};
+ assert.equal(visibleEvents([{...event,start:'2026-12-05',end:'2026-12-05'}],[source],options).length,1);
+ assert.equal(visibleEvents([{...event,start:'2026-12-06',end:'2026-12-06'}],[source],options).length,0);
+ assert.equal(visibleEvents([{...event,start:'2026-11-28',end:'2026-12-01'}],[source],options).length,1);
+});

@@ -17,12 +17,20 @@
 
   function visibleEvents(events, sources, options) {
     const {mode, now = new Date()} = options;
+    const query = String(options.query || '').trim().toLocaleLowerCase();
+    const days = Number(options.days);
     const byId = new Map(sources.map(source => [source.id, source]));
     return events.filter(event => {
       const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
       if (!relevant(event)) return false;
+      if (query && ![event.title, event.organizer, event.venue, event.city, event.state].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)) return false;
+      if ([7, 30].includes(days)) {
+        const last = new Date(today + 'T12:00:00Z');
+        last.setUTCDate(last.getUTCDate() + days - 1);
+        if (event.start > last.toISOString().slice(0, 10)) return false;
+      }
       if (event.end < today || ['cancelled', 'postponed'].includes(event.status)) return false;
       if (event.source_id === 'daily-discovery') {
         const checked = Date.parse(event.checked), expiry = Date.parse(event.expires_at);

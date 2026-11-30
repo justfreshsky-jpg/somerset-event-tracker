@@ -1,6 +1,6 @@
 const get = id => document.getElementById(id);
 const mode = get('mode'), box = get('events');
-let catalog = null, loadFailed = false;
+let catalog = null, loadFailed = false, shown = 12;
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -32,10 +32,11 @@ function render() {
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = titles[mode.value];
   get('view-note').textContent = notes[mode.value];
-  const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now});
+  const events = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value});
   get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' listing' : ' listings');
   box.replaceChildren();
-  for (const event of events) {
+  get('show-more').hidden = events.length <= shown;
+  for (const event of events.slice(0, shown)) {
     const source = catalog.sources.find(item => item.id === event.source_id);
     const verification = {last_success: event.checked || source?.last_success};
     const card = node('article', '', 'event');
@@ -45,7 +46,11 @@ function render() {
     card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', event.title, 'original'));
     const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
     card.append(node('p', where, 'where original'));
-    if (event.note) card.append(node('p', event.note, 'where original'));
+    if (event.note) {
+      const details = node('details');
+      details.append(node('summary', t('Before you go')), node('p', event.note, 'where original'));
+      card.append(details);
+    }
     if (event.status === 'rescheduled') card.append(node('p', t('Rescheduled — confirm the updated details.'), 'caution'));
     if (source?.status !== 'ok') {
       card.append(node('p', t('Latest organizer check unavailable. Confirm before travelling.'), 'caution'));
@@ -63,12 +68,12 @@ function render() {
   }
   if (!events.length) {
     const empty = node('div', '', 'empty');
-    empty.append(node('h3', mode.value === 'online' ? t('No verified online listings yet') : t('No current listings in this view')));
+    empty.append(node('h3', get('search').value.trim() || get('period').value !== 'all' ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t('No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
     if (mode.value !== 'all') {
       const more = node('button', t('Browse all verified listings'));
       more.type = 'button';
-      more.onclick = () => {mode.value = 'all'; render();};
+      more.onclick = clearFilters;
       empty.append(more);
     }
     box.append(empty);
@@ -105,7 +110,13 @@ function renderSources() {
     : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
 }
 
-mode.onchange = render;
+function updateFilters() { shown = 12; render(); }
+function clearFilters() { mode.value = 'all'; get('search').value = ''; get('period').value = 'all'; updateFilters(); }
+mode.onchange = updateFilters;
+get('search').oninput = updateFilters;
+get('period').onchange = updateFilters;
+get('clear').onclick = clearFilters;
+get('show-more').onclick = () => { shown += 12; render(); };
 
 get('language').onchange = () => {
   language = ['en', 'tr', 'ar'].includes(get('language').value) ? get('language').value : 'en';
