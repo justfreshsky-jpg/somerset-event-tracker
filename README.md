@@ -202,6 +202,10 @@ request is used. Only public catalog text is processed. Venue names, source URLs
 dates and organizer identities remain unchanged. Every translated card labels the
 machine translation and offers original text; original links remain authoritative.
 
+The current catalog has a source-text-specific translation dictionary to correct
+religious terminology, names and weekday errors found in model samples. New text
+uses sentence-level inference with number, weekday and acronym checks. These
+checks reduce errors but cannot guarantee translation quality.
 Only exact text matches reuse a small translation cache. Changed text is translated
 again, and new events are included automatically. Missing/failed translations
 show the original with an explicit notice and retry on the next build. The build

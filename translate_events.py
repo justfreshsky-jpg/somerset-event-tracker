@@ -6,6 +6,8 @@ Only exact source-text matches may reuse a cached translation.
 import hashlib
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 import time
 
@@ -17,26 +19,54 @@ CACHE = Path('.cache/event-translations.json')
 
 
 def key(text, language):
-    return hashlib.sha256((REVISION + '\0' + language + '\0' + text).encode()).hexdigest()
+    return hashlib.sha256(('sentence-v2\0' + REVISION + '\0' + language + '\0' + text).encode()).hexdigest()
 
 
 def chunks(text):
     # Preserve all words; never silently truncate a long organizer note.
-    words = text.split()
-    result, current = [], ''
-    for word in words:
-        if len(word) > 400:
-            raise ValueError('Unusually long token; retain original')
-        if len(current) + len(word) + 1 > 400:
+    result = []
+    for sentence in re.split(r'(?<=[.!?;])\s+', text):
+        current = ''
+        for word in sentence.split():
+            if len(word) > 400:
+                raise ValueError('Unusually long token; retain original')
+            if len(current) + len(word) + 1 > 400:
+                result.append(current)
+                current = ''
+            current = (current + ' ' + word).strip()
+        if current:
             result.append(current)
-            current = ''
-        current = (current + ' ' + word).strip()
-    if current:
-        result.append(current)
     return result
 
 
-def translate_catalog(catalog, cache, translate, deadline=None):
+def faithful_facts(original, translated, language):
+    def numbers(text):
+        normalized = ''.join(str(unicodedata.digit(c)) if c.isdigit() else c for c in text)
+        return re.findall(r'\d+', normalized)
+    if numbers(original) != numbers(translated):
+        return False
+    weekdays = {
+        'Monday': ('pazartesi', 'الاثنين', 'پیر'),
+        'Tuesday': ('salı', 'الثلاثاء', 'منگل'),
+        'Wednesday': ('çarşamba', 'الأربعاء', 'بدھ'),
+        'Thursday': ('perşembe', 'الخميس', 'جمعرات'),
+        'Friday': ('cuma', 'الجمعة', 'جمعہ'),
+        'Saturday': ('cumartesi', 'السبت', 'ہفتہ'),
+        'Sunday': ('pazar', 'الأحد', 'اتوار'),
+    }
+    index = LANGUAGES.index(language)
+    for day, words in weekdays.items():
+        if re.search(r'\b' + day + r's?\b', original, re.I) and words[index] not in translated.lower():
+            return False
+    if any(token not in translated for token in re.findall(r'\b[A-Z]{2,}\b', original)):
+        return False
+    if language in ('ar', 'ur') and re.search(r'[A-Za-z]+(?: [A-Za-z]+){4}', translated):
+        return False
+    return True
+
+
+def translate_catalog(catalog, cache, translate, deadline=None, reviewed=None):
+    reviewed = reviewed or {}
     active = {}
     complete = {lang: 0 for lang in LANGUAGES}
     for event in catalog['events']:
@@ -49,13 +79,13 @@ def translate_catalog(catalog, cache, translate, deadline=None):
                 if not original:
                     continue
                 ident = key(original, lang)
-                value = cache.get(ident)
+                value = reviewed.get(original, {}).get(lang) or cache.get(ident)
                 if not isinstance(value, str) or not value.strip():
                     value = None
                     if deadline is None or time.monotonic() < deadline:
                         try:
                             value = ' '.join(translate(part, lang) for part in chunks(original)).strip()
-                            if not value or len(value) > 20000:
+                            if not value or len(value) > 20000 or not faithful_facts(original, value, lang):
                                 value = None
                         except Exception:
                             # Translation outages must not stop fresh event publication.
@@ -119,7 +149,8 @@ def main():
                 unavailable = True
                 raise
         return translator(text, language)
-    active = translate_catalog(catalog, cache, translate, time.monotonic() + 720)
+    reviewed = json.loads(Path('data/event-translations.json').read_text())
+    active = translate_catalog(catalog, cache, translate, time.monotonic() + 720, reviewed)
     CACHE.parent.mkdir(exist_ok=True)
     CACHE.write_text(json.dumps(active, ensure_ascii=False))
     temporary = catalog_path.with_suffix('.tmp')

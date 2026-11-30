@@ -5,7 +5,7 @@ from translate_events import translate_catalog, chunks, LANGUAGES
 
 class Translations(unittest.TestCase):
     def test_exact_cache_links_changes_and_failure(self):
-        event = {'title': 'Family gathering', 'note': 'Register before Friday.',
+        event = {'title': 'Family gathering', 'note': 'Registration required.',
                  'url': 'https://example.org/event', 'start': '2026-12-04'}
         catalog = {'events': [copy.deepcopy(event), copy.deepcopy(event)]}
         calls = []
@@ -38,3 +38,16 @@ class Translations(unittest.TestCase):
         translate_catalog(catalog, {}, lambda *args: self.fail('past budget'), deadline=0)
         self.assertEqual(catalog['events'][0]['title'], text)
         self.assertNotIn('translations', catalog['events'][0])
+
+    def test_translation_fact_guards_and_reviewed_precedence(self):
+        from translate_events import faithful_facts
+        self.assertFalse(faithful_facts('Sunday morning', 'ہفتے کی صبح', 'ur'))
+        self.assertTrue(faithful_facts('Sunday morning', 'اتوار کی صبح', 'ur'))
+        self.assertFalse(faithful_facts('Ages 5–14', '5–15 yaş', 'tr'))
+        self.assertFalse(faithful_facts('Check MCMC', 'تحقق', 'ar'))
+        self.assertFalse(faithful_facts('Check the date', 'Check the date before you go', 'ur'))
+        catalog = {'events': [{'title': 'Sunday morning'}]}
+        reviewed = {'Sunday morning': {'tr': 'Pazar sabahı', 'ar': 'صباح الأحد', 'ur': 'اتوار کی صبح'}}
+        translate_catalog(catalog, {}, lambda *args: self.fail('reviewed text'), reviewed=reviewed)
+        self.assertEqual(catalog['events'][0]['translations']['ur']['title'], 'اتوار کی صبح')
+        self.assertEqual(chunks('First sentence. Second sentence.'), ['First sentence.', 'Second sentence.'])
