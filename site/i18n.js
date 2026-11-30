@@ -5,7 +5,7 @@ const Turkish = {
 "Event titles and notes are automatically translated when available. Original text and source links are always available.": "Etkinlik adları ve notları, çeviri mevcut olduğunda otomatik çevrilir. Özgün metin ve kaynak bağlantıları her zaman erişilebilir.",
 
 "Mosque websites and schedules":"Cami siteleri ve namaz programları",
-"Official website":"Resmî web sitesi",
+"Website and details":"Web sitesi ve bilgiler",
 'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "Central Jersey cami toplulukları, ülke genelindeki buluşmalar ve çevrim içi programlar. Her etkinliğin kaynak bağlantısı vardır. Kapsam genişliyor.",
 "Event type": "Etkinlik türü",
 "All types": "Tüm türler",
@@ -100,7 +100,7 @@ const Arabic = {
 "Event titles and notes are automatically translated when available. Original text and source links are always available.": "تُترجم عناوين الفعاليات وملاحظاتها آليًا عند توفر الترجمة. النص الأصلي وروابط المصادر متاحة دائمًا.",
 
 "Mosque websites and schedules":"مواقع المساجد ومواقيتها",
-"Official website":"الموقع الرسمي",
+"Website and details":"الموقع والتفاصيل",
 'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "مجتمعات مساجد وسط نيوجيرسي والملتقيات الوطنية والبرامج عبر الإنترنت. لكل فعالية رابط لمصدرها. التغطية تتوسع.",
 "Event type": "نوع الفعالية",
 "All types": "كل الأنواع",
@@ -195,7 +195,7 @@ const Urdu = {
 "Event titles and notes are automatically translated when available. Original text and source links are always available.": "دستیاب ہونے پر تقریبات کے عنوانات اور نوٹس کا خودکار ترجمہ دکھایا جاتا ہے۔ اصل متن اور ماخذ کے لنکس ہمیشہ دستیاب ہیں۔",
 
   "Mosque websites and schedules": "مساجد کی ویب سائٹس اور اوقات",
-  "Official website": "سرکاری ویب سائٹ",
+  "Website and details": "ویب سائٹ اور تفصیلات",
   "Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.": "سینٹرل جرسی کی مساجد، ملک گیر اجتماعات اور آن لائن پروگرام۔ ہر اندراج کے ساتھ اس کے عوامی ماخذ کا لنک موجود ہے۔ مزید ذرائع شامل کیے جا رہے ہیں۔",
   "Event type": "تقریب کی قسم",
   "All types": "تمام اقسام",
