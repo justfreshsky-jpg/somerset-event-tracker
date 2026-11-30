@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 discovery.py --validate
       - run: python3 -m unittest discover -s tests -v
-      - run: node --test tests/filters.cjs
+      - run: node --test tests/filters.cjs tests/languages.cjs
       - run: node --check site/app.js && node --check site/filters.js && node --check site/i18n.js
   publish:
     needs: verify
