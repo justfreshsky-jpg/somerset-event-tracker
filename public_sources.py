@@ -49,6 +49,12 @@ SOURCES.append(DISCOVERY)
 SOURCES = [source for source in SOURCES if not excluded(source) and source['id'] not in
            {'myna', 'mas-chicago', 'msa-national', 'iltdp-online', 'darulislah'}]
 
+# Exact public hosts reviewed from the mosque roster; no arbitrary URL fetching.
+from central_mosques import MOSQUES as MOSQUE_ROSTER
+REVIEWED_MOSQUE_HOSTS = {urlsplit(url).hostname for m in MOSQUE_ROSTER
+    for url in [m['url'], m.get('official_url', m['url']), *m.get('extra_pages', []), *m.get('audit_pages', []),
+                *(r['url'] for r in m.get('program_rules', []))]}
+
 _robots = {}
 
 
@@ -58,7 +64,7 @@ def _read(url, binary=False):
         result = urlsplit(response.geturl())
         if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
             raise ValueError("Organizer destination changed")
-        limit = 3_000_000 if result.hostname == "uecnj.org" else LIMIT
+        limit = 3_000_000 if result.hostname in {"uecnj.org", "alfalahcenter.org"} else LIMIT
         body = response.read(limit + 1)
         if len(body) > limit:
             raise ValueError("Organizer response exceeded size limit")
@@ -69,7 +75,10 @@ def read_public(url, binary=False):
     parsed = urlsplit(url)
     if parsed.hostname == 'docs.google.com' and url != HEDGES_FORM:
         raise ValueError('Unreviewed public registration page')
-    if parsed.scheme != "https" or parsed.hostname not in {
+    from mosque_coverage import SOCIAL_HOSTS
+    audit_urls = {u for m in MOSQUE_ROSTER for u in m.get('public_social_urls', [])}
+    audit_host = {parsed.hostname} if url in audit_urls and parsed.hostname in SOCIAL_HOSTS else set()
+    if parsed.scheme != "https" or parsed.hostname not in REVIEWED_MOSQUE_HOSTS | audit_host | {
         "www.ichcnj.org", "www.mcscmasjid.org", "isbri.org", "tawheeddawahnj.org", "masjidullah-plainfield.org", "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",
