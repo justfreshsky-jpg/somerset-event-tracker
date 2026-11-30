@@ -178,14 +178,103 @@ const Arabic = {
   "Before you go": "قبل الذهاب",
   "No matching events. Try clearing your filters.": "لا توجد فعاليات مطابقة. جرّب مسح عوامل التصفية."
 };
+const Urdu = {
+  "Mosque websites and schedules": "مساجد کی ویب سائٹس اور اوقات",
+  "Official website": "سرکاری ویب سائٹ",
+  "Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.": "سینٹرل جرسی کی مساجد، ملک گیر اجتماعات اور آن لائن پروگرام۔ ہر اندراج کے ساتھ اس کے عوامی ماخذ کا لنک موجود ہے۔ مزید ذرائع شامل کیے جا رہے ہیں۔",
+  "Event type": "تقریب کی قسم",
+  "All types": "تمام اقسام",
+  "Organizer": "منتظم",
+  "All organizers": "تمام منتظمین",
+  "More dates": "مزید تاریخیں",
+  "Family & Youth": "خاندان اور نوجوان",
+  "Education": "تعلیم",
+  "Culture & Social": "ثقافت اور میل جول",
+  "Festivals": "تہوار",
+  "Sports & Wellness": "کھیل اور صحت",
+  "Community Service": "خدمتِ خلق",
+  "Other programs": "دیگر پروگرام",
+  "Central Jersey Islamic events": "سینٹرل جرسی کی اسلامی تقریبات",
+  "Gather with your community": "اپنی برادری کے ساتھ مل بیٹھیں",
+  "Islamic events for Central Jersey.": "سینٹرل جرسی کے لیے اسلامی تقریبات۔",
+  "Mosque programs and community gatherings close to home, plus regional trips, national gatherings and online events.": "گھر کے قریب مساجد کے پروگرام اور اجتماعی تقریبات، نیز علاقائی سفر، ملک گیر اجتماعات اور آن لائن پروگرام۔",
+  "For Central Jersey residents. Selected public sources; coverage is growing and is not complete.": "سینٹرل جرسی کے رہائشیوں کے لیے۔ منتخب عوامی ذرائع استعمال کیے جاتے ہیں؛ معلومات کا دائرہ بڑھ رہا ہے اور ابھی مکمل نہیں۔",
+  "Find events": "تقریبات تلاش کریں",
+  "Browse": "دیکھیں",
+  "Central Jersey events": "سینٹرل جرسی کی تقریبات",
+  "Regional trips": "علاقائی سفر",
+  "National gatherings": "ملک گیر اجتماعات",
+  "Online events": "آن لائن تقریبات",
+  "Central Jersey Jummah": "سینٹرل جرسی میں جمعہ",
+  "All community listings": "برادری کی تمام تقریبات",
+  "Checking the event catalog…": "تقریبات کی فہرست کی جانچ جاری ہے…",
+  "Around Central Jersey": "سینٹرل جرسی اور آس پاس",
+  "Event results": "تقریبات کے نتائج",
+  "Loading events…": "تقریبات لوڈ ہو رہی ہیں…",
+  "Organizers and coverage": "منتظمین اور معلومات کا دائرہ",
+  "Local coverage focuses on Central Jersey mosque communities. Regional trips cover other NJ and Mid-Atlantic venues; national and online programs have separate views. Every listing links to its public source.": "مقامی معلومات سینٹرل جرسی کی مساجد پر مرکوز ہیں۔ علاقائی سفر میں نیوجرسی کے دیگر علاقوں اور وسط اٹلانٹک کے مقامات کو شامل کیا جاتا ہے؛ ملک گیر اور آن لائن پروگرام الگ دکھائے جاتے ہیں۔ ہر اندراج کے ساتھ اس کے عوامی ماخذ کا لنک ہے۔",
+  "More public events and mosque directories": "مزید عوامی تقریبات اور مساجد کی فہرستیں",
+  "Ummah: New Jersey event discovery": "Ummah: نیوجرسی کی تقریبات تلاش کریں",
+  "UmmahX community posts and events": "UmmahX کی اجتماعی پوسٹس اور تقریبات",
+  "ISCJ official website and social links": "ISCJ کی سرکاری ویب سائٹ اور سوشل میڈیا لنکس",
+  "Directories help discover organizers; a directory entry alone does not confirm an event. Follow organizer links for new posts, registration and changes.": "فہرستیں منتظمین کو تلاش کرنے میں مدد دیتی ہیں؛ صرف فہرست میں نام ہونا کسی تقریب کی تصدیق نہیں ہے۔ نئی پوسٹس، رجسٹریشن اور تبدیلیوں کے لیے منتظم کے لنکس دیکھیں۔",
+  "Confirm times, registration, accessibility, and last-minute changes with the organizer before travelling. Times shown are local to the event.": "روانہ ہونے سے پہلے منتظم سے اوقات، رجسٹریشن، رسائی کی سہولتوں اور آخری وقت کی تبدیلیوں کی تصدیق کریں۔ دکھائے گئے اوقات تقریب کے مقامی وقت کے مطابق ہیں۔",
+  "Free to browse. No account or tracking cookies. No location permission needed.": "دیکھنا بالکل مفت ہے۔ اکاؤنٹ، ٹریکنگ کوکیز یا مقام تک رسائی کی اجازت درکار نہیں۔",
+  "Suggest an event or correction": "تقریب یا تصحیح تجویز کریں",
+  "Event titles, times, venue details and organizer notes are shown in their original language.": "تقریبات کے عنوانات، اوقات، مقامات کی تفصیلات اور منتظمین کے نوٹس اصل زبان میں دکھائے جاتے ہیں۔",
+  "No successful check yet": "ابھی تک کوئی کامیاب جانچ نہیں ہوئی",
+  "Checked ": "جانچ: ",
+  "Join online": "آن لائن شامل ہوں",
+  "All listings for our community": "ہماری برادری کی تمام تقریبات",
+  "Other New Jersey and Mid-Atlantic events worth considering for a trip.": "نیوجرسی کے دیگر علاقوں اور وسط اٹلانٹک کی ایسی تقریبات جن میں شرکت کے لیے سفر کیا جا سکتا ہے۔",
+  "National gatherings open to visitors from Central Jersey.": "ملک گیر اجتماعات جن میں سینٹرل جرسی سے آنے والے شرکت کر سکتے ہیں۔",
+  "Online programs you can join from Central Jersey. Check registration and session times.": "آن لائن پروگرام جن میں آپ سینٹرل جرسی سے شامل ہو سکتے ہیں۔ رجسٹریشن اور نشستوں کے اوقات دیکھیں۔",
+  "Reviewed Central Jersey Friday schedules. Confirm with the mosque.": "سینٹرل جرسی میں جمعہ کے جانچ شدہ اوقات۔ مسجد سے تصدیق کر لیں۔",
+  "Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.": "سینٹرل جرسی، علاقائی سفر، ملک گیر اجتماعات اور آن لائن پروگرام۔ جمعہ کے اوقات الگ دکھائے جاتے ہیں۔",
+  "Online": "آن لائن",
+  "Rescheduled — confirm the updated details.": "شیڈول تبدیل ہوا ہے — نئی تفصیلات کی تصدیق کریں۔",
+  "Latest organizer check unavailable. Confirm before travelling.": "منتظم کی معلومات کی تازہ جانچ دستیاب نہیں۔ روانہ ہونے سے پہلے تصدیق کریں۔",
+  "This organizer has not been verified recently. Confirm before travelling.": "اس منتظم کی معلومات کی حال ہی میں تصدیق نہیں ہوئی۔ روانہ ہونے سے پہلے تصدیق کریں۔",
+  "For this Friday only. Check the organizer for changes.": "صرف اس جمعہ کے لیے۔ تبدیلیوں کے لیے منتظم سے رجوع کریں۔",
+  "View event and organizer details": "تقریب اور منتظم کی تفصیلات دیکھیں",
+  "No verified online listings yet": "ابھی کوئی تصدیق شدہ آن لائن تقریب موجود نہیں",
+  "No current listings in this view": "اس حصے میں فی الحال کوئی تقریب موجود نہیں",
+  "Our sources cover selected communities. This does not mean there are no events in your area.": "ہمارے ذرائع منتخب برادریوں کا احاطہ کرتے ہیں۔ اس کا مطلب یہ نہیں کہ آپ کے علاقے میں کوئی تقریب نہیں ہے۔",
+  "Browse all verified listings": "تمام تصدیق شدہ تقریبات دیکھیں",
+  "Daily discovery data needs attention. Retained events keep their actual verification dates.": "روزانہ تلاش کے نتائج پر توجہ درکار ہے۔ محفوظ تقریبات کی اصل تصدیقی تاریخیں برقرار رہتی ہیں۔",
+  "Events found through daily website and public social-media research. Each card shows its own verification date; unrechecked listings expire after seven days.": "تقریبات روزانہ ویب سائٹس اور عوامی سوشل میڈیا کی تحقیق سے ملتی ہیں۔ ہر کارڈ پر اس کی تصدیق کی تاریخ ہوتی ہے؛ دوبارہ جانچ نہ ہونے والے اندراجات سات دن بعد ختم ہو جاتے ہیں۔",
+  "Latest check unavailable; any retained listings keep their original verification date.": "تازہ جانچ دستیاب نہیں؛ محفوظ اندراجات کی اصل تصدیقی تاریخ برقرار ہے۔",
+  "A fresh check is overdue. Confirm details with this organizer.": "تازہ جانچ میں تاخیر ہوئی ہے۔ اس منتظم سے تفصیلات کی تصدیق کریں۔",
+  "Organizer checked successfully.": "منتظم کی معلومات کی جانچ کامیابی سے مکمل ہوئی۔",
+  " attention. Retained listings show when they were last verified.": " پر توجہ درکار ہے۔ محفوظ اندراجات پر آخری تصدیق کی تاریخ دکھائی گئی ہے۔",
+  "Organizer checks run daily. ": "منتظمین کی معلومات روزانہ جانچی جاتی ہیں۔ ",
+  "Latest successful check: ": "آخری کامیاب جانچ: ",
+  "No successful check yet.": "ابھی تک کوئی کامیاب جانچ نہیں ہوئی۔",
+  "The catalog could not load. Please try again shortly.": "تقریبات کی فہرست لوڈ نہیں ہو سکی۔ کچھ دیر بعد دوبارہ کوشش کریں۔",
+  "Event information is temporarily unavailable. Please check your organizer directly.": "تقریبات کی معلومات عارضی طور پر دستیاب نہیں۔ براہِ راست منتظم سے رجوع کریں۔",
+  "Selected mosque and community events in Central Jersey. No radius needed.": "سینٹرل جرسی کی مساجد اور برادری کی منتخب تقریبات۔ فاصلے کی کوئی حد مقرر نہیں۔",
+  "Community calendar": "برادری کا کیلنڈر",
+  "Find your next community gathering.": "اپنی اگلی اجتماعی تقریب تلاش کریں۔",
+  "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "سینٹرل جرسی اور دیگر علاقوں میں مساجد کے پروگرام، خاندانی سرگرمیاں اور اجتماعی تقریبات تلاش کریں۔",
+  "Explore upcoming events": "آنے والی تقریبات دیکھیں",
+  "Search events, mosques or towns": "تقریبات، مساجد یا قصبے تلاش کریں",
+  "When": "کب",
+  "All upcoming": "تمام آنے والی تقریبات",
+  "Next 7 days": "اگلے ۷ دن",
+  "Next 30 days": "اگلے ۳۰ دن",
+  "Clear filters": "فلٹر صاف کریں",
+  "Show more events": "مزید تقریبات دکھائیں",
+  "Before you go": "جانے سے پہلے",
+  "No matching events. Try clearing your filters.": "کوئی مماثل تقریب نہیں ملی۔ فلٹر صاف کر کے دیکھیں۔"
+};
 let language = 'en';
-try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar'].includes(saved)) language = saved; } catch {}
-const t = text => ({tr: Turkish, ar: Arabic}[language]?.[text] || text);
-const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory'}[language]);
+try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
+const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
+const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory', ur: 'ur-PK-u-ca-gregory'}[language]);
 const originalText = new Map();
 function applyLanguage() {
   document.documentElement.lang = language;
-  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.dir = ['ar', 'ur'].includes(language) ? 'rtl' : 'ltr';
   document.title = t('Central Jersey Islamic events');
   document.querySelectorAll('[data-i18n]').forEach(element => {
     if (!originalText.has(element)) originalText.set(element, element.textContent);
