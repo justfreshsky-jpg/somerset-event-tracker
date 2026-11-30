@@ -81,7 +81,7 @@ class OrganizerReaders(unittest.TestCase):
         self.assertEqual(sources.parse_myna(body, datetime(2027, 1, 4, tzinfo=timezone.utc)), [])
 
     def test_conventions_require_current_dates_and_cancellations_remove(self):
-        body = "ICNA-MAS Southeast Convention in Duluth 18–20 December 2026"
+        body = "ICNA-MAS Southeast Convention in Duluth Gas South Convention Center 18–20 December 2026"
         self.assertEqual(len(sources.parse_convention("icna-georgia", body, NOW)), 1)
         self.assertEqual(sources.parse_convention("icna-georgia", body + " Convention has been cancelled", NOW), [])
         self.assertEqual(sources.parse_convention("icna-georgia", "ICNA-MAS Southeast Convention has been cancelled.", NOW), [])

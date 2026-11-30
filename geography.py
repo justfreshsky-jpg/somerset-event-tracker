@@ -6,4 +6,4 @@ CENTRAL_TOWNS = set(['Carteret', 'Jamesburg', 'Parlin', 'South River', 'Metuchen
     'Ewing', 'Lawrence Township', 'Mercerville', 'Old Bridge Township', 'Old Bridge', 'Sayreville', 'Perth Amboy', 'Flemington', 'Toms River', 'Jackson'])
 
 def relevant(event):
-    return event["kind"] in {"national", "online"} or event["state"] == "NJ" and event["city"] in CENTRAL_TOWNS
+    return event["kind"] in {"regional", "national", "online"} or event["state"] == "NJ" and event["city"] in CENTRAL_TOWNS

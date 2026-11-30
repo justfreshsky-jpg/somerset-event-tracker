@@ -194,3 +194,13 @@ Shia or Salafi. The existing private direct mosque readers are NBIC, MCMC and IC
 which have matching reviewed directory evidence. Public imports receive the same
 filtered catalog on the next successful private refresh. Previously cached private
 imports still require that refresh before this rule is fully effective there.
+
+## November 30 owner scope update
+
+This supersedes the earlier broader publisher examples and research split above:
+Central Jersey mosque programs and verified Jummah schedules; ISNA/ICNA regional,
+national and online programs only. No ILTDP or standalone MAS/MSA/MYNA programs.
+The existing cloud flow researches the expanded mosque directory daily and uses
+ISNA/ICNA official links for broader gatherings. Schedules and private access stay
+unchanged. Source failures retain original verification dates; a scheduled job
+being enabled does not prove its first unattended run has completed.

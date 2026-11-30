@@ -7,7 +7,7 @@
     'East Windsor', 'East Windsor Township', 'Freehold', 'Marlboro', 'Middletown',
     'Ewing', 'Lawrence Township', 'Mercerville', 'Old Bridge Township', 'Old Bridge', 'Sayreville', 'Perth Amboy', 'Flemington', 'Toms River', 'Jackson']);
   const isCentral = event => event.state === 'NJ' && centralTowns.has(event.city);
-  const relevant = event => ['national', 'online'].includes(event.kind) || isCentral(event);
+  const relevant = event => ['regional', 'national', 'online'].includes(event.kind) || isCentral(event);
 
   function ageHours(source, now) {
     const checked = Date.parse(source?.last_success);
@@ -41,10 +41,10 @@
         if (mode !== 'jummah' || !event.validUntil || ageHours(byId.get(event.source_id), now) > 168) return false;
       } else if (mode === 'jummah') return false;
       if (mode === 'online') return event.kind === 'online';
-      if (mode === 'national') return event.kind === 'national';
+      if (mode === 'national') return ['regional', 'national'].includes(event.kind);
       if (mode === 'all') return true;
       if (event.kind === 'online') return false;
-      return isCentral(event) && event.kind !== 'national';
+      return isCentral(event) && !['regional', 'national'].includes(event.kind);
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
 

@@ -7,6 +7,8 @@ function selectMode(value) {
     tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
     tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
   }
+  tabs.find(tab => tab.dataset.mode === value)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  get('event-type').value = 'all'; get('organizer').value = 'all';
   box.setAttribute('aria-labelledby', 'tab-' + value);
   updateFilters();
 }
@@ -43,9 +45,9 @@ function render() {
   if (!catalog) return;
   const now = new Date();
   const titles = {central: t('Around Central Jersey'),
-    national: t('National gatherings'), online: t('Join online'), jummah: t('Central Jersey Jummah'), all: t('All listings for our community')};
+    national: t('ISNA & ICNA gatherings'), online: t('Join online'), jummah: t('Central Jersey Jummah'), all: t('All listings for our community')};
   const notes = {central: t('Selected mosque and community events in Central Jersey. No radius needed.'),
-    national: t('National gatherings open to visitors from Central Jersey.'),
+    national: t('ISNA & ICNA gatherings open to visitors from Central Jersey.'),
     online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
@@ -61,7 +63,9 @@ function render() {
   get('show-more').hidden = events.length <= shown;
   if (mode.value === 'jummah') {
     const directory = node('details'); directory.append(node('summary', t('Mosque websites and schedules')));
+    const query = get('search').value.trim().toLocaleLowerCase();
     for (const mosque of catalog.mosques || []) {
+      if (query && ![mosque.name,mosque.city,mosque.address].join(' ').toLocaleLowerCase().includes(query)) continue;
       const p = node('p', mosque.name + ' · ' + mosque.city + ' · ');
       const a = node('a', t('Website and details')); a.href = mosque.url; a.rel = 'noreferrer'; p.append(a); directory.append(p);
     }
@@ -127,7 +131,7 @@ function render() {
     empty.append(node('h3', get('search').value.trim() || get('period').value !== 'all' ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t('No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
     if (mode.value !== 'all') {
-      const more = node('button', t('Browse all verified listings'));
+      const more = node('button', t('Clear filters'));
       more.type = 'button';
       more.onclick = clearFilters;
       empty.append(more);
@@ -166,7 +170,22 @@ function renderSources() {
     : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
 }
 
-function updateFilters() { shown = 12; render(); }
+function updateFilters() {
+  shown = 12;
+  if (catalog) {
+    const selected = get('organizer').value;
+    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value});
+    get('organizer').replaceChildren(node('option', t('All organizers')));
+    get('organizer').firstChild.value = 'all';
+    for (const label of [...new Set(scoped.map(Tracker.organizerKey))].sort()) {
+      const option = node('option', label); option.value = label; get('organizer').append(option);
+    }
+    get('organizer').value = [...get('organizer').options].some(o => o.value === selected) ? selected : 'all';
+    get('event-type').disabled = mode.value === 'jummah';
+    get('organizer').disabled = mode.value === 'jummah';
+  }
+  render();
+}
 function clearFilters() { get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; updateFilters(); }
 
 get('event-type').onchange = updateFilters;
@@ -204,7 +223,7 @@ fetch('events.json', {cache: 'no-cache'}).then(response => {
   }
   applyLanguage();
   renderSources();
-  render();
+  updateFilters();
 }).catch(() => {
   loadFailed = true;
   renderLoadError();

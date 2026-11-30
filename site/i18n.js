@@ -1,4 +1,6 @@
 const Turkish = {
+"ISNA & ICNA gatherings": "ISNA ve ICNA buluşmaları",
+"Verified ISNA and ICNA regional and national gatherings.": "Doğrulanmış bölgesel ve ulusal ISNA ve ICNA buluşmaları.",
 "Automatic translation — confirm details with the organizer.": "Otomatik çeviri — ayrıntıları düzenleyenden teyit edin.",
 "Some translations are unavailable. Original text is shown.": "Bazı çeviriler mevcut değil. Özgün metin gösteriliyor.",
 "Show original text": "Özgün metni göster",
@@ -94,6 +96,8 @@ const Turkish = {
   "No matching events. Try clearing your filters.": "Eşleşen etkinlik yok. Filtrelerinizi temizlemeyi deneyin."
 };
 const Arabic = {
+"ISNA & ICNA gatherings": "ملتقيات ISNA وICNA",
+"Verified ISNA and ICNA regional and national gatherings.": "ملتقيات ISNA وICNA الإقليمية والوطنية الموثقة.",
 "Automatic translation — confirm details with the organizer.": "ترجمة آلية — تأكدوا من التفاصيل لدى الجهة المنظمة.",
 "Some translations are unavailable. Original text is shown.": "بعض الترجمات غير متاحة. يُعرض النص الأصلي.",
 "Show original text": "عرض النص الأصلي",
@@ -189,6 +193,8 @@ const Arabic = {
   "No matching events. Try clearing your filters.": "لا توجد فعاليات مطابقة. جرّب مسح عوامل التصفية."
 };
 const Urdu = {
+"ISNA & ICNA gatherings": "ISNA اور ICNA اجتماعات",
+"Verified ISNA and ICNA regional and national gatherings.": "ISNA اور ICNA کے تصدیق شدہ علاقائی اور قومی اجتماعات۔",
 "Automatic translation — confirm details with the organizer.": "خودکار ترجمہ — تفصیلات منتظم سے تصدیق کریں۔",
 "Some translations are unavailable. Original text is shown.": "کچھ تراجم دستیاب نہیں۔ اصل متن دکھایا گیا ہے۔",
 "Show original text": "اصل متن دکھائیں",

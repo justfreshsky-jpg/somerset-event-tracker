@@ -328,7 +328,6 @@ def main():
     apply(catalog)
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
-    catalog['sources'] = [s for s in catalog['sources'] if s['id'] != 'icna-georgia']
     from central_mosques import MOSQUES
     catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in MOSQUES]
     coverage(catalog, previous)
