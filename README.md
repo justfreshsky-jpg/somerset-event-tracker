@@ -246,3 +246,19 @@ rerun to test monitoring. Discovery and private planner receipts remain separate
 Publisher exclusions are enforced before source fetching and at event publication,
 including discovery candidates and retained snapshots. CAIR and its chapters are
 outside the publisher’s editorial scope; this is not a legal designation.
+
+## Central Jersey tabs and shared catalog
+
+Central Jersey events, national gatherings, online programs and Central Jersey
+Jummah have separate accessible tabs. Regional trips are excluded from the served
+catalog. Search, dates and organizer controls remain secondary refinements.
+The private planner consumes the same public catalog in one direction only.
+
+Six additional reviewed organizer sites are checked daily: ISCJ, Da’awatul Islamia
+of Somerset, Islamic Circle of Mercer County, Islamic Society of Monmouth County,
+Islamic Center of Old Bridge and Islamic Center of Ewing. Exact Friday blocks and
+explicit structured event dates are parsed; Ewing’s published weekly activities
+are labeled as schedule projections. Up to six linked event/program detail pages
+per added site are checked. Missing or changed Friday markup fails visibly.
+Image-only posters, inaccessible social posts and unclear directory identities
+remain gaps. This is expanding coverage, not a census of every mosque.

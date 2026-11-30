@@ -1,5 +1,25 @@
 const get = id => document.getElementById(id);
-const mode = get('mode'), box = get('events');
+const mode = {value: 'central'}, box = get('events');
+const tabs = [...document.querySelectorAll('[data-mode]')];
+function selectMode(value) {
+  mode.value = value;
+  for (const tab of tabs) {
+    tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
+    tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
+  }
+  box.setAttribute('aria-labelledby', 'tab-' + value);
+  updateFilters();
+}
+for (const tab of tabs) {
+  tab.onclick = () => selectMode(tab.dataset.mode);
+  tab.onkeydown = event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const step = (event.key === 'ArrowLeft' ? -1 : 1) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (tabs.indexOf(tab) + step + tabs.length) % tabs.length;
+    selectMode(tabs[index].dataset.mode); tabs[index].focus();
+  };
+}
 let catalog = null, loadFailed = false, shown = 12;
 
 function node(tag, text, className) {
@@ -22,10 +42,9 @@ function dateText(date) {
 function render() {
   if (!catalog) return;
   const now = new Date();
-  const titles = {central: t('Around Central Jersey'), regional: t('Regional trips'),
+  const titles = {central: t('Around Central Jersey'),
     national: t('National gatherings'), online: t('Join online'), jummah: t('Central Jersey Jummah'), all: t('All listings for our community')};
   const notes = {central: t('Selected mosque and community events in Central Jersey. No radius needed.'),
-    regional: t('Other New Jersey and Mid-Atlantic events worth considering for a trip.'),
     national: t('National gatherings open to visitors from Central Jersey.'),
     online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
@@ -40,6 +59,14 @@ function render() {
   get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
   box.replaceChildren();
   get('show-more').hidden = events.length <= shown;
+  if (mode.value === 'jummah') {
+    const directory = node('details'); directory.append(node('summary', t('Mosque websites and schedules')));
+    for (const mosque of catalog.mosques || []) {
+      const p = node('p', mosque.name + ' · ' + mosque.city + ' · ');
+      const a = node('a', t('Official website')); a.href = mosque.url; a.rel = 'noreferrer'; p.append(a); directory.append(p);
+    }
+    box.append(directory);
+  }
   let day = '';
   for (const event of events.slice(0, shown)) {
     if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
@@ -128,8 +155,8 @@ function renderSources() {
 }
 
 function updateFilters() { shown = 12; render(); }
-function clearFilters() { mode.value = 'all'; get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; updateFilters(); }
-mode.onchange = updateFilters;
+function clearFilters() { get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; updateFilters(); }
+
 get('event-type').onchange = updateFilters;
 get('organizer').onchange = updateFilters;
 get('search').oninput = updateFilters;

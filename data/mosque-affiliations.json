@@ -1,5 +1,5 @@
 {
-  "reviewed_at": "2026-11-29",
+  "reviewed_at": "2026-11-30",
   "basis": "Published Zabihah listing category, not an independent theological determination. Unclear affiliations are held for review.",
   "mosques": [
     {
@@ -15,7 +15,9 @@
     {
       "id": "mcmc",
       "name": "Muslim Center of Middlesex County",
-      "aliases": ["MCMC"],
+      "aliases": [
+        "MCMC"
+      ],
       "official_host": "mcmcnj.org",
       "source_ids": [
         "mcmc",
@@ -49,7 +51,9 @@
     {
       "id": "mcnj",
       "name": "Muslim Community of New Jersey",
-      "aliases": ["MCNJ"],
+      "aliases": [
+        "MCNJ"
+      ],
       "official_host": "mcnjonline.com",
       "identity_url": "https://mcnjonline.com/contact/",
       "source_ids": [
@@ -62,7 +66,9 @@
     {
       "id": "icmc",
       "name": "Islamic Center of Morris County",
-      "aliases": ["ICMC"],
+      "aliases": [
+        "ICMC"
+      ],
       "official_host": "icmcnj.com",
       "identity_url": "https://icmcnj.com/contactus/",
       "source_ids": [
@@ -91,6 +97,66 @@
       ],
       "category": "Sunni (Traditional)",
       "evidence_url": "https://www.zabihah.com/mosques/132fbf62-776a-11ef-95ae-6045bdeb9f57/dar-ul-islah-teaneck-nj"
+    },
+    {
+      "id": "iscj",
+      "name": "Islamic Society of Central Jersey",
+      "official_host": "iscj.org",
+      "source_ids": [
+        "iscj"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/13300b9e-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-central-jersey-south-brunswick-township-nj"
+    },
+    {
+      "id": "dinj",
+      "name": "Dawatul Islamia of Somerset",
+      "official_host": "dinj.org",
+      "source_ids": [
+        "dinj"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/136cd522-776a-11ef-95ae-6045bdeb9f57/dawatul-islamia-of-somerset-somerset-nj"
+    },
+    {
+      "id": "ismc",
+      "name": "Islamic Society of Monmouth County",
+      "official_host": "ismcnj.org",
+      "source_ids": [
+        "ismc"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133c6d08-776a-11ef-95ae-6045bdeb9f57/islamic-society-of-monmouth-county-middletown-nj"
+    },
+    {
+      "id": "icmc-mercer",
+      "name": "Islamic Circle of Mercer County",
+      "official_host": "icmcmasjid.org",
+      "source_ids": [
+        "icmc-mercer"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133c80be-776a-11ef-95ae-6045bdeb9f57/islamic-circle-of-mercer-county-lawrence-township-nj"
+    },
+    {
+      "id": "icob",
+      "name": "Islamic Center of Old Bridge",
+      "official_host": "icobnj.org",
+      "source_ids": [
+        "icob"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133c6fcd-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-old-bridge-old-bridge-township-nj"
+    },
+    {
+      "id": "ewing",
+      "name": "Islamic Center of Ewing",
+      "official_host": "icoewing.org",
+      "source_ids": [
+        "ewing"
+      ],
+      "category": "Sunni (Traditional)",
+      "evidence_url": "https://www.zabihah.com/mosques/133c7eb4-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ewing-trenton-nj"
     }
   ]
 }

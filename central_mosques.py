@@ -1,0 +1,61 @@
+"""Reviewed Central Jersey organizer sites; never infer services from prayer starts."""
+import json
+import re
+from datetime import timedelta
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
+
+MOSQUES = json.loads((Path(__file__).parent / 'data/central-mosques.json').read_text())
+SOURCES = [dict(id=m['id'], name=m['name'], url=m['url'], state='NJ', tz='America/New_York') for m in MOSQUES]
+
+
+def fetch_mosque(source_id, now, read):
+    from public_sources import event, plain
+    m = next(m for m in MOSQUES if m['id'] == source_id)
+    body = read(m.get('read_url', m['url']))
+    text = plain(body)
+    if m['identity'].casefold() not in text.casefold():
+        raise ValueError('Organizer identity unavailable')
+    rows = []
+    today = now.astimezone(ZoneInfo('America/New_York')).date()
+    friday = today + timedelta(days=(4-today.weekday()) % 7)
+    if m.get('friday_pattern'):
+        match = re.search(m['friday_pattern'], text, re.I)
+        if not match:
+            raise ValueError('Friday schedule needs review')
+        row = event('Jummah', friday.isoformat(), time=' · '.join(match.groups()), kind='jummah', city=m['city'], venue=m['address'], url=m['url'])
+        row['validUntil'] = friday.isoformat()
+        rows.append(row)
+    for title, days, weekday, clock in m.get('recurring', []):
+        if not re.search(re.escape(title)+r'\s+'+re.escape(days)+r'\s+'+re.escape(clock), text, re.I): continue
+        for offset in range(35):
+            day = today + timedelta(days=offset)
+            if day.weekday() != weekday or days.startswith('1st') and day.day > 7: continue
+            row = event(title, day.isoformat(), time=clock, city=m['city'], venue=m['address'], url=m.get('read_url',m['url']))
+            row['note'] = 'Regular schedule projection from the organizer’s current activities page; confirm before attending.'
+            rows.append(row)
+    # Only explicit structured occurrences qualify. Image-only announcements
+    # remain source links, not invented dates or recurring events.
+    def walk(item):
+        if isinstance(item, list):
+            for child in item: yield from walk(child)
+        elif isinstance(item, dict):
+            if item.get('@type') == 'Event': yield item
+            if '@graph' in item: yield from walk(item['@graph'])
+    links = sorted({urljoin(m['url'], link) for link in re.findall(r'href=[\"\']([^\"\']+)[\"\']', body) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
+    links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname][:6]
+    pages = body + '\n' + '\n'.join(read(link) for link in links)
+    for script in re.findall(r'<script[^>]*type=[\"\']application/ld\+json[\"\'][^>]*>([\s\S]*?)</script>', pages, re.I):
+        for item in walk(json.loads(script)):
+            start = str(item.get('startDate',''))[:10]
+            end = str(item.get('endDate', start))[:10]
+            place = item.get('location', {})
+            address = place.get('address', {}) if isinstance(place, dict) else {}
+            if not isinstance(address, dict) or address.get('addressLocality') != m['city']: continue
+            if not re.fullmatch(r'\d{4}-\d\d-\d\d', start) or end < today.isoformat(): continue
+            if item.get('eventStatus','').endswith(('EventCancelled','EventPostponed')): continue
+            url = item.get('url', m['url'])
+            if not url.startswith(m['url']): continue
+            rows.append(event(item['name'], start, end=end, city=m['city'], venue=address.get('streetAddress') or place.get('name',''), url=url))
+    return rows

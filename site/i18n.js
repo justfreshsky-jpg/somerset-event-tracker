@@ -1,4 +1,7 @@
 const Turkish = {
+"Mosque websites and schedules":"Cami siteleri ve namaz programları",
+"Official website":"Resmî web sitesi",
+'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "Central Jersey cami toplulukları, ülke genelindeki buluşmalar ve çevrim içi programlar. Her etkinliğin kaynak bağlantısı vardır. Kapsam genişliyor.",
 "Event type": "Etkinlik türü",
 "All types": "Tüm türler",
 "Organizer": "Organizatör",
@@ -86,6 +89,9 @@ const Turkish = {
   "No matching events. Try clearing your filters.": "Eşleşen etkinlik yok. Filtrelerinizi temizlemeyi deneyin."
 };
 const Arabic = {
+"Mosque websites and schedules":"مواقع المساجد ومواقيتها",
+"Official website":"الموقع الرسمي",
+'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "مجتمعات مساجد وسط نيوجيرسي والملتقيات الوطنية والبرامج عبر الإنترنت. لكل فعالية رابط لمصدرها. التغطية تتوسع.",
 "Event type": "نوع الفعالية",
 "All types": "كل الأنواع",
 "Organizer": "الجهة المنظمة",

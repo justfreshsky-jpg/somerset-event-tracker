@@ -7,9 +7,9 @@ const event = {source_id:'example',title:'Gathering',start:'2026-12-04',end:'202
   state:'NJ',city:'Bridgewater',tz:'America/New_York',kind:'local',coords:null,status:'scheduled'};
 const filter = (events,mode='central',sources=[source])=>visibleEvents(events,sources,{mode,now});
 test('Central Jersey includes unmapped venues without location permission',()=>assert.equal(filter([event]).length,1));
-test('other NJ venues belong to regional trips',()=>{
+test('non-Central Jersey local venues are excluded',()=>{
   const trip={...event,city:'Rockaway'};
-  assert.equal(filter([trip]).length,0);assert.equal(filter([trip],'regional').length,1);
+  assert.equal(filter([trip]).length,0);assert.equal(filter([trip],'all').length,0);
 });
 test('distant local programs are excluded even from all',()=>assert.equal(filter([{...event,state:'CA'}],'all').length,0));
 test('national gatherings can be outside the region',()=>assert.equal(filter([{...event,state:'CA',kind:'national'}],'national').length,1));

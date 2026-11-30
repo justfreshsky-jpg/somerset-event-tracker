@@ -5,10 +5,9 @@
     'Woodbridge Township', 'Fords', 'Edison', 'Bridgewater', 'Somerville', 'Hillsborough', 'Princeton',
     'Trenton', 'Lawrenceville', 'Hamilton', 'West Windsor', 'West Windsor Township', 'Princeton Junction',
     'East Windsor', 'East Windsor Township', 'Freehold', 'Marlboro', 'Middletown',
-    'Old Bridge', 'Sayreville', 'Perth Amboy', 'Flemington', 'Toms River', 'Jackson']);
-  const regionalStates = new Set(['NJ', 'NY', 'PA', 'DE', 'MD', 'DC', 'VA']);
+    'Ewing', 'Lawrence Township', 'Mercerville', 'Old Bridge Township', 'Old Bridge', 'Sayreville', 'Perth Amboy', 'Flemington', 'Toms River', 'Jackson']);
   const isCentral = event => event.state === 'NJ' && centralTowns.has(event.city);
-  const relevant = event => ['national', 'online'].includes(event.kind) || regionalStates.has(event.state);
+  const relevant = event => ['national', 'online'].includes(event.kind) || isCentral(event);
 
   function ageHours(source, now) {
     const checked = Date.parse(source?.last_success);
@@ -45,7 +44,6 @@
       if (mode === 'national') return event.kind === 'national';
       if (mode === 'all') return true;
       if (event.kind === 'online') return false;
-      if (mode === 'regional') return !isCentral(event) && event.kind !== 'national';
       return isCentral(event) && event.kind !== 'national';
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
