@@ -88,7 +88,16 @@ def merge_status(previous, run, env, now):
             scheduled[day] = saved
     expected_day = created.date().isoformat()
     if current['event'] == 'schedule' and current['attempt'] == '1' and created.date() >= cutoff:
-        scheduled.setdefault(expected_day, current)
+        prior = scheduled.get(expected_day)
+        def healthy(value):
+            return (value and value['outcome'] == 'success' and value['coverage']
+                    and value['coverage']['successful'] == value['coverage']['required'])
+        # A later native clock event can recover today's failed/partial scan.
+        # A manual rerun (attempt >1) still cannot replace automatic evidence.
+        if prior is None or (healthy(current) and not healthy(prior)
+                             and current['run_id'] != prior['run_id']
+                             and instant(current['started_at']) > instant(prior['started_at'])):
+            scheduled[expected_day] = current
     if outcome == 'success' and (latest is None or now >= instant(latest['completed_at'])):
         latest = current
     return {'schema': 1, 'stage': 'public', 'updated_at': now.isoformat().replace('+00:00', 'Z'),
