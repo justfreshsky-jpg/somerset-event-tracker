@@ -164,3 +164,11 @@ or external request is used.
 Mosque eligibility remains enforced by the publisher using the reviewed affiliation
 registry. Affiliation classifications, evidence badges and review counts are not
 shown in the public interface. Organizer event links remain visible.
+
+## Browsing
+
+Search event titles, organizers, venues and towns within the selected category.
+Optional next-7/30-day filters use each event’s local date and include ongoing
+programs. Cards load in groups of 12 with Show more; the result count includes
+all matches. Expand Before you go for organizer notes. All browsing runs locally
+in the visitor’s browser without accounts, analytics or a search service.
