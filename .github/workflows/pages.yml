@@ -45,6 +45,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -88,10 +89,26 @@ jobs:
           key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: site
           retention-days: 1
+      - name: Wait for this attempt's Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          for attempt in {1..12}; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+              --jq "[.artifacts[] | select(.name == \"$PAGES_ARTIFACT\" and .expired == false)] | length") || count=0
+            if [ "$count" = 1 ]; then exit 0; fi
+            if [ "$count" -gt 1 ]; then echo "Ambiguous Pages artifact"; exit 1; fi
+            sleep 5
+          done
+          echo "Pages artifact is not visible yet"; exit 1
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
   receipt:
     needs: [due, verify, publish]
     if: always() && needs.due.outputs.refresh == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
