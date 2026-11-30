@@ -1,4 +1,9 @@
 const Turkish = {
+"Automatic translation — confirm details with the organizer.": "Otomatik çeviri — ayrıntıları düzenleyenden teyit edin.",
+"Some translations are unavailable. Original text is shown.": "Bazı çeviriler mevcut değil. Özgün metin gösteriliyor.",
+"Show original text": "Özgün metni göster",
+"Event titles and notes are automatically translated when available. Original text and source links are always available.": "Etkinlik adları ve notları, çeviri mevcut olduğunda otomatik çevrilir. Özgün metin ve kaynak bağlantıları her zaman erişilebilir.",
+
 "Mosque websites and schedules":"Cami siteleri ve namaz programları",
 "Official website":"Resmî web sitesi",
 'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "Central Jersey cami toplulukları, ülke genelindeki buluşmalar ve çevrim içi programlar. Her etkinliğin kaynak bağlantısı vardır. Kapsam genişliyor.",
@@ -89,6 +94,11 @@ const Turkish = {
   "No matching events. Try clearing your filters.": "Eşleşen etkinlik yok. Filtrelerinizi temizlemeyi deneyin."
 };
 const Arabic = {
+"Automatic translation — confirm details with the organizer.": "ترجمة آلية — تأكدوا من التفاصيل لدى الجهة المنظمة.",
+"Some translations are unavailable. Original text is shown.": "بعض الترجمات غير متاحة. يُعرض النص الأصلي.",
+"Show original text": "عرض النص الأصلي",
+"Event titles and notes are automatically translated when available. Original text and source links are always available.": "تُترجم عناوين الفعاليات وملاحظاتها آليًا عند توفر الترجمة. النص الأصلي وروابط المصادر متاحة دائمًا.",
+
 "Mosque websites and schedules":"مواقع المساجد ومواقيتها",
 "Official website":"الموقع الرسمي",
 'Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.': "مجتمعات مساجد وسط نيوجيرسي والملتقيات الوطنية والبرامج عبر الإنترنت. لكل فعالية رابط لمصدرها. التغطية تتوسع.",
@@ -179,6 +189,11 @@ const Arabic = {
   "No matching events. Try clearing your filters.": "لا توجد فعاليات مطابقة. جرّب مسح عوامل التصفية."
 };
 const Urdu = {
+"Automatic translation — confirm details with the organizer.": "خودکار ترجمہ — تفصیلات منتظم سے تصدیق کریں۔",
+"Some translations are unavailable. Original text is shown.": "کچھ تراجم دستیاب نہیں۔ اصل متن دکھایا گیا ہے۔",
+"Show original text": "اصل متن دکھائیں",
+"Event titles and notes are automatically translated when available. Original text and source links are always available.": "دستیاب ہونے پر تقریبات کے عنوانات اور نوٹس کا خودکار ترجمہ دکھایا جاتا ہے۔ اصل متن اور ماخذ کے لنکس ہمیشہ دستیاب ہیں۔",
+
   "Mosque websites and schedules": "مساجد کی ویب سائٹس اور اوقات",
   "Official website": "سرکاری ویب سائٹ",
   "Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.": "سینٹرل جرسی کی مساجد، ملک گیر اجتماعات اور آن لائن پروگرام۔ ہر اندراج کے ساتھ اس کے عوامی ماخذ کا لنک موجود ہے۔ مزید ذرائع شامل کیے جا رہے ہیں۔",
@@ -285,3 +300,7 @@ function applyLanguage() {
   document.getElementById('language').value = language;
 }
 applyLanguage();
+
+function eventText(event, field) {
+  return (language !== 'en' && event.translations?.[language]?.[field]) || event[field] || '';
+}

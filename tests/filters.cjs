@@ -58,3 +58,11 @@ test('program grouping preserves different venues and occurrence links', () => {
   assert.deepEqual(T.eventTypes(base),['Family & Youth']);
   assert.deepEqual(T.eventTypes({...base,title:'Unclassified program'}),['Other programs']);
 });
+
+test('search finds selected-language titles and notes as well as originals',()=>{
+ const translated={...event,translations:{tr:{title:'Aile buluşması',note:'Kitap getirin.'},ur:{title:'خاندانی اجتماع'}}};
+ for (const [language,query] of [['tr','buluşması'],['tr','kitap'],['ur','خاندانی'],['tr','Gathering']]) {
+  assert.equal(visibleEvents([translated],[source],{mode:'central',now,language,query}).length,1);
+ }
+ assert.equal(visibleEvents([translated],[source],{mode:'central',now,language:'en',query:'buluşması'}).length,0);
+});

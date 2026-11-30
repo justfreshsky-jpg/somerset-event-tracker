@@ -24,7 +24,7 @@
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
       if (!relevant(event)) return false;
-      if (query && ![event.title, event.organizer, event.venue, event.city, event.state].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)) return false;
+      if (query && ![event.title, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, event.venue, event.city, event.state].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)) return false;
       if ([7, 30].includes(days)) {
         const last = new Date(today + 'T12:00:00Z');
         last.setUTCDate(last.getUTCDate() + days - 1);

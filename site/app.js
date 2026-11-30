@@ -51,7 +51,7 @@ function render() {
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = titles[mode.value];
   get('view-note').textContent = notes[mode.value];
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value});
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language});
   const events = Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -76,13 +76,25 @@ function render() {
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
-    card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', event.title, 'original'));
+    card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', eventText(event, 'title'), 'original'));
     const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
     card.append(node('p', where, 'where original'));
     if (event.note) {
       const details = node('details');
-      details.append(node('summary', t('Before you go')), node('p', event.note, 'where original'));
+      details.append(node('summary', t('Before you go')), node('p', eventText(event, 'note'), 'where original'));
       card.append(details);
+    }
+    if (language !== 'en') {
+      const translated = event.translations?.[language];
+      card.append(node('small', translated?.title && (!event.note || translated.note)
+        ? t('Automatic translation — confirm details with the organizer.')
+        : t('Some translations are unavailable. Original text is shown.'), 'where'));
+      if (translated) {
+        const original = node('details');
+        original.append(node('summary', t('Show original text')), node('p', event.title, 'original'));
+        if (event.note) original.append(node('p', event.note, 'original'));
+        card.append(original);
+      }
     }
     if (event.status === 'rescheduled') card.append(node('p', t('Rescheduled — confirm the updated details.'), 'caution'));
     if (source?.status !== 'ok') {

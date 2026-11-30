@@ -32,3 +32,15 @@ test('Urdu preference survives reload and uses translated UI with Gregorian date
  assert.equal(vm.runInContext('locale()',context),'ur-PK-u-ca-gregory');
  assert.equal(vm.runInContext("t('National gatherings')",context),'ملک گیر اجتماعات');
 });
+
+test('event titles and notes follow selection with safe original fallback',()=>{
+ const {context}=load('tr');
+ context.event={title:'Family night',note:'Bring a book.',url:'https://example.org/event',translations:{tr:{title:'Aile gecesi',note:'Bir kitap getirin.'},ar:{title:'أمسية عائلية'},ur:{title:'خاندانی شام'}}};
+ for(const [lang,title] of [['tr','Aile gecesi'],['ar','أمسية عائلية'],['ur','خاندانی شام'],['en','Family night']]) {
+   vm.runInContext(`language='${lang}'`,context);
+   assert.equal(vm.runInContext("eventText(event,'title')",context),title);
+ }
+ vm.runInContext("language='ur'",context);
+ assert.equal(vm.runInContext("eventText(event,'note')",context),'Bring a book.');
+ assert.equal(context.event.url,'https://example.org/event');
+});
