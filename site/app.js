@@ -7,7 +7,6 @@ function selectMode(value) {
     tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
     tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
   }
-  tabs.find(tab => tab.dataset.mode === value)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
   get('event-type').value = 'all'; get('organizer').value = 'all';
   box.setAttribute('aria-labelledby', 'tab-' + value);
   updateFilters();

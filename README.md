@@ -297,7 +297,7 @@ conventions. ILTDP, standalone MAS/MSA programs and MYNA are outside this scope.
 The scope is enforced after cached-event recovery as well as for new discoveries.
 ISNA's public website bundle contains its literal upcoming-event list; the reader
 follows the current linked asset daily without executing JavaScript. Contradictory
-venue labels are omitted. Mobile tabs scroll within the page; organizer choices
+venue labels are omitted. Mobile tabs stay visible in a two-column grid without sliding; organizer choices
 follow the selected tab, and mosque-directory names/towns are searchable.
 
 ## Automatic recovery (November 30)
