@@ -56,7 +56,7 @@ function render() {
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
 
-  get('result-count').textContent = events.length + (language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
+  get('result-count').textContent = events.length + (language === 'ur' ? ' پروگرام' : language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
   box.replaceChildren();
   get('show-more').hidden = events.length <= shown;
   if (mode.value === 'jummah') {
@@ -150,7 +150,7 @@ function renderSources() {
   freshness.classList.toggle('warning', !!overdue.length);
   const times = catalog.sources.map(source => Date.parse(source.last_success)).filter(Number.isFinite);
   freshness.textContent = overdue.length
-    ? overdue.length + (language === 'ar' ? ' من فحوص المصادر' : language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
+    ? overdue.length + (language === 'ur' ? ' ذرائع کی جانچ' : language === 'ar' ? ' من فحوص المصادر' : language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
     : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
 }
 
@@ -165,7 +165,7 @@ get('clear').onclick = clearFilters;
 get('show-more').onclick = () => { shown += 12; render(); };
 
 get('language').onchange = () => {
-  language = ['en', 'tr', 'ar'].includes(get('language').value) ? get('language').value : 'en';
+  language = ['en', 'tr', 'ar', 'ur'].includes(get('language').value) ? get('language').value : 'en';
   try { localStorage.setItem('tracker-language', language); } catch {}
   applyLanguage();
   if (catalog) { renderSources(); render(); }

@@ -11,15 +11,24 @@ test('all language choices apply, restore original English and set direction',()
   const {context,document,heading}=load('ar');
   assert.equal(document.documentElement.dir,'rtl');assert.equal(document.documentElement.lang,'ar');
   assert.equal(heading.textContent,'التقوا بأفراد مجتمعكم');
-  for(const lang of ['tr','en','ar','en']) {
+  for(const lang of ['tr','en','ar','ur','en']) {
     vm.runInContext(`language='${lang}';applyLanguage()`,context);
-    assert.equal(document.documentElement.lang,lang);assert.equal(document.documentElement.dir,lang==='ar'?'rtl':'ltr');
+    assert.equal(document.documentElement.lang,lang);assert.equal(document.documentElement.dir,['ar','ur'].includes(lang)?'rtl':'ltr');
   }
   assert.equal(heading.textContent,'Gather with your community');
-  assert.equal(vm.runInContext('Object.keys(Turkish).every(key => Boolean(Arabic[key]))',context),true);
+  assert.equal(vm.runInContext('Object.keys(Turkish).every(key => Boolean(Arabic[key]) && Boolean(Urdu[key]))',context),true);
 });
 test('invalid or blocked saved preference keeps site usable',()=>{
   assert.equal(load('invalid').document.documentElement.lang,'en');
   const {context,document}=load(null,true);vm.runInContext("language='ar';applyLanguage()",context);
   assert.equal(document.documentElement.lang,'ar');
+});
+
+test('Urdu preference survives reload and uses translated UI with Gregorian dates',()=>{
+ const {context,document,heading}=load('ur');
+ assert.equal(document.documentElement.lang,'ur');
+ assert.equal(document.documentElement.dir,'rtl');
+ assert.equal(heading.textContent,'اپنی برادری کے ساتھ مل بیٹھیں');
+ assert.equal(vm.runInContext('locale()',context),'ur-PK-u-ca-gregory');
+ assert.equal(vm.runInContext("t('National gatherings')",context),'ملک گیر اجتماعات');
 });
