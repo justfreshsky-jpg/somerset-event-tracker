@@ -414,5 +414,16 @@
     "published_category": "Sunni",
     "evidence_url": "https://prayersconnect.com/mosques/84060496-dawah-education-academy-metuchen-new-jersey-united-states",
     "address_note": "Directory sources disagree between 212 and 213 Durham Avenue; consult linked details."
+  },
+  {
+    "id": "icoc-ocean",
+    "name": "Islamic Center of Ocean County (Masjid Al Mustafa)",
+    "url": "https://icocnj.org/",
+    "city": "Toms River",
+    "address": "2116 Whitesville Road",
+    "identity": "Islamic Center of Ocean County",
+    "directory_only": true,
+    "published_category": "Sunni (Traditional)",
+    "evidence_url": "https://www.zabihah.com/mosques/1348f610-776a-11ef-95ae-6045bdeb9f57/islamic-center-of-ocean-county-toms-river-nj"
   }
 ]
