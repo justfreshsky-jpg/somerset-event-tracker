@@ -358,5 +358,27 @@
     "directory_only": true,
     "published_category": "Sunni",
     "evidence_url": "https://web.prayersconnect.com/mosques/84059650-islamic-center-of-south-river-south-river-new-jersey-united-states"
+  },
+  {
+    "id": "alfalah-bridgewater",
+    "name": "Al Falah Center",
+    "url": "https://www.alfalahcenter.org/",
+    "city": "Bridgewater",
+    "address": "881 Route 206",
+    "identity": "Al Falah Center",
+    "directory_only": true,
+    "published_category": "Sunni",
+    "evidence_url": "https://prayersconnect.com/mosques/84077191-al-falah-center-bridgewater-twp-new-jersey-united-states"
+  },
+  {
+    "id": "jamia-edison",
+    "name": "Jamia Musallah (Edison Muslim Community Center)",
+    "url": "https://themasjidapp.org/en-us/jamia-musallah-slmanj-edison",
+    "city": "Edison",
+    "address": "157 Plainfield Avenue",
+    "identity": "Jamia Musallah",
+    "directory_only": true,
+    "published_category": "Sunni (Prayers Connect); Nondenominational (Zabihah)",
+    "evidence_url": "https://prayersconnect.com/mosques/79864-jamia-musallah-edison-new-jersey-united-states"
   }
 ]
