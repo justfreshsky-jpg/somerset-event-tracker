@@ -133,51 +133,16 @@ function render() {
 }
 
 function renderSources() {
-  const now = new Date(), sources = get('sources');
+  const sources = get('sources');
   sources.replaceChildren();
   for (const source of catalog.sources) {
     const entry = node('div', '', 'source'), link = node('a', source.name);
     link.href = source.url;
     link.rel = 'noreferrer';
     entry.append(link, node('p', [source.state, checkedText(source.last_success)].filter(Boolean).join(' · ')));
-    if (source.id === 'daily-discovery') {
-      entry.append(node('p', source.status !== 'ok'
-        ? t('Daily discovery data needs attention. Retained events keep their actual verification dates.')
-        : t('Events found through daily website and public social-media research. Each card shows its own verification date; unrechecked listings expire after seven days.')));
-      sources.append(entry);
-      continue;
-    }
-    if (source.status !== 'ok') entry.append(node('p', t('Latest check unavailable; any retained listings keep their original verification date.')));
-    else if (Tracker.ageHours(source, now) > 36) entry.append(node('p', t('A fresh check is overdue. Confirm details with this organizer.')));
-    else entry.append(node('p', t('Organizer checked successfully.')));
     sources.append(entry);
   }
-  renderCoverage();
-  const overdue = catalog.sources.filter(source => source.status !== 'ok' ||
-    ((source.id !== 'daily-discovery' || source.event_count > 0) && Tracker.ageHours(source, now) > 36));
-  const freshness = get('freshness');
-  freshness.classList.toggle('warning', !!overdue.length);
-  const times = catalog.sources.map(source => Date.parse(source.last_success)).filter(Number.isFinite);
-  freshness.textContent = overdue.length
-    ? overdue.length + (language === 'ur' ? ' ذرائع کی جانچ' : language === 'ar' ? ' من فحوص المصادر' : language === 'tr' ? ' kaynak kontrolü' : overdue.length === 1 ? ' source check needs' : ' source checks need') + t(' attention. Retained listings show when they were last verified.')
-    : t('Organizer checks run daily. ') + (times.length ? t('Latest successful check: ') + new Date(Math.max(...times)).toLocaleString(locale()) + '.' : t('No successful check yet.'));
-}
-
-function renderCoverage() {
-  const target=get('coverage-list'); target.replaceChildren();
-  const coverage=catalog.mosque_source_coverage;
-  if(!coverage){target.append(node('p',t('Coverage details unavailable.')));return;}
-  target.append(node('p',checkedText(coverage.checked_at)));
-  const labels={readable_page:'Readable page; coverage may be incomplete',unavailable:'Could not check',limited_social_access:'Social access limited',script_or_empty_page:'Needs manual review'};
-  for(const mosque of coverage.mosques || []) {
-    const details=node('details'); details.append(node('summary',mosque.name));
-    if(!mosque.official_site_identified)details.append(node('p',t('Official website not identified.')));
-    for(const page of mosque.pages || []) {
-      const row=node('p'),link=node('a',page.url);link.href=page.url;link.rel='noreferrer';
-      row.append(node('span',t(labels[page.status] || 'Needs manual review')+' · '),link);details.append(row);
-    }
-    target.append(details);
-  }
+  get('freshness').hidden = true;
 }
 
 function updateFilters() {
@@ -217,6 +182,7 @@ get('language').onchange = () => {
 };
 
 function renderLoadError() {
+  get('freshness').hidden = false;
   get('freshness').textContent = t('The catalog could not load. Please try again shortly.');
   get('freshness').classList.add('warning');
   box.replaceChildren(node('p', t('Event information is temporarily unavailable. Please check your organizer directly.'), 'empty'));
