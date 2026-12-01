@@ -20,7 +20,8 @@ test('online events do not need a state or coordinates',()=>{
 });
 test('past and cancelled listings disappear',()=>assert.equal(filter([{...event,end:'2026-11-28'},{...event,status:'cancelled'},{...event,status:'postponed'}]).length,0));
 test('Friday needs fresh source, expiry, Central Jersey venue and own view',()=>{
- const friday={...event,kind:'jummah',validUntil:'2026-12-04'};
+ const friday={...event,kind:'jummah',validUntil:'2026-12-04',time:'1 PM',url:'https://example.org/friday'};
+ for(const patch of [{time:''},{url:''}])assert.equal(filter([{...friday,...patch}],'jummah').length,0);
  assert.equal(filter([friday]).length,0);assert.equal(filter([friday],'jummah').length,1);
  assert.equal(filter([{...friday,city:'Newark'}],'jummah').length,0);
  assert.equal(filter([friday],'jummah',[{...source,last_success:'2026-11-20T07:00:00Z'}]).length,0);
