@@ -374,3 +374,10 @@ its organizer sources itself. No extra job, service or cost is introduced.
 
 Jummah shows only current, source-linked schedules with verified times. Directory-only
 mosques and unavailable schedule placeholders are omitted, matching the private planner.
+
+## Coordinated overnight window (December 1, supersedes earlier times)
+
+Discovery starts at 2:30 a.m. Eastern. Public publication targets 3:30 a.m.,
+with a 4:30 a.m. recovery attempt only if required. Private publication follows
+around 4:30 a.m.; health review and suspect rechecks target 5–5:30 a.m.
+Provider timers are approximate; late delivery is recorded honestly.
