@@ -25,6 +25,13 @@ class RecoveryTests(unittest.TestCase):
     def check(self):
         return already_updated(self.status, self.now, self.assets.__getitem__)
 
+    def test_eastern_window_across_dst(self):
+        from refresh_due import in_refresh_window
+        for day, hours in [('2026-12-01', [8, 9]), ('2027-03-14', [7, 8]), ('2027-11-07', [8, 9])]:
+            for hour in [7, 8, 9, 10]:
+                at = datetime.fromisoformat(f'{day}T{hour:02}:30:00+00:00')
+                self.assertEqual(in_refresh_window(at), hour in hours)
+
     def test_verified_update_and_no_change_skip_more_publications(self):
         self.assertTrue(self.check())
         self.status['latest_deployment']['event'] = 'push'
@@ -68,7 +75,7 @@ class RecoveryTests(unittest.TestCase):
             output = Path(folder) / 'output'
             with patch.dict('os.environ', {'GITHUB_EVENT_NAME': 'schedule',
                     'GITHUB_TOKEN': 'test-double', 'GITHUB_OUTPUT': str(output)}):
-                with patch('refresh_due.api_client', side_effect=OSError('offline')):
+                with patch('refresh_due.in_refresh_window', return_value=True), patch('refresh_due.api_client', side_effect=OSError('offline')):
                     refresh_due.main()
             self.assertEqual(output.read_text(), 'refresh=true\n')
 

@@ -1,8 +1,9 @@
 name: Refresh and publish events
 on:
   schedule:
-    - cron: '30 3,4 * * *'
-      timezone: 'America/New_York'
+    # UTC candidates cover 03:30/04:30 Eastern in both DST seasons.
+    # The due gate skips the out-of-window candidate before any source reads.
+    - cron: '30 7,8,9 * * *'
   workflow_dispatch:
   push:
     branches: [main]
