@@ -361,3 +361,16 @@ owner to refresh its schedule association. The single schedule still targets
 14:17 UTC with hourly recovery through 22:17 UTC; no timer or credential was added.
 This repairs registration, but only a subsequent original `schedule` run with
 complete coverage and matching served hashes establishes unattended recovery.
+
+## Overnight update and verified Friday display (December 1)
+
+The existing schedule now starts at **2:00 a.m. America/New_York** daily, with
+hourly recovery through 10:00 a.m. and no further publication after a verified
+automatic success. The health deadline is 90 minutes after the target. GitHub
+may delay starts; the skipped spring-forward 2 a.m. target advances to 3 a.m.
+This supersedes the earlier 14:17 UTC schedule above. Workspace discovery remains
+at 8 a.m.; the overnight publisher uses the latest available research and rereads
+its organizer sources itself. No extra job, service or cost is introduced.
+
+Jummah shows only current, source-linked schedules with verified times. Directory-only
+mosques and unavailable schedule placeholders are omitted, matching the private planner.

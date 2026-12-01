@@ -60,16 +60,6 @@ function render() {
   get('result-count').textContent = events.length + (language === 'ur' ? ' پروگرام' : language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
   box.replaceChildren();
   get('show-more').hidden = events.length <= shown;
-  if (mode.value === 'jummah') {
-    const directory = node('details'); directory.append(node('summary', t('Mosque websites and schedules')));
-    const query = get('search').value.trim().toLocaleLowerCase();
-    for (const mosque of catalog.mosques || []) {
-      if (query && ![mosque.name,mosque.city,mosque.address].join(' ').toLocaleLowerCase().includes(query)) continue;
-      const p = node('p', mosque.name + ' · ' + mosque.city + ' · ');
-      const a = node('a', t('Website and details')); a.href = mosque.url; a.rel = 'noreferrer'; p.append(a); directory.append(p);
-    }
-    box.append(directory);
-  }
   let day = '';
   for (const event of events.slice(0, shown)) {
     if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }

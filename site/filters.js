@@ -52,7 +52,7 @@
       }
       if (event.validUntil && event.validUntil < today) return false;
       if (event.kind === 'jummah') {
-        if (mode !== 'jummah' || !event.validUntil || ageHours(byId.get(event.source_id), now) > 168) return false;
+        if (mode !== 'jummah' || !event.validUntil || !event.time?.trim() || !/^https:\/\//.test(event.url || '') || !Number.isFinite(ageHours(byId.get(event.source_id), now)) || ageHours(byId.get(event.source_id), now) < 0 || ageHours(byId.get(event.source_id), now) > 168) return false;
       } else if (mode === 'jummah') return false;
       if (mode === 'online') return event.kind === 'online';
       if (mode === 'national') return ['regional', 'national'].includes(event.kind);
