@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 
 from health_status import api_client, entry, instant
@@ -43,9 +44,18 @@ def read_public(name):
         return raw
 
 
+def in_refresh_window(now):
+    local = now.astimezone(ZoneInfo('America/New_York'))
+    return (3, 30) <= (local.hour, local.minute) < (5, 0)
+
+
 def main():
     refresh = True
     if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
+        if not in_refresh_window(datetime.now(timezone.utc)):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                output.write('refresh=false\n')
+            return
         try:
             api = api_client(os.environ['GITHUB_TOKEN'])
             result = api('GET', '/contents/public.json?ref=health-status')

@@ -147,9 +147,9 @@ class StatusTests(unittest.TestCase):
 
     def test_workflow_keeps_schedule_and_write_scope_in_receipt_only(self):
         source = (Path(__file__).parents[1]/'.github/workflows/pages.yml').read_text()
-        self.assertIn("cron: '30 3,4 * * *'", source)
+        self.assertIn("cron: '30 7,8,9 * * *'", source)
         self.assertEqual(source.count("cron:"), 1)
-        self.assertIn("timezone: 'America/New_York'", source)
+        self.assertNotIn("timezone:", source)
         before, after = source.split('\n  receipt:', 1)
         self.assertNotIn('contents: write', before)
         self.assertIn('needs: [due, verify, publish]', after)

@@ -388,3 +388,12 @@ Source failure counts, retained-listing warnings and technical coverage gaps are
 kept in backend receipts and health monitoring, superseding earlier UI notices.
 Visitors still see original verification dates and organizer links. Catalog-load
 errors remain visible when the page cannot show events.
+
+## UTC schedule compatibility repair (December 1)
+
+The existing workflow now registers UTC candidates at 07:30, 08:30 and 09:30.
+An America/New_York gate permits only 03:30–04:59 Eastern and skips the extra
+seasonal candidate before source reads. Existing verified-success suppression and
+publisher concurrency remain. This removes timezone-specific schedule registration
+as a dependency; it is a compatibility repair, not proof of the cause or recovery.
+Only a future native scheduled receipt establishes unattended operation.
