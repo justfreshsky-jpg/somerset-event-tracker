@@ -381,3 +381,10 @@ Discovery starts at 2:30 a.m. Eastern. Public publication targets 3:30 a.m.,
 with a 4:30 a.m. recovery attempt only if required. Private publication follows
 around 4:30 a.m.; health review and suspect rechecks target 5–5:30 a.m.
 Provider timers are approximate; late delivery is recorded honestly.
+
+## Source monitoring display
+
+Source failure counts, retained-listing warnings and technical coverage gaps are
+kept in backend receipts and health monitoring, superseding earlier UI notices.
+Visitors still see original verification dates and organizer links. Catalog-load
+errors remain visible when the page cannot show events.
