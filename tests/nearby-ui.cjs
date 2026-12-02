@@ -1,16 +1,16 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
 function page(navigator={},fetch=()=>new Promise(()=>{})) {
- const elements=new Map();let focused='';
+ const elements=new Map(),timers=new Map();let focused='',timerId=0;
  const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,focus(){focused=id;},setAttribute(){},replaceChildren(){},append(){}});return elements.get(id);};
- const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[]},navigator,fetch,crypto:webcrypto,TextDecoder,Nearby:require('../site/location.js'),t:s=>s,language:'en',localStorage:{setItem(){throw Error('Location must not be persisted');}}});
+ const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[]},navigator,fetch,setTimeout:callback=>{timers.set(++timerId,callback);return timerId;},clearTimeout:id=>timers.delete(id),crypto:webcrypto,TextDecoder,Nearby:require('../site/location.js'),t:s=>s,language:'en',localStorage:{setItem(){throw Error('Location must not be persisted');}}});
  vm.runInContext(fs.readFileSync('site/app.js','utf8'),context);
- return {context,get,focused:()=>focused,run:s=>vm.runInContext(s,context)};
+ return {context,get,focused:()=>focused,timeout:()=>{for(const callback of [...timers.values()])callback();},run:s=>vm.runInContext(s,context)};
 }
 test('denied geolocation gives manual fallback without location storage',()=>{
  const p=page({geolocation:{getCurrentPosition(ok,fail){fail({code:1});}}});
  p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
- assert.match(p.get('location-status').textContent,/Location unavailable/);assert.equal(p.focused(),'location-input');
+ assert.match(p.get('location-status').textContent,/Location is blocked/);assert.equal(p.focused(),'location-input');
  assert.equal(p.run('area.center'),null);
 });
 test('late location response cannot replace a later location choice or Central Jersey reset',()=>{
@@ -62,4 +62,40 @@ test('a stale or invalid catalog index cannot replace a newer base catalog',asyn
   const p=page({},fetch);p.run("catalog={generated_at:'2026-12-01T12:00:00Z',events:[],sources:[]};area.value='nearby';area.center=[40,-74];updateFilters=()=>{};");
   await p.run('loadNearby(locationRequest)');assert.equal(p.run('nearbyPartial'),true);
  }
+});
+
+// Permission requests must run in the click handler, before any asynchronous work.
+test('location click requests permission synchronously and accepts an in-memory position',()=>{
+ let called=0,success;const p=page({geolocation:{getCurrentPosition(ok){called++;success=ok;}}});
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+ assert.equal(called,1);assert.equal(p.get('use-location').disabled,true);
+ success({coords:{latitude:40.5,longitude:-74.5,accuracy:50}});
+ assert.equal(p.get('use-location').disabled,false);assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
+ p.timeout();assert.equal(p.run('locationMessage'),'');
+});
+test('unavailable, timeout, unsupported, thrown and invalid positions keep manual entry and retry usable',()=>{
+ for(const failure of ['unavailable','timeout','unsupported','throw','invalid']) {
+  const geo=failure==='unsupported'?{}:{geolocation:{getCurrentPosition(ok,fail){
+   if(failure==='throw')throw Error('Browser unavailable');
+   if(failure==='invalid')return ok({coords:{latitude:NaN,longitude:0}});
+   fail({code:failure==='timeout'?3:2});
+  }}};
+  const p=page(geo);p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+  assert.equal(p.get('use-location').disabled,false);assert.equal(p.focused(),'location-input');assert.equal(p.run('area.center'),null);
+  assert.match(p.get('location-status').textContent,failure==='timeout'?/took too long/:/Location unavailable/);
+ }
+});
+test('a slow permission decision restores controls and still accepts the visitor grant',()=>{
+ let success;const p=page({geolocation:{getCurrentPosition(ok){success=ok;}}});
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();p.timeout();
+ assert.equal(p.get('use-location').disabled,false);assert.match(p.get('location-status').textContent,/Still waiting/);
+ success({coords:{latitude:40,longitude:-74,accuracy:50}});assert.deepEqual(Array.from(p.run('area.center')),[40,-74]);
+ assert.match(p.get('location-status').textContent,/Within 20 miles/);
+});
+test('manual lookup cancels a pending device request without leaving the location button disabled',async()=>{
+ let success;const p=page({geolocation:{getCurrentPosition(ok){success=ok;}}});
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+ p.run("locationData={zips:{'08873':[40.5,-74.5]},cities:[]}");p.get('location-input').value='08873';
+ await p.get('location-form').onsubmit({preventDefault(){}});success({coords:{latitude:0,longitude:0,accuracy:50}});p.timeout();
+ assert.equal(p.get('use-location').disabled,false);assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
 });
