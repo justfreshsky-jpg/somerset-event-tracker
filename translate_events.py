@@ -23,8 +23,8 @@ MARIAN = {
     'tr': ('Helsinki-NLP/opus-mt-tc-big-en-tr', 'e539fc16a8a1a0ea5950eb339b595bfcce990e90'),
     'ar': ('Helsinki-NLP/opus-mt-en-ar', '03087980e8ce753d64b3248ed0a912444545b840'),
 }
-TRANSLATION_SECONDS = 720
-WORKER_SECONDS = 780
+TRANSLATION_SECONDS = 420
+WORKER_SECONDS = 480
 
 
 def key(text, language):
