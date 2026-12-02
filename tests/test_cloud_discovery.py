@@ -200,3 +200,11 @@ class StructuredIntakeTests(unittest.TestCase):
         self.assertEqual(rows[0]['organizer'],'Muslim Center of Middlesex County')
         self.assertEqual(len(c.verify(rows[0],NOW,lambda url:body if url==candidate['url'] else 'Muslim Center of Middlesex County')),1)
         with self.assertRaises(ValueError):c.structured_candidates(dict(candidate,url='https://unknown.example/event'),lambda _:body)
+
+    def test_malformed_structured_location_is_not_a_whole_source_crash(self):
+        candidate={'source_url':'https://mcmcnj.org/','url':'https://mcmcnj.org/family'}
+        event={'@type':'Event','name':'Family','startDate':'2026-12-05T18:00:00-05:00','location':'MCMC'}
+        body=lambda:'<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])
+        event['startDate']=123
+        self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])

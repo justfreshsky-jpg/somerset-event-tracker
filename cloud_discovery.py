@@ -209,12 +209,16 @@ def structured_candidates(item, fetch=read_page):
         if event.get('url') and clean_url(event['url']) != url:
             continue
         title = plain(str(event.get('name', '')))
+        if not isinstance(event.get('startDate'), str) or not isinstance(event.get('endDate', event['startDate']), str):
+            continue
         start = datetime.fromisoformat(event['startDate'].replace('Z', '+00:00'))
         end = datetime.fromisoformat(event.get('endDate', event['startDate']).replace('Z', '+00:00'))
         if not start.tzinfo or not end.tzinfo:
             continue
         start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
         place = event.get('location', {})
+        if not isinstance(place, dict):
+            continue
         address = place.get('address', {})
         online = place.get('@type') == 'VirtualLocation'
         if not online and not isinstance(address, dict):
