@@ -103,7 +103,11 @@ Optional social access probes are not required event-coverage proof.
 
 Use official calendar feeds, structured events, organizer pages and authorized
 public announcements. Honor robots and reuse restrictions; no login bypass,
-proxy scraper, private social access or unsupported bulk directory copy. Store
+proxy scraper, private social access or unsupported bulk directory copy. All source
+readers share a bounded robots-policy parser: HTML, challenge prose, malformed
+policies, authentication denials and server failures remain access gaps. Only
+404/410 missing policies use an empty rule set. Collector redirects recheck the
+destination policy; direct publishers reject unchecked redirects. Store
 short public facts and links, not flyers, photographs or attendee information.
 Non-mosque publishers remain limited to ISNA/ICNA. Existing editorial exclusions
 apply to new rows and retained snapshots alike; they are not legal designations.

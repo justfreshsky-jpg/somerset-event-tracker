@@ -14,7 +14,7 @@ import time
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.robotparser import RobotFileParser
+from source_policy import robots_policy
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -137,17 +137,12 @@ def scan(seed, deadline):
         if not robots:
             origin = 'https://' + urlsplit(url).netloc
             if origin not in rules:
-                policy = RobotFileParser()
                 try:
-                    robots_body = get(origin + '/robots.txt', True)[0]
-                    if (len(robots_body.encode('utf-8')) > 128_000
-                            or re.search(r'<(?:!doctype|html|body|script)|captcha|access denied|verify you are human|just a moment', robots_body, re.I)):
-                        raise ValueError('Unreadable robots policy')
-                    policy.parse(robots_body.splitlines())
+                    policy = robots_policy(get(origin + '/robots.txt', True)[0])
                 except HTTPError as error:
                     if error.code not in {404, 410}:
                         raise
-                    policy.parse([])
+                    policy = robots_policy('')
                 rules[origin] = policy
             if not rules[origin].can_fetch(AGENT, url):
                 raise ValueError('Access blocked')

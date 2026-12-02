@@ -14,7 +14,7 @@ from functools import lru_cache
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.robotparser import RobotFileParser
+from source_policy import robots_policy
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -88,17 +88,12 @@ def read(url):
 @lru_cache(maxsize=100)
 def read_page(url):
     origin = 'https://' + urlsplit(url).netloc
-    rules = RobotFileParser()
     try:
-        robots_body = read(origin + '/robots.txt')
-        if (len(robots_body.encode('utf-8')) > 128_000
-                or re.search(r'<(?:!doctype|html|body|script)|captcha|access denied|verify you are human|just a moment', robots_body, re.I)):
-            raise ValueError('Unreadable robots policy')
-        rules.parse(robots_body.splitlines())
+        rules = robots_policy(read(origin + '/robots.txt'))
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
-        rules.parse([])
+        rules = robots_policy('')
     if not rules.can_fetch(AGENT, url):
         raise ValueError('Organizer disallows automated access')
     return read(url)

@@ -3,8 +3,9 @@ import re
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
-from urllib.robotparser import RobotFileParser
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener
+from source_policy import RejectRedirect, robots_policy
 from zoneinfo import ZoneInfo
 
 URL = "https://www.nbic.org/"
@@ -34,7 +35,7 @@ class Text(HTMLParser):
 
 
 def read(url):
-    with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
+    with build_opener(RejectRedirect()).open(Request(url, headers={"User-Agent": AGENT}), timeout=25) as response:
         final = urlsplit(response.url)
         if final.scheme != "https" or final.hostname not in {"nbic.org", "www.nbic.org"}:
             raise ValueError("Unexpected organizer redirect")
@@ -129,8 +130,12 @@ def parse_community_sections(html, now, common):
 
 
 def fetch_nbic(now):
-    rules = RobotFileParser()
-    rules.parse(read(URL + "robots.txt").splitlines())
+    try:
+        rules = robots_policy(read(URL + "robots.txt"))
+    except HTTPError as error:
+        if error.code not in {404, 410}:
+            raise
+        rules = robots_policy('')
     if not rules.can_fetch(AGENT, URL):
         raise ValueError("Organizer disallows this fetch")
     return parse_nbic(read(URL), now)

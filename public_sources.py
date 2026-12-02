@@ -6,8 +6,8 @@ import re
 from datetime import date, datetime, timedelta
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
-from urllib.robotparser import RobotFileParser
+from urllib.request import Request, build_opener
+from source_policy import RejectRedirect, robots_policy
 from zoneinfo import ZoneInfo
 
 from organizer_exclusions import excluded
@@ -60,7 +60,7 @@ _robots = {}
 
 def _read(url, binary=False):
     request = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/json"})
-    with urlopen(request, timeout=15) as response:
+    with build_opener(RejectRedirect()).open(request, timeout=15) as response:
         result = urlsplit(response.geturl())
         if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
             raise ValueError("Organizer destination changed")
@@ -87,16 +87,14 @@ def read_public(url, binary=False):
         raise ValueError("Unreviewed organizer endpoint")
     origin = parsed.scheme + "://" + parsed.netloc
     if origin not in _robots:
-        rules = RobotFileParser()
         try:
-            rules.parse(_read(origin + "/robots.txt").splitlines())
+            rules = robots_policy(_read(origin + "/robots.txt"))
         except HTTPError as error:
-            # RFC 9309 section 2.3.1.3 permits fetching public resources when
-            # robots.txt is unavailable (4xx). Preserve rate-limit backoff.
-            # A failure fetching the event page itself still propagates.
-            if not 400 <= error.code < 500 or error.code == 429:
+            # Only a genuinely missing policy permits an empty rule set.
+            # Authentication denials, rate limits and server failures stay gaps.
+            if error.code not in {404, 410}:
                 raise
-            rules.parse([])
+            rules = robots_policy('')
         _robots[origin] = rules
     if not _robots[origin].can_fetch(AGENT, url):
         raise ValueError("Organizer disallows automated access")
