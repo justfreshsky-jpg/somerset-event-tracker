@@ -64,8 +64,9 @@ class SafeRedirect(HTTPRedirectHandler):
                 raise ValueError('Unexpected intake redirect')
         else:
             d.validate_public_url(newurl)
-            if urlsplit(newurl).hostname != urlsplit(req.full_url).hostname:
-                raise ValueError('Organizer hostname changed')
+            # A policy checked for the original path cannot authorize a redirect.
+            # The collector supplies canonical URLs after checking each destination.
+            raise ValueError('Organizer redirect requires renewed access review')
         public_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 

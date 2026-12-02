@@ -29,6 +29,14 @@ def feed(events, started=NOW):
 
 
 class CloudTests(unittest.TestCase):
+    def test_verifier_never_follows_an_unchecked_organizer_redirect(self):
+        from urllib.request import Request
+        handler = c.SafeRedirect()
+        for destination in ('https://example.org/blocked', 'https://other.org/event'):
+            with patch.object(c, 'public_host') as check, self.assertRaisesRegex(ValueError, 'renewed access review'):
+                handler.redirect_request(Request('https://example.org/events'), None, 302, 'redirect', {}, destination)
+            check.assert_not_called()
+
     def test_verifier_rejects_html_challenge_and_oversized_robots(self):
         for body in ('<html>Just a moment</html>', 'Verify you are human', 'x' * 128001):
             c.read_page.cache_clear()
