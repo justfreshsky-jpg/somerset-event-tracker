@@ -13,7 +13,9 @@ import sys
 KIND = 'organizer-approval-snapshot'
 FIELDS = {'organizer_id', 'state', 'verified_at', 'expires_at', 'evidence_revision'}
 RUN_FIELDS = {'id', 'trigger_source', 'started_at', 'completed_at'}
-TRIGGER = 'TRIGGER_EVENT_SOURCE_AUTOMATED'
+# Studio's test button can also report AUTOMATED. Only the private registered
+# Apps Script trigger may produce this attestation; Studio only transports it.
+TRIGGER = 'APPS_SCRIPT_REGISTERED_TRIGGER'
 LIMIT = 128 * 1024
 STATE_FILE = 'organizer-approvals.json'
 MARKER_FILE = 'organizer-approvals.sha256'

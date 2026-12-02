@@ -12,8 +12,8 @@ import organizer_approvals as a
 import mosque_affiliations as m
 import cloud_collect as c
 
-NOW = datetime(2026, 12, 2, 8, 30, tzinfo=timezone.utc)
-START = datetime(2026, 12, 2, 7, 5, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 2, 10, 30, tzinfo=timezone.utc)
+START = datetime(2026, 12, 2, 10, 0, tzinfo=timezone.utc)
 def iso(value):
     return value.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
 
@@ -134,6 +134,25 @@ class ApprovalTests(unittest.TestCase):
             self.assertEqual(kept['approvals'], held['approvals'])
             self.assertEqual(kept['latest_snapshot_at'], held['latest_snapshot_at'])
             self.assertEqual(kept['transport']['outcome'], 'unavailable')
+
+    def test_studio_automated_flag_never_grants_or_changes_a_prior_native_hold(self):
+        legacy = self.snapshot()
+        legacy['automatic_run']['trigger_source'] = 'TRIGGER_EVENT_SOURCE_AUTOMATED'
+        with self.assertRaisesRegex(ValueError, 'automatic attestation'):
+            a.intake(self.csv(legacy), self.profiles, NOW)
+        for previous in (self.seed, a.merge(self.seed, self.snapshot('hold'), self.profiles, NOW)):
+            unchanged = self.sync(previous, self.csv(legacy))
+            self.assertEqual(unchanged['approvals'], previous['approvals'])
+            self.assertEqual(unchanged['latest_snapshot_at'], previous['latest_snapshot_at'])
+            self.assertEqual(unchanged['transport']['outcome'], 'unavailable')
+
+    def test_transport_reuses_native_timestamp_without_renewal_for_at_most_48_hours(self):
+        native = self.snapshot()
+        completed = a.instant(native['automatic_run']['completed_at'])
+        relayed = a.intake(self.csv(native), self.profiles, completed + timedelta(hours=48))
+        self.assertEqual(relayed, native)
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            a.intake(self.csv(native), self.profiles, completed + timedelta(hours=48, milliseconds=1))
 
     def test_legacy_event_row_never_approves_and_valid_snapshot_sync_is_atomic(self):
         legacy = self.csv({'version': 2, 'events': [], 'candidates': [], 'gaps': []})
