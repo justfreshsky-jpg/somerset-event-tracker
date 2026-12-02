@@ -29,6 +29,14 @@ def feed(events, started=NOW):
 
 
 class CloudTests(unittest.TestCase):
+    def test_verifier_rejects_html_challenge_and_oversized_robots(self):
+        for body in ('<html>Just a moment</html>', 'Verify you are human', 'x' * 128001):
+            c.read_page.cache_clear()
+            with patch.object(c, 'read', return_value=body) as read, self.assertRaisesRegex(ValueError, 'robots policy'):
+                c.read_page('https://example.org/event')
+            read.assert_called_once_with('https://example.org/robots.txt')
+        c.read_page.cache_clear()
+
     def test_reviewed_host_corrects_research_name_and_still_requires_identity(self):
         item = dict(EVENT, source_url='https://mcmcnj.org/', identity_url='https://mcmcnj.org/events',
                     url='https://mcmcnj.org/family', evidence_url='https://mcmcnj.org/family',

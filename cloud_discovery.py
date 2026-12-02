@@ -89,7 +89,11 @@ def read_page(url):
     origin = 'https://' + urlsplit(url).netloc
     rules = RobotFileParser()
     try:
-        rules.parse(read(origin + '/robots.txt').splitlines())
+        robots_body = read(origin + '/robots.txt')
+        if (len(robots_body.encode('utf-8')) > 128_000
+                or re.search(r'<(?:!doctype|html|body|script)|captcha|access denied|verify you are human|just a moment', robots_body, re.I)):
+            raise ValueError('Unreadable robots policy')
+        rules.parse(robots_body.splitlines())
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
