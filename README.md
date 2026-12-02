@@ -71,8 +71,10 @@ minutes and may fail without stopping publication. Translation has its own bound
 fallback below, plus a nine-minute step limit. Deployment has an eleven-minute
 step limit and still makes only one creation request. These step limits total 27
 minutes, leaving three minutes for setup, cache operations, export and upload.
-A timely 04:05 recovery can therefore finish by about 04:35; provider queue delays
-can still exceed the target and remain visible to monitoring. The December 2 push
+A publish job started at 04:05 is bounded to 04:35. Its preceding due gate,
+discovery recovery and verification can add up to eight minutes before that job;
+provider queue delays can add more. Private imports must use their bounded
+deferred check when that public revision is still pending. The December 2 push
 took 5m03s for publication, including 3m38s source collection and 34s translation;
 this single observation is not an unattended reliability guarantee.
 
