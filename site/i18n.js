@@ -420,6 +420,75 @@ Object.assign(Urdu, {
   "Before you go: confirm time, registration and access. Times are local.": "جانے سے پہلے وقت، رجسٹریشن اور رسائی کی تصدیق کریں۔ اوقات مقامی ہیں۔",
   "Free · No account · No tracking": "مفت · اکاؤنٹ نہیں · ٹریکنگ نہیں"
 });
+Object.assign(Turkish, {
+  "Events": "Etkinlikler",
+  "Area": "Bölge",
+  "Central Jersey": "Central Jersey",
+  "Near me · 20 miles": "Yakınımda · 20 mil",
+  "City, state or ZIP": "Şehir, eyalet veya posta kodu",
+  "Find nearby": "Yakınımda ara",
+  "Use my location": "Konumumu kullan",
+  "20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.": "Kuş uçuşu 20 mil. Şehir ve posta kodu konumları yaklaşık değerlerdir. Tam konumunuz bu tarayıcıda kalır.",
+  "Within 20 miles": "20 mil içinde",
+  "Your location": "Konumunuz",
+  "Approximate area center": "Yaklaşık bölge merkezi",
+  "Straight-line distance": "Kuş uçuşu mesafe",
+  "Some nearby listings could not load. Try again.": "Yakındaki bazı etkinlikler yüklenemedi. Yeniden deneyin.",
+  "Enter a city and state or ZIP, or use your location.": "Şehir ve eyalet ya da posta kodu girin veya konumunuzu kullanın.",
+  "Finding your area…": "Bölgeniz bulunuyor…",
+  "More than one place matches. Please use a ZIP.": "Birden fazla yer bulundu. Lütfen posta kodu kullanın.",
+  "Location not found. Use a five-digit ZIP or city, state abbreviation.": "Konum bulunamadı. Beş haneli posta kodu veya şehir ve eyalet kısaltmasını kullanın.",
+  "Location lookup could not load. Try again or use your location.": "Konum araması yüklenemedi. Yeniden deneyin veya konumunuzu kullanın.",
+  "Finding your location…": "Konumunuz bulunuyor…",
+  "Location unavailable. Please enter a city and state or ZIP.": "Konum alınamadı. Lütfen şehir ve eyalet veya posta kodu girin.",
+  "No verified listings available here yet": "Burada henüz doğrulanmış etkinlik yok"
+});
+Object.assign(Arabic, {
+  "Events": "الفعاليات",
+  "Area": "المنطقة",
+  "Central Jersey": "وسط نيوجيرسي",
+  "Near me · 20 miles": "بالقرب مني · 20 ميلًا",
+  "City, state or ZIP": "المدينة والولاية أو الرمز البريدي",
+  "Find nearby": "ابحث بالقرب مني",
+  "Use my location": "استخدم موقعي",
+  "20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.": "20 ميلًا بخط مستقيم. مواقع المدن والرموز البريدية تقريبية. يبقى موقعك الدقيق في هذا المتصفح.",
+  "Within 20 miles": "ضمن 20 ميلًا",
+  "Your location": "موقعك",
+  "Approximate area center": "مركز المنطقة التقريبي",
+  "Straight-line distance": "المسافة بخط مستقيم",
+  "Some nearby listings could not load. Try again.": "تعذر تحميل بعض الفعاليات القريبة. حاول مجددًا.",
+  "Enter a city and state or ZIP, or use your location.": "أدخل المدينة والولاية أو الرمز البريدي، أو استخدم موقعك.",
+  "Finding your area…": "جارٍ العثور على منطقتك…",
+  "More than one place matches. Please use a ZIP.": "هناك أكثر من مكان مطابق. استخدم الرمز البريدي.",
+  "Location not found. Use a five-digit ZIP or city, state abbreviation.": "لم يُعثر على الموقع. استخدم رمزًا بريديًا من خمسة أرقام أو المدينة واختصار الولاية.",
+  "Location lookup could not load. Try again or use your location.": "تعذر تحميل البحث عن الموقع. حاول مجددًا أو استخدم موقعك.",
+  "Finding your location…": "جارٍ تحديد موقعك…",
+  "Location unavailable. Please enter a city and state or ZIP.": "الموقع غير متاح. أدخل المدينة والولاية أو الرمز البريدي.",
+  "No verified listings available here yet": "لا توجد فعاليات موثقة هنا بعد"
+});
+Object.assign(Urdu, {
+  "Events": "تقریبات",
+  "Area": "علاقہ",
+  "Central Jersey": "سینٹرل جرسی",
+  "Near me · 20 miles": "میرے قریب · 20 میل",
+  "City, state or ZIP": "شہر، ریاست یا ZIP کوڈ",
+  "Find nearby": "قریب تلاش کریں",
+  "Use my location": "میرا مقام استعمال کریں",
+  "20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.": "سیدھی لکیر میں 20 میل۔ شہر اور ZIP کے مقامات تخمینی ہیں۔ آپ کا درست مقام اسی براؤزر میں رہتا ہے۔",
+  "Within 20 miles": "20 میل کے اندر",
+  "Your location": "آپ کا مقام",
+  "Approximate area center": "علاقے کا تخمینی مرکز",
+  "Straight-line distance": "سیدھی لکیر کا فاصلہ",
+  "Some nearby listings could not load. Try again.": "قریب کی کچھ تقریبات لوڈ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔",
+  "Enter a city and state or ZIP, or use your location.": "شہر اور ریاست یا ZIP درج کریں، یا اپنا مقام استعمال کریں۔",
+  "Finding your area…": "آپ کا علاقہ تلاش کیا جا رہا ہے…",
+  "More than one place matches. Please use a ZIP.": "ایک سے زیادہ جگہیں ملیں۔ براہ کرم ZIP استعمال کریں۔",
+  "Location not found. Use a five-digit ZIP or city, state abbreviation.": "مقام نہیں ملا۔ پانچ ہندسوں کا ZIP یا شہر اور ریاست کا مخفف استعمال کریں۔",
+  "Location lookup could not load. Try again or use your location.": "مقام کی تلاش لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں یا اپنا مقام استعمال کریں۔",
+  "Finding your location…": "آپ کا مقام معلوم کیا جا رہا ہے…",
+  "Location unavailable. Please enter a city and state or ZIP.": "مقام دستیاب نہیں۔ براہ کرم شہر اور ریاست یا ZIP درج کریں۔",
+  "No verified listings available here yet": "یہاں ابھی تصدیق شدہ تقریبات دستیاب نہیں"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
