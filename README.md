@@ -64,6 +64,20 @@ native automatic completion, complete required coverage and matching served byte
 Push/manual runs deploy but cannot establish unattended operation. Concurrency
 serializes publishers. No second publisher or paid runner is introduced.
 
+Publication has a 30-minute job limit. Source collection has a five-minute step
+limit; exceeding it fails the run and leaves the live catalog intact, rather than
+claiming fresh coverage. Translation dependency installation is limited to two
+minutes and may fail without stopping publication. Translation has its own bounded
+fallback below, plus a nine-minute step limit. Deployment has an eleven-minute
+step limit and still makes only one creation request. These step limits total 27
+minutes, leaving three minutes for setup, cache operations, export and upload.
+A publish job started at 04:05 is bounded to 04:35. Its preceding due gate,
+discovery recovery and verification can add up to eight minutes before that job;
+provider queue delays can add more. Private imports must use their bounded
+deferred check when that public revision is still pending. The December 2 push
+took 5m03s for publication, including 3m38s source collection and 34s translation;
+this single observation is not an unattended reliability guarantee.
+
 Pages deployment uses the upload action's artifact ID and verifies its exact run,
 attempt, commit and name through the run-scoped REST artifact list. It then makes
 one OIDC-authenticated Pages deployment request and polls that deployment for up
@@ -90,7 +104,7 @@ and cancellation indicators, contain the expected script, and differ from untran
 source text. These checks cannot prove semantic accuracy. Version-controlled reviewed
 phrases allow deliberate translations of acronyms and written-out numerals. Cache keys
 include exact source text, language and model revisions. Translation has a shared
-12-minute soft budget and a 13-minute process limit; a failed or hung worker falls
+seven-minute soft budget and an eight-minute process limit; a failed or hung worker falls
 back to reviewed/cached/original text so fresh event publication can continue.
 Original facts and source links are never replaced by generated facts.
 

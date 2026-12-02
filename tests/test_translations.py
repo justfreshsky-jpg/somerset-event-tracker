@@ -101,8 +101,23 @@ class Translations(unittest.TestCase):
 
     def test_hung_worker_keeps_publication_available_without_rerun(self):
         import translate_events
-        for error in [subprocess.TimeoutExpired('worker', 780), subprocess.CalledProcessError(1, 'worker')]:
+        for error in [subprocess.TimeoutExpired('worker', 480), subprocess.CalledProcessError(1, 'worker')]:
             with patch.object(translate_events.subprocess, 'run', side_effect=error) as run, patch.object(translate_events, 'worker') as recover:
                 translate_events.main()
-                self.assertEqual(run.call_args.kwargs['timeout'], 780)
+                self.assertEqual(run.call_args.kwargs['timeout'], 480)
                 recover.assert_called_once_with(offline=True)
+
+    def test_stage_deadlines_leave_time_for_translation_fallback_and_deployment(self):
+        import re
+        from pathlib import Path
+        import translate_events
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/pages.yml').read_text()
+        publish = workflow.split('\n  publish:\n', 1)[1].split('\n  receipt:\n', 1)[0]
+        job_minutes = int(re.search(r'^    timeout-minutes: (\d+)$', publish, re.M)[1])
+        stage_minutes = [int(value) for value in re.findall(r'^        timeout-minutes: (\d+)$', publish, re.M)]
+        self.assertEqual(len(stage_minutes), 4)
+        self.assertGreaterEqual(job_minutes - sum(stage_minutes), 3)
+        translation_step = publish.split('name: Translate public titles and notes', 1)[1].split('      - ', 1)[0]
+        step_seconds = int(re.search(r'timeout-minutes: (\d+)', translation_step)[1]) * 60
+        self.assertLess(translate_events.TRANSLATION_SECONDS, translate_events.WORKER_SECONDS)
+        self.assertGreaterEqual(step_seconds - translate_events.WORKER_SECONDS, 60)

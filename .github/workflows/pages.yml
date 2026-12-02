@@ -79,7 +79,8 @@ jobs:
     needs: [verify, discover]
     if: ${{ !cancelled() && needs.verify.result == 'success' && needs.discover.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Bound slow stages while leaving time to publish before the private import.
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
@@ -103,15 +104,19 @@ jobs:
           path: .cache/event-translations.json
           key: event-translations-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: event-translations-v2-
-      - run: python3 refresh.py
+      - name: Collect verified public event facts
+        timeout-minutes: 5
+        run: python3 refresh.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Install local translation runtime (no paid API)
+        timeout-minutes: 2
         continue-on-error: true
         run: |
           python3 -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           python3 -m pip install transformers==4.51.3 sentencepiece==0.2.0
       - name: Translate public titles and notes
+        timeout-minutes: 9
         run: python3 translate_events.py
         env:
           HF_HOME: ${{ runner.temp }}/translation-model
@@ -136,6 +141,7 @@ jobs:
           retention-days: 1
       - id: deploy
         name: Deploy the verified uploaded artifact
+        timeout-minutes: 11
         uses: actions/github-script@v7
         env:
           PAGES_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
