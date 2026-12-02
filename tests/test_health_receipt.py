@@ -16,3 +16,15 @@ class HealthReceiptTests(unittest.TestCase):
             self.assertNotIn('must not leak',json.dumps(first))
             (site/'index.html').write_text('changed')
             self.assertNotEqual(first['files']['index.html'],receipt(site,env)['files']['index.html'])
+
+    def test_equivalent_fallback_satisfies_role_but_not_distinct_programs(self):
+        from health_receipt import effective_coverage
+        stamp='2026-12-01T12:00:00Z'
+        sources=[dict(id='primary',coverage_group='friday',role='jummah',status='error',last_success=None),dict(id='backup',coverage_group='friday',role='jummah',status='ok',last_success=stamp),dict(id='classes',status='error',last_success=None)]
+        self.assertEqual(effective_coverage(sources,stamp),{'required':2,'successful':1})
+
+    def test_manifest_rejects_traversal_and_private_asset_paths(self):
+        from health_receipt import valid_files
+        files={name:'a'*64 for name in FILES}
+        self.assertTrue(valid_files(dict(files,**{'catalog-index.json':'a'*64,'catalog/us-NJ.json':'a'*64})))
+        self.assertFalse(valid_files(dict(files,**{'../private.json':'a'*64})))

@@ -184,3 +184,27 @@ class CloudTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class StructuredIntakeTests(unittest.TestCase):
+    def test_structured_candidate_intake_and_official_jsonld(self):
+        import csv, io
+        out=io.StringIO(); w=csv.writer(out)
+        w.writerow(['run_started_at','public_event_batch_json'])
+        candidate={'source_url':'https://mcmcnj.org/','url':'https://mcmcnj.org/family'}
+        w.writerow([NOW.isoformat(),json.dumps({'version':2,'events':[],'candidates':[candidate],'gaps':[]})])
+        self.assertEqual(c.batches(out.getvalue(),NOW)[0],[candidate])
+        event={'@type':'Event','name':'Family Night','url':candidate['url'], 'startDate':'2026-12-05T18:00:00-05:00','endDate':'2026-12-05T20:00:00-05:00','eventStatus':'https://schema.org/EventScheduled','location':{'@type':'Place','name':'MCMC','address':{'streetAddress':'1000 Hoes Lane','addressLocality':'Piscataway','addressRegion':'NJ','addressCountry':'US'}}}
+        body='<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        rows=c.structured_candidates(candidate,lambda _:body)
+        self.assertEqual(rows[0]['start'],'2026-12-05')
+        self.assertEqual(rows[0]['organizer'],'Muslim Center of Middlesex County')
+        self.assertEqual(len(c.verify(rows[0],NOW,lambda url:body if url==candidate['url'] else 'Muslim Center of Middlesex County')),1)
+        with self.assertRaises(ValueError):c.structured_candidates(dict(candidate,url='https://unknown.example/event'),lambda _:body)
+
+    def test_malformed_structured_location_is_not_a_whole_source_crash(self):
+        candidate={'source_url':'https://mcmcnj.org/','url':'https://mcmcnj.org/family'}
+        event={'@type':'Event','name':'Family','startDate':'2026-12-05T18:00:00-05:00','location':'MCMC'}
+        body=lambda:'<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])
+        event['startDate']=123
+        self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])
