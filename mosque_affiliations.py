@@ -115,6 +115,19 @@ def apply(catalog, now=None):
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)
             event.pop('affiliation_label', None)
+            if 'expires_at' in event:
+                profile = organizer_profile(event, now)
+                if profile is None:
+                    key = evidence(event, now)
+                    profile = next(p for p in REGISTRY['mosques'] if p['id'] == key)
+                try:
+                    expiry = min(datetime.fromisoformat(event['expires_at'].replace('Z', '+00:00')),
+                                 datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00')))
+                    if expiry <= (now or datetime.now(timezone.utc)):
+                        continue
+                    event['expires_at'] = expiry.isoformat()
+                except (AttributeError, TypeError, ValueError):
+                    continue
             kept.append(event)
     catalog['events'] = kept
     catalog.pop('mosque_scope', None)

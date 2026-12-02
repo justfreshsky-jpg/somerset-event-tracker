@@ -98,7 +98,10 @@ def normalize(event, source, checked):
         limit_day = min(last, date.fromisoformat(result.get('validUntil', last.isoformat())))
         end_boundary = datetime.combine(limit_day + timedelta(days=1), datetime.min.time(), ZoneInfo(tz)).astimezone(timezone.utc)
         result['verified_at'] = verified.isoformat()
-        result['expires_at'] = min(verified + timedelta(days=7), end_boundary).isoformat()
+        expiry = min(verified + timedelta(days=7), end_boundary)
+        if event.get('expires_at'):
+            expiry = min(expiry, stamp(event['expires_at']))
+        result['expires_at'] = expiry.isoformat()
     if kind == "jummah" and "validUntil" not in result:
         raise ValueError("Friday times need an explicit validity date")
     identity = str(event.get("id") or "|".join(str(result[k]) for k in

@@ -77,8 +77,10 @@ model and exact-text cache. Failure retains original text and source links.
 
 Every event has a real `checked`/`verified_at` timestamp and `expires_at`. Ordinary
 events expire no later than seven days after verification, their end date, or a
-published validity date. Reviewed discovery retains its existing seven-day provenance
-contract; consumers also remove ended events. A blocked request never renews a
+published validity date. Organizer approval expiry also caps every exported event,
+including cached and discovered rows. Discovery provenance accepts a positive
+expiry of at most seven days; shorter approval caps survive fallback reads.
+Consumers also remove ended events. A blocked request never renews a
 verification timestamp. Recognized empty calendars replace old snapshots; access
 errors retain only still-valid records. Cancellation and reschedule ambiguity cannot
 be overridden by stale JSON-LD. Unknown venue coordinates are null, not guessed.

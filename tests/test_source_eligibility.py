@@ -123,6 +123,55 @@ class EligibilityTests(unittest.TestCase):
         with patch.object(policy, 'REGISTRY', registry):
             self.assertEqual(policy.apply({'events':rows}, NOW)['events'], rows[:1])
 
+    def test_approval_caps_direct_discovered_and_community_rows_at_boundary(self):
+        import discovery
+        from refresh import normalize
+        checked = datetime(2027, 2, 27, tzinfo=timezone.utc)
+        cap = datetime(2027, 2, 28, tzinfo=timezone.utc)
+        events = []
+        for source_id in ('nbic', 'isna'):
+            profile = next(p for p in policy.REGISTRY['mosques'] + policy.ORGANIZERS if p['id'] == source_id)
+            source = next(s for s in SOURCES if s['id'] == source_id)
+            kind = 'national' if source_id == 'isna' else 'local'
+            direct = normalize(dict(title='Public program', start='2027-03-02', end='2027-03-02',
+                                    kind=kind, state='NJ', city='Somerset', venue='Official hall'), source, checked.isoformat())
+            base = 'https://' + profile['official_host'] + '/'
+            discovered = dict(source_id='daily-discovery', id='fixture-' + source_id, registry_id=source_id,
+                              organizer=profile['name'], source_url=base, identity_url=base,
+                              url=base+'events/program', evidence_url=base+'events/program', title='Public program',
+                              start='2027-03-02', end='2027-03-02', time='7 PM', tz='America/New_York', kind=kind,
+                              state='NJ', city='Somerset', venue='Official hall', coords=None, status='scheduled',
+                              checked=checked.isoformat(), verified_at=checked.isoformat(),
+                              expires_at=(checked+timedelta(days=7)).isoformat(), provenance=discovery.PROVENANCE)
+            events += [direct, discovered]
+        events.append(dict(events[0], source_id='community-discovery', venue='MCMC, 1000 Hoes Lane East'))
+        saved = policy.apply({'events': events}, checked)['events']
+        self.assertEqual(len(saved), 5)
+        for event in saved:
+            self.assertEqual(datetime.fromisoformat(event['expires_at']), cap)
+            self.assertNotIn('affiliation_url', event)
+            if event['source_id'] == 'daily-discovery':
+                validated = discovery.published_fields(event)
+                self.assertEqual(validated['expires_at'], cap.isoformat())
+                self.assertTrue(discovery.eligible(event, cap-timedelta(seconds=1)))
+                self.assertFalse(discovery.eligible(event, cap))
+        self.assertEqual(policy.apply({'events':deepcopy(saved)}, cap)['events'], [])
+
+    def test_shorter_approval_expiry_survives_failed_source_fallback(self):
+        checked = datetime(2027, 2, 27, tzinfo=timezone.utc)
+        source = next(s for s in SOURCES if s['id'] == 'nbic')
+        original = build_catalog([source], lambda *_:[dict(title='Public program',start='2027-03-02',city='Somerset')], [], checked)
+        policy.apply(original, checked)
+        expiry = original['events'][0]['expires_at']
+        def unavailable(*_):
+            raise OSError('fixture outage')
+        retained = build_catalog([source], unavailable, [original], checked+timedelta(hours=12))
+        self.assertEqual(retained['events'][0]['expires_at'], expiry)
+        self.assertEqual(retained['events'][0]['checked'], original['events'][0]['checked'])
+        expired = build_catalog([source], unavailable, [retained], datetime(2027,2,28,tzinfo=timezone.utc))
+        self.assertEqual(expired['events'], [])
+        self.assertEqual(effective_coverage(expired['sources'],expired['generated_at']), {'required':1,'successful':0})
+
     def test_private_projection_remains_version_two_with_approved_national_and_local_facts(self):
         from catalog_export import export
         records = []

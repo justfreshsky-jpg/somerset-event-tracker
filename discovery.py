@@ -130,16 +130,17 @@ def published_fields(item):
     """Preserve provenance on fallback reads; never replace it with a build stamp."""
     result = event_facts(item)
     verified = instant(result['verified_at'])
-    expires = verified + timedelta(days=7)
+    expires = instant(item.get('expires_at'))
     if (item.get('provenance') != PROVENANCE or instant(item.get('checked')) != verified
-            or instant(item.get('expires_at')) != expires):
+            or not verified < expires <= verified + timedelta(days=7)):
         raise ValueError('Discovery verification provenance changed')
     return {**result, 'checked': verified.isoformat(), 'expires_at': expires.isoformat(), 'provenance': PROVENANCE}
 
 
 def eligible(item, now):
     verified = instant(item['verified_at'])
-    if not verified <= now < verified + timedelta(days=7):
+    expiry = min(verified + timedelta(days=7), instant(item['expires_at'])) if 'expires_at' in item else verified + timedelta(days=7)
+    if not verified <= now < expiry:
         return False
     today = now.astimezone(ZoneInfo(item['tz'])).date()
     horizon = today + timedelta(days=365 if item['kind'] == 'national' else 59)
