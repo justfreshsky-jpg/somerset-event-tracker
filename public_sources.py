@@ -3,8 +3,10 @@ import hashlib
 import html
 import json
 import re
+import socket
+import time
 from datetime import date, datetime, timedelta
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 from source_policy import RejectRedirect, robots_policy
@@ -58,17 +60,33 @@ REVIEWED_MOSQUE_HOSTS = {urlsplit(url).hostname for m in MOSQUE_ROSTER
 _robots = {}
 
 
+def _temporary_transport(error):
+    if isinstance(error, HTTPError):
+        return False
+    reason = error.reason if isinstance(error, URLError) else error
+    return (isinstance(reason, (TimeoutError, ConnectionResetError))
+            or isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN)
+
+
 def _read(url, binary=False):
     request = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/json"})
-    with build_opener(RejectRedirect()).open(request, timeout=15) as response:
-        result = urlsplit(response.geturl())
-        if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
-            raise ValueError("Organizer destination changed")
-        limit = 3_000_000 if result.hostname in {"uecnj.org", "alfalahcenter.org"} else LIMIT
-        body = response.read(limit + 1)
-        if len(body) > limit:
-            raise ValueError("Organizer response exceeded size limit")
-        return body if binary else body.decode(response.headers.get_content_charset() or "utf-8")
+    for attempt in range(2):
+        try:
+            with build_opener(RejectRedirect()).open(request, timeout=15) as response:
+                result = urlsplit(response.geturl())
+                if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
+                    raise ValueError("Organizer destination changed")
+                limit = 3_000_000 if result.hostname in {"uecnj.org", "alfalahcenter.org"} else LIMIT
+                body = response.read(limit + 1)
+                if len(body) > limit:
+                    raise ValueError("Organizer response exceeded size limit")
+                return body if binary else body.decode(response.headers.get_content_charset() or "utf-8")
+        except (URLError, TimeoutError, ConnectionResetError) as error:
+            # Retry an idempotent read once; access, TLS identity and content
+            # failures never qualify. Every attempt keeps the same safety limits.
+            if attempt or not _temporary_transport(error):
+                raise
+            time.sleep(1)
 
 
 def read_public(url, binary=False):
