@@ -1,12 +1,41 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
 function page(navigator={},fetch=()=>new Promise(()=>{})) {
- const elements=new Map(),timers=new Map();let focused='',timerId=0;
- const get=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',hidden:false,focus(){focused=id;},setAttribute(){},replaceChildren(){},append(){}});return elements.get(id);};
- const context=vm.createContext({document:{getElementById:get,querySelectorAll:()=>[]},navigator,fetch,setTimeout:callback=>{timers.set(++timerId,callback);return timerId;},clearTimeout:id=>timers.delete(id),crypto:webcrypto,TextDecoder,Nearby:require('../site/location.js'),t:s=>s,language:'en',localStorage:{setItem(){throw Error('Location must not be persisted');}}});
+ const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
+ const document={visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
+ function element(tag='div',id='') {
+  return {tagName:tag,id,value:'',textContent:'',hidden:false,children:[],parentNode:null,
+   classList:{add(){},remove(){}},setAttribute(){},
+   get firstChild(){return this.children[0];},get options(){return this.children;},
+   get isConnected(){return Boolean(this.id || this.parentNode?.isConnected);},
+   focus(){focused=this.id;document.activeElement=this;},
+   contains(other){return other===this || this.children.some(child=>child.contains(other));},
+   replaceChildren(...children){
+    if(this.contains(document.activeElement) && document.activeElement!==this)document.activeElement=null;
+    for(const child of this.children)child.parentNode=null;
+    this.children=[];this.append(...children);
+   },
+   append(...children){for(const child of children){
+    if(child.parentNode)child.parentNode.children=child.parentNode.children.filter(item=>item!==child);
+    child.parentNode=this;this.children.push(child);
+   }},requestSubmit(){return this.onsubmit({preventDefault(){}});}
+  };
+ }
+ const get=id=>{if(!elements.has(id))elements.set(id,element('div',id));return elements.get(id);};
+ document.getElementById=get;document.createElement=element;document.body=get('body');
+ for(const id of ['period','event-type','organizer','town','audience'])get(id).value='all';
+ const context=vm.createContext({document,window:{addEventListener:(name,fn)=>listeners.set(name,fn)},navigator,fetch,
+  setTimeout:(callback,delay)=>{timers.set(++timerId,{callback,delay});return timerId;},clearTimeout:id=>timers.delete(id),
+  setInterval:callback=>listeners.set('interval',callback),AbortController,crypto:webcrypto,TextDecoder,
+  Nearby:require('../site/location.js'),Tracker:require('../site/filters.js'),t:s=>s,language:'en',locale:()=> 'en-US',
+  eventText:(event,key)=>event[key],applyLanguage(){},localStorage:{setItem(){throw Error('Location must not be persisted');}}});
  vm.runInContext(fs.readFileSync('site/app.js','utf8'),context);
- return {context,get,focused:()=>focused,timeout:()=>{for(const callback of [...timers.values()])callback();},run:s=>vm.runInContext(s,context)};
+ return {context,get,document,focused:()=>focused,dispatch:name=>listeners.get(name)(),
+  timeout:(delay=12000)=>{for(const entry of [...timers.values()])if(entry.delay===delay)entry.callback();},
+  run:s=>vm.runInContext(s,context)};
 }
+const json = value => ({ok:true,arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(value)).buffer});
+const flush = () => new Promise(resolve=>setImmediate(resolve));
 test('denied geolocation gives manual fallback without location storage',()=>{
  const p=page({geolocation:{getCurrentPosition(ok,fail){fail({code:1});}}});
  p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
@@ -98,4 +127,70 @@ test('manual lookup cancels a pending device request without leaving the locatio
  p.run("locationData={zips:{'08873':[40.5,-74.5]},cities:[]}");p.get('location-input').value='08873';
  await p.get('location-form').onsubmit({preventDefault(){}});success({coords:{latitude:0,longitude:0,accuracy:50}});p.timeout();
  assert.equal(p.get('use-location').disabled,false);assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
+});
+
+test('all JSON reads time out, abort transport and remain retryable',async()=>{
+ for(const path of ['events.json','location-data.json','catalog-index.json','catalog/us-NJ.json']) {
+  let signal;
+  const p=page({},(url,options)=>{if(url===path)signal=options.signal;return new Promise(()=>{});});
+  const pending=p.run(`jsonFile('${path}')`);
+  p.timeout(15000);
+  await assert.rejects(pending,/timed out/);assert.equal(signal.aborted,true);
+  await flush();assert.equal(p.get('retry-catalog').hidden,false);assert.equal(p.get('retry-catalog').disabled,false);
+ }
+});
+test('catalog retry recovers after timeout without duplicating an in-flight read',async()=>{
+ let requests=0;
+ const p=page({},()=>++requests===1?new Promise(()=>{}):Promise.resolve(json({version:2,events:[],sources:[]})));
+ p.timeout(15000);await flush();
+ // Some browsers blur the focused button when it is disabled.
+ Object.defineProperty(p.get('retry-catalog'),'disabled',{set(value){if(value && p.document.activeElement===this)p.document.activeElement=p.document.body;}});
+ p.get('retry-catalog').focus();const retry=p.get('retry-catalog').onclick();p.get('retry-catalog').onclick();await retry;
+ assert.equal(requests,2);assert.equal(p.get('retry-catalog').hidden,true);assert.equal(p.get('freshness').hidden,true);
+ assert.equal(p.focused(),'search');assert.equal(p.get('result-count').textContent,'0 programs');
+});
+test('location lookup retry reuses manual input and failed shard retry preserves center',async()=>{
+ let attempts=0;
+ const p=page({},url=>url==='events.json'?new Promise(()=>{}):++attempts===1?Promise.reject(Error('offline')):Promise.resolve(json({zips:{'08873':[40.5,-74.5]},cities:[]})));
+ p.get('area').value='nearby';p.get('area').onchange();p.get('location-input').value='08873';
+ await p.get('location-form').requestSubmit();assert.equal(p.get('retry-location').hidden,false);
+ p.get('retry-location').onclick();await flush();
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);assert.equal(p.get('retry-location').hidden,true);
+ p.run("nearbyPartial=true;locationRetry='nearby';loadNearby=async request=>{if(request===locationRequest){nearbyPartial=false;locationRetry='';renderLocationStatus();}};renderLocationStatus();");
+ p.get('retry-location').onclick();await flush();
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);assert.equal(p.get('retry-location').hidden,true);
+});
+test('national and online tabs do not claim that their results use the radius',()=>{
+ const p=page();p.run("area.value='nearby';area.center=[40,-74];locationRetry='nearby';");
+ for(const [mode,expected] of [['central','Within 20 miles'],['national','ISNA & ICNA events are nationwide.'],['online','Online events are not limited by location.'],['jummah','Within 20 miles']]) {
+  p.run(`mode.value='${mode}';renderLocationStatus()`);
+  assert.ok(p.get('location-status').textContent.startsWith(expected));
+  assert.equal(p.get('retry-location').hidden,['national','online'].includes(mode));
+ }
+});
+test('expiry lifecycle preserves unchanged card identity, open details and keyboard focus',()=>{
+ const p=page();
+ p.run(`const NativeDate=Date;let clock=Date.parse('2026-12-02T14:00:00Z');
+ Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}};
+ const fixture={title:'Family night',organizer:'Fixture mosque',venue:'Hall',city:'Somerset',state:'NJ',kind:'local',tz:'America/New_York',source_id:'fixture',url:'https://example.org/event',start:'2026-12-02',end:'2026-12-02',time:'10 AM',checked:'2026-12-02T13:00:00Z',note:'Bring a book.'};
+ catalog={events:[{...fixture,id:'one',expires_at:'2026-12-02T14:01:00Z'}, {...fixture,id:'two',title:'Study circle',expires_at:'2026-12-02T15:00:00Z'}],sources:[]};render();`);
+ const cards=()=>p.get('events').children.filter(node=>node.tagName==='article');
+ assert.equal(cards().length,2);
+ const retained=cards()[1],details=retained.children.find(node=>node.tagName==='details'),link=retained.children.find(node=>node.tagName==='a');
+ details.open=true;link.focus();p.dispatch('interval');assert.equal(cards()[1],retained);
+ p.run("clock=Date.parse('2026-12-02T14:02:00Z')");
+ p.document.visibilityState='hidden';p.dispatch('interval');assert.equal(cards().length,2);
+ p.document.visibilityState='visible';p.dispatch('visibilitychange');assert.equal(cards().length,1);
+ assert.equal(cards()[0],retained);assert.equal(details.open,true);assert.equal(p.document.activeElement,link);
+ p.run("clock=Date.parse('2026-12-02T15:01:00Z')");p.dispatch('focus');
+ assert.equal(cards().length,0);assert.equal(p.document.activeElement,p.get('events'));assert.equal(p.get('result-count').textContent,'0 programs');
+});
+
+test('body-read timeout ignores a late response after catalog retry succeeds',async()=>{
+ let finishBody,requests=0;
+ const p=page({},()=>++requests===1?Promise.resolve({ok:true,arrayBuffer:()=>new Promise(resolve=>{finishBody=resolve;})}):Promise.resolve(json({version:2,events:[],sources:[]})));
+ await flush();p.timeout(15000);await flush();
+ await p.get('retry-catalog').onclick();assert.equal(p.get('result-count').textContent,'0 programs');
+ finishBody(new TextEncoder().encode('{"version":1}').buffer);await flush();
+ assert.equal(p.run('catalog.version'),2);assert.equal(p.get('retry-catalog').hidden,true);assert.equal(p.run('loadFailed'),false);
 });

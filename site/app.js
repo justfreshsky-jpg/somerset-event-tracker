@@ -21,9 +21,10 @@ for (const tab of tabs) {
     selectMode(tabs[index].dataset.mode); tabs[index].focus();
   };
 }
-let catalog = null, loadFailed = false, shown = 12;
+let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
+let renderedPrograms = '', renderedCards = new Map();
 const area = {value:'central', center:null, label:'', approximate:false};
-let locationData, locationRequest=0, locationMessage='', nearbyPartial=false, nearbyRevision=0;
+let locationData, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false, nearbyRevision=0;
 const loadedStates=new Set();
 
 function node(tag, text, className) {
@@ -43,6 +44,13 @@ function dateText(date) {
   return new Date(date + 'T12:00:00Z').toLocaleDateString(locale(), {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 }
 
+function matchingPrograms(now = new Date()) {
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language, town:get('town').value, audience:get('audience').value, area:area.value, center:area.center});
+  return Tracker.groupPrograms(dated.filter(event =>
+    (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
+    (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
+}
+
 function render() {
   if (!catalog) return;
   const now = new Date();
@@ -56,10 +64,10 @@ function render() {
   get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Within 20 miles') + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
   renderLocationStatus();
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language, town:get('town').value, audience:get('audience').value, area:area.value, center:area.center});
-  const events = Tracker.groupPrograms(dated.filter(event =>
-    (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
-    (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
+  const events = matchingPrograms(now);
+  renderedPrograms = JSON.stringify(events);
+  const activeCardControl = box.contains(document.activeElement) ? document.activeElement : null;
+  const nextCards = new Map();
 
   get('result-count').textContent = events.length + (language === 'ur' ? ' پروگرام' : language === 'ar' ? ' فعالية' : language === 'tr' ? ' etkinlik' : events.length === 1 ? ' program' : ' programs');
   box.replaceChildren();
@@ -69,6 +77,9 @@ function render() {
     if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
     const source = catalog.sources.find(item => item.id === event.source_id);
     const verification = {last_success: event.checked || source?.last_success};
+    const key = language + JSON.stringify([event, verification.last_success]);
+    const existing = renderedCards.get(key);
+    if (existing) { nextCards.set(key, existing); box.append(existing); continue; }
     const card = node('article', '', 'event');
     card.append(node('p', event.organizer, 'mosque-name original'));
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
@@ -116,6 +127,7 @@ function render() {
       }
       card.append(dates);
     }
+    nextCards.set(key, card);
     box.append(card);
   }
   if (!events.length) {
@@ -130,7 +142,16 @@ function render() {
     }
     box.append(empty);
   }
+  renderedCards = nextCards;
+  if (activeCardControl) (activeCardControl.isConnected ? activeCardControl : box).focus({preventScroll:true});
 }
+
+function recheckExpiry() {
+  if (catalog && document.visibilityState !== 'hidden' && JSON.stringify(matchingPrograms()) !== renderedPrograms) render();
+}
+document.addEventListener('visibilitychange', recheckExpiry);
+window.addEventListener('focus', recheckExpiry);
+setInterval(recheckExpiry, 60000);
 
 function renderSources() {
   const sources = get('sources');
@@ -180,20 +201,33 @@ get('clear').onclick = clearFilters;
 get('show-more').onclick = () => { shown += 12; render(); if(get('show-more').hidden) box.focus(); };
 
 function renderLocationStatus() {
-  get('location-status').textContent = locationMessage ? t(locationMessage) : area.center
+  const independentScope = ['national','online'].includes(mode.value);
+  get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
+  get('location-status').textContent = area.value === 'nearby' && independentScope
+    ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
+    : locationMessage ? t(locationMessage) : area.center
     ? t('Within 20 miles') + ' · ' + (area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
     : area.value === 'nearby' ? t('Enter a city and state or ZIP, or use your location.') : '';
 }
 async function jsonFile(path, limit=2000000, hash) {
-  const response=await fetch(path,{cache:'no-cache'});
-  if(!response.ok) throw Error('Unavailable');
-  const bytes=await response.arrayBuffer();
-  if(bytes.byteLength>limit) throw Error('Too large');
-  if(hash) {
-    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
-    if(digest!==hash) throw Error('Revision mismatch');
-  }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => { controller.abort(); reject(Error('Request timed out')); }, 15000);
+  });
+  try {
+    return await Promise.race([timeout, (async () => {
+      const response=await fetch(path,{cache:'no-cache',signal:controller.signal});
+      if(!response.ok) throw Error('Unavailable');
+      const bytes=await response.arrayBuffer();
+      if(bytes.byteLength>limit) throw Error('Too large');
+      if(hash) {
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+        if(digest!==hash) throw Error('Revision mismatch');
+      }
+      return JSON.parse(new TextDecoder().decode(bytes));
+    })()]);
+  } finally { clearTimeout(timer); }
 }
 async function loadNearby(request) {
   if(!catalog || !area.center) return;
@@ -218,7 +252,7 @@ async function loadNearby(request) {
       } catch { partial=true; }
     }
   } catch { partial=true; }
-  if(request===locationRequest) {nearbyPartial=partial;updateFilters();}
+  if(request===locationRequest) {nearbyPartial=partial;locationRetry=partial?'nearby':'';updateFilters();}
 }
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;
@@ -226,13 +260,13 @@ function setCenter(coords,label,approximate,request) {
   get('town').value='all';updateFilters();renderLocationStatus();loadNearby(request);
 }
 get('area').onchange=()=>{
-  locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';nearbyPartial=false;
+  locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
   get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();renderLocationStatus();
   if(area.value==='nearby') get('location-input').focus();else get('location-input').value='';
 };
 function beginLocation(message) {
-  const request=++locationRequest;area.center=null;area.label='';nearbyPartial=false;
+  const request=++locationRequest;area.center=null;area.label='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
   locationMessage=message;updateFilters();renderLocationStatus();return request;
 }
@@ -244,7 +278,13 @@ get('location-form').onsubmit=async event=>{
     if(request!==locationRequest) return;
     if(matches.length!==1) {locationMessage=matches.length ? 'More than one place matches. Please use a ZIP.' : 'Location not found. Use a five-digit ZIP or city, state abbreviation.';renderLocationStatus();return;}
     setCenter(matches[0].coords,matches[0].label,true,request);
-  } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';renderLocationStatus();}}
+  } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';locationRetry='lookup';renderLocationStatus();}}
+};
+get('retry-location').onclick=()=>{
+  const action=locationRetry;locationRetry='';renderLocationStatus();
+  get('location-input').focus();
+  if(action==='lookup') get('location-form').requestSubmit();
+  else if(action==='nearby') loadNearby(++locationRequest);
 };
 get('use-location').onclick=()=>{
   const request=beginLocation('Finding your location…');
@@ -293,26 +333,38 @@ function renderLoadError() {
   get('freshness').textContent = t('The catalog could not load. Please try again shortly.');
   get('freshness').classList.add('warning');
   box.replaceChildren(node('p', t('Event information is temporarily unavailable. Please check your organizer directly.'), 'empty'));
+  get('retry-catalog').hidden = false;
 }
 
-fetch('events.json', {cache: 'no-cache'}).then(response => {
-  if (!response.ok) throw Error('Catalog unavailable');
-  return response.json();
-}).then(data => {
-  if (data.version !== 2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Unexpected catalog');
-  catalog = data;
-  for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
-  for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
-    const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
+async function loadCatalog() {
+  if (catalogLoading) return;
+  catalogLoading = true; loadFailed = false;
+  const retry = get('retry-catalog'), retryHadFocus = document.activeElement === retry;
+  retry.disabled = true;
+  get('freshness').hidden = false;
+  get('freshness').classList.remove('warning');
+  get('freshness').textContent = t('Checking the event catalog…');
+  try {
+    const data = await jsonFile('events.json', 8000000);
+    if (data.version !== 2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Unexpected catalog');
+    catalog = data;
+    for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
+    for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
+      const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
+    }
+    applyLanguage();
+    renderSources();
+    updateFilters();
+    retry.hidden = true;
+    if(area.center) loadNearby(locationRequest);
+  } catch {
+    loadFailed = true;
+    renderLoadError();
+  } finally {
+    catalogLoading = false; retry.disabled = false;
+    if (retryHadFocus && (document.activeElement === retry || document.activeElement === document.body))
+      (loadFailed ? retry : get('search')).focus();
   }
-  for (const label of [...new Set(data.events.map(Tracker.organizerKey))].sort()) {
-    const option = node('option', label); option.value = label; get('organizer').append(option);
-  }
-  applyLanguage();
-  renderSources();
-  updateFilters();
-  if(area.center) loadNearby(locationRequest);
-}).catch(() => {
-  loadFailed = true;
-  renderLoadError();
-});
+}
+get('retry-catalog').onclick = loadCatalog;
+loadCatalog();

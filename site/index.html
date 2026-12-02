@@ -28,6 +28,7 @@
         <p id="location-help" data-i18n>20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.</p>
       </div>
       <p id="location-status" role="status" aria-live="polite"></p>
+      <button id="retry-location" type="button" hidden data-i18n>Try again</button>
     </div>
     <nav id="mode" class="event-tabs" role="tablist" aria-label="Browse events">
       <button id="tab-central" type="button" role="tab" aria-controls="events" aria-selected="true" tabindex="0" data-mode="central" data-i18n>Events</button>
@@ -47,6 +48,7 @@
     </div></details>
   </section>
   <div id="freshness" class="status" role="status" data-i18n>Checking the event catalog…</div>
+  <button id="retry-catalog" type="button" hidden data-i18n>Try again</button>
   <div class="result-heading"><h2 id="view-title" data-i18n>Around Central Jersey</h2><span id="result-count" role="status" aria-live="polite" aria-atomic="true"></span></div>
   <p id="view-note" hidden></p>
   <section id="events" role="tabpanel" aria-labelledby="tab-central" tabindex="0" aria-label="Event results" data-i18n>Loading events…</section>
@@ -67,7 +69,7 @@
 
 <script src="location.js?v=20261201-nearby"></script>
 <script src="filters.js?v=20261202-search"></script>
-<script src="i18n.js?v=20261202-location"></script>
-<script src="app.js?v=20261202-location"></script>
+<script src="i18n.js?v=20261202-recovery"></script>
+<script src="app.js?v=20261202-recovery"></script>
 </body>
 </html>

@@ -44,3 +44,16 @@ test('event titles and notes follow selection with safe original fallback',()=>{
  assert.equal(vm.runInContext("eventText(event,'note')",context),'Bring a book.');
  assert.equal(context.event.url,'https://example.org/event');
 });
+
+test('retry and independent scope wording are available in all four languages',()=>{
+ const {context}=load('en');
+ for(const message of ['Try again','ISNA & ICNA events are nationwide.','Online events are not limited by location.']) {
+  context.message=message;
+  for(const lang of ['en','tr','ar','ur']) {
+   vm.runInContext(`language='${lang}'`,context);
+   const translated=vm.runInContext('t(message)',context);
+   assert.equal(typeof translated,'string');assert.ok(translated.length);
+   if(lang==='en')assert.equal(translated,message);else assert.notEqual(translated,message);
+  }
+ }
+});
