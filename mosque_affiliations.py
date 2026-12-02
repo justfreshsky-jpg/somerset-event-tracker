@@ -1,6 +1,6 @@
 """Evidence-based mosque scope. Unknown does not mean an excluded affiliation."""
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,13 +12,15 @@ REGISTRY = json.loads((Path(__file__).parent / 'data/mosque-affiliations.json').
 ORGANIZERS = json.loads((Path(__file__).parent / 'data/organizer-profiles.json').read_text())['organizers']
 
 
-def organizer_profile(event):
+def organizer_profile(event, now=None):
     """Return only a checked-in profile; a discovery row cannot classify itself."""
     if excluded(event):
         return None
     source_id = event.get('source_id')
     host = (urlsplit(event.get('source_url', '')).hostname or '').removeprefix('www.')
     for profile in ORGANIZERS:
+        if not approved(profile, now):
+            continue
         if source_id in profile['source_ids']:
             return profile
         if source_id != 'daily-discovery' or host != profile['official_host']:
@@ -37,12 +39,57 @@ def organizer_profile(event):
 def approved(profile, now=None):
     now = now or datetime.now(timezone.utc)
     try:
-        reviewed = datetime.fromisoformat(profile['reviewed_at']).replace(tzinfo=timezone.utc)
+        if not isinstance(profile['reviewed_at'], str) or not isinstance(profile['expires_at'], str):
+            return False
+        reviewed = datetime.fromisoformat(profile['reviewed_at'])
+        reviewed = reviewed.replace(tzinfo=timezone.utc) if reviewed.tzinfo is None else reviewed.astimezone(timezone.utc)
         expiry = datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00'))
-        return (profile['approval_state'] == 'approved' and reviewed <= now < expiry
-                and (expiry - reviewed).days <= 90)
+        return (profile['approval_state'] == 'approved' and expiry.tzinfo is not None
+                and reviewed <= now < expiry <= reviewed + timedelta(days=90))
     except (KeyError, TypeError, ValueError):
         return False
+
+
+# These adapters have no approved organizer mapping. Their existing event output
+# already fails the publication gate; holding them is not a recovered source read.
+HELD_SOURCES = {'ummah-nj', 'alfalah-community', 'freehaven-community'}
+
+
+def source_state(source_id, now):
+    """Required obligations survive expired or malformed formerly approved data."""
+    if source_id in HELD_SOURCES or excluded({'source_id': source_id}):
+        return 'held'
+    if source_id == 'daily-discovery':
+        return 'approved'  # Each candidate still needs its own current approval.
+    profiles = [p for p in REGISTRY['mosques'] + ORGANIZERS if source_id in p['source_ids']]
+    if source_id == 'community-discovery':
+        profiles = [p for p in REGISTRY['mosques'] if p['id'] in {'mcmc', 'mcnj'}]
+        if len(profiles) != 2:
+            return 'unknown'
+    if not profiles:
+        return 'unknown'
+    if all(approved(p, now) for p in profiles):
+        return 'approved'
+    if any(p.get('approval_state') == 'approved' and not approved(p, now) for p in profiles):
+        return 'expired_or_invalid'
+    if all(p.get('approval_state') in {'pending', 'rejected'} for p in profiles):
+        return 'held'
+    return 'unknown'
+
+
+def publication_sources(sources, now):
+    return [source for source in sources if source_state(source['id'], now) != 'held']
+
+
+def read_approved_source(source_id, now, fetcher):
+    if source_state(source_id, now) != 'approved':
+        raise ValueError('Organizer approval unavailable')
+    return fetcher(source_id, now)
+
+
+def approved_roster(roster, now):
+    identities = {p['id'] for p in REGISTRY['mosques'] if approved(p, now)}
+    return [mosque for mosque in roster if mosque['id'] in identities]
 
 
 def evidence(event, now=None):
@@ -63,11 +110,24 @@ def evidence(event, now=None):
 def apply(catalog, now=None):
     kept = []
     for event in catalog['events']:
-        if not excluded(event) and (organizer_profile(event) or (evidence(event, now) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
+        if not excluded(event) and (organizer_profile(event, now) or (evidence(event, now) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
             # Eligibility evidence stays in the publisher, including on fallback
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)
             event.pop('affiliation_label', None)
+            if 'expires_at' in event:
+                profile = organizer_profile(event, now)
+                if profile is None:
+                    key = evidence(event, now)
+                    profile = next(p for p in REGISTRY['mosques'] if p['id'] == key)
+                try:
+                    expiry = min(datetime.fromisoformat(event['expires_at'].replace('Z', '+00:00')),
+                                 datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00')))
+                    if expiry <= (now or datetime.now(timezone.utc)):
+                        continue
+                    event['expires_at'] = expiry.isoformat()
+                except (AttributeError, TypeError, ValueError):
+                    continue
             kept.append(event)
     catalog['events'] = kept
     catalog.pop('mosque_scope', None)

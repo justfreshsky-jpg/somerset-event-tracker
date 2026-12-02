@@ -98,7 +98,10 @@ def normalize(event, source, checked):
         limit_day = min(last, date.fromisoformat(result.get('validUntil', last.isoformat())))
         end_boundary = datetime.combine(limit_day + timedelta(days=1), datetime.min.time(), ZoneInfo(tz)).astimezone(timezone.utc)
         result['verified_at'] = verified.isoformat()
-        result['expires_at'] = min(verified + timedelta(days=7), end_boundary).isoformat()
+        expiry = min(verified + timedelta(days=7), end_boundary)
+        if event.get('expires_at'):
+            expiry = min(expiry, stamp(event['expires_at']))
+        result['expires_at'] = expiry.isoformat()
     if kind == "jummah" and "validUntil" not in result:
         raise ValueError("Friday times need an explicit validity date")
     identity = str(event.get("id") or "|".join(str(result[k]) for k in
@@ -326,7 +329,9 @@ def main():
     from public_sources import SOURCES, fetch_events
     now = datetime.now(timezone.utc)
     previous, live_available = previous_catalogs()
-    catalog = build_catalog(SOURCES, fetch_events, previous, now)
+    from mosque_affiliations import publication_sources, read_approved_source, approved_roster
+    sources = publication_sources(SOURCES, now)
+    catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_events), previous, now)
     from cloud_discovery import REPORT
     catalog['discovery'] = dict(REPORT)
     if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
@@ -336,7 +341,7 @@ def main():
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     from central_mosques import MOSQUES
-    catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in MOSQUES]
+    catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in approved_roster(MOSQUES, now)]
     coverage(catalog, previous)
     from mosque_coverage import review
     from public_sources import read_public

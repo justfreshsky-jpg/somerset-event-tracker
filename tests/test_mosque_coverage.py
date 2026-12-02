@@ -23,9 +23,10 @@ class CoverageTests(unittest.TestCase):
  def test_social_login_is_not_complete_coverage(self):
   result=inspect('https://www.facebook.com/example',lambda u:'Log in to Facebook')
   self.assertEqual(result['status'],'limited_social_access')
- def test_all_roster_entries_get_receipts_without_making_directory_verified(self):
+ def test_approved_roster_receipts_do_not_make_directory_verified(self):
   m=dict(M,url='https://www.zabihah.com/mosques/example',program_rules=[])
-  with patch('mosque_coverage.MOSQUES',[m]):
+  profile={'id':'example','approval_state':'approved','reviewed_at':'2026-11-30','expires_at':'2027-02-28T00:00:00Z'}
+  with patch('mosque_coverage.MOSQUES',[m]), patch('mosque_affiliations.REGISTRY',{'mosques':[profile]}):
    result=review(NOW,lambda u:'Mosque directory')
   self.assertEqual(result['mosques_reviewed'],1)
   self.assertFalse(result['mosques'][0]['official_site_identified'])

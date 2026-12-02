@@ -10,7 +10,10 @@
         "icna-national"
       ],
       "official_host": "icnaconvention.org",
-      "identity_url": "https://icnaconvention.org/"
+      "identity_url": "https://icnaconvention.org/",
+      "approval_state": "approved",
+      "reviewed_at": "2026-11-30",
+      "expires_at": "2027-02-28T00:00:00Z"
     },
     {
       "id": "icna",
@@ -20,7 +23,10 @@
         "icna"
       ],
       "official_host": "icna.org",
-      "identity_url": "https://icna.org/"
+      "identity_url": "https://icna.org/",
+      "approval_state": "approved",
+      "reviewed_at": "2026-11-30",
+      "expires_at": "2027-02-28T00:00:00Z"
     },
     {
       "id": "icna-georgia",
@@ -30,7 +36,10 @@
         "icna-georgia"
       ],
       "official_host": "icnaga.org",
-      "identity_url": "https://icnaga.org/"
+      "identity_url": "https://icnaga.org/",
+      "approval_state": "approved",
+      "reviewed_at": "2026-11-30",
+      "expires_at": "2027-02-28T00:00:00Z"
     },
     {
       "id": "isna",
@@ -40,7 +49,10 @@
         "isna"
       ],
       "official_host": "isna.net",
-      "identity_url": "https://isna.net/upcoming-events"
+      "identity_url": "https://isna.net/upcoming-events",
+      "approval_state": "approved",
+      "reviewed_at": "2026-11-30",
+      "expires_at": "2027-02-28T00:00:00Z"
     }
   ]
 }
