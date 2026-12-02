@@ -23,7 +23,7 @@ for (const tab of tabs) {
 }
 let catalog = null, loadFailed = false, shown = 12;
 const area = {value:'central', center:null, label:'', approximate:false};
-let locationData, locationRequest=0, locationMessage='', nearbyPartial=false;
+let locationData, locationRequest=0, locationMessage='', nearbyPartial=false, nearbyRevision=0;
 const loadedStates=new Set();
 
 function node(tag, text, className) {
@@ -200,14 +200,17 @@ async function loadNearby(request) {
   let partial=false;
   try {
     const index=await jsonFile('catalog-index.json',100000);
-    if(index.version!==1 || !Array.isArray(index.states) || index.states.length>51) throw Error('Invalid index');
+    if(request!==locationRequest || area.value!=='nearby') return;
+    const revision=Date.parse(index.generated_at), baseRevision=Date.parse(catalog.generated_at);
+    if(index.version!==1 || !Array.isArray(index.states) || index.states.length>51 || !Number.isFinite(revision) || !Number.isFinite(baseRevision) || revision<Math.max(baseRevision,nearbyRevision) || revision>Date.now()+300000) throw Error('Invalid index');
+    nearbyRevision=revision;
     for(const entry of index.states) {
       if(!/^[A-Z]{2}$/.test(entry.state) || entry.url!=='catalog/us-'+entry.state+'.json' || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error('Invalid shard');
       if(request!==locationRequest || area.value!=='nearby') return;
       if(!Nearby.intersects(area.center,entry.bounds) || loadedStates.has(entry.sha256)) continue;
       try {
         const data=await jsonFile(entry.url,2000000,entry.sha256);
-        if(data.version!==2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Invalid catalog');
+        if(data.version!==2 || data.generated_at!==index.generated_at || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Invalid catalog');
         if(request!==locationRequest || area.value!=='nearby') return;
         catalog.events=[...new Map([...catalog.events.filter(event=>event.state!==entry.state || event.kind==='online'),...data.events].map(event=>[event.id,event])).values()];
         catalog.sources=[...new Map([...catalog.sources,...data.sources].map(source=>[source.id,source])).values()];
@@ -227,9 +230,12 @@ get('area').onchange=()=>{
   get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();
   if(area.value==='nearby') get('location-input').focus();else get('location-input').value='';
 };
+function beginLocation(message) {
+  const request=++locationRequest;area.center=null;area.label='';nearbyPartial=false;
+  locationMessage=message;updateFilters();renderLocationStatus();return request;
+}
 get('location-form').onsubmit=async event=>{
-  event.preventDefault();const request=++locationRequest;
-  locationMessage='Finding your area…';renderLocationStatus();
+  event.preventDefault();const request=beginLocation('Finding your area…');
   try {
     locationData ||= await jsonFile('location-data.json',4000000);
     const matches=Nearby.lookup(locationData,get('location-input').value);
@@ -239,7 +245,7 @@ get('location-form').onsubmit=async event=>{
   } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';renderLocationStatus();}}
 };
 get('use-location').onclick=()=>{
-  const request=++locationRequest;locationMessage='Finding your location…';renderLocationStatus();
+  const request=beginLocation('Finding your location…');
   const failed=()=>{if(request===locationRequest){locationMessage='Location unavailable. Please enter a city and state or ZIP.';renderLocationStatus();get('location-input').focus();}};
   if(!navigator.geolocation) return failed();
   navigator.geolocation.getCurrentPosition(position=>setCenter([position.coords.latitude,position.coords.longitude],'',position.coords.accuracy>1609,request),failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
