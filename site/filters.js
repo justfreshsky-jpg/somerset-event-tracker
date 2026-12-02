@@ -15,7 +15,7 @@
   }
 
   function searchText(value) {
-    return String(value || '').toLocaleLowerCase('en-US').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+    return String(value || '').toLocaleLowerCase('en-US').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ـ/g, '').replace(/ı/g, 'i').replace(/ی/g, 'ي').replace(/ک/g, 'ك');
   }
   const aliases = {'Islamic Society of Central Jersey':'ISCJ', 'Muslim Center of Middlesex County':'MCMC', 'Muslim Center of Greater Princeton':'MCGP', 'Islamic Center of East Brunswick':'ICEB', 'Muslim Community of New Jersey':'MCNJ', 'New Brunswick Islamic Center':'NBIC', 'Islamic Society of Basking Ridge':'ISBR'};
   const audienceRules = {'Children':/\bchildren|\bkids|middle school|junior/i, 'Youth':/\byouth|\bteen|high school/i, 'Women':/\bwomen|\bladies|\bsisters|\bgirls/i, 'Men':/\bmen[’'s]*\b|\bbrothers|\bboys/i, 'Families':/\bfamil(?:y|ies)\b/i, 'Seniors':/\bseniors?\b/i};
@@ -39,7 +39,7 @@
       if (nearby) {
         if (!location || !location.validCoords(options.center) || event.kind === 'online' || location.miles(options.center,event.coords) > location.radiusMiles) return false;
       } else if (!relevant(event)) return false;
-      const haystack=searchText([event.title, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));
+      const haystack=searchText([event.title, event.note, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));
       if (query && !query.split(/\s+/).every(word=>haystack.includes(word))) return false;
       if (options.town && options.town !== 'all' && event.city !== options.town) return false;
       if (options.audience && options.audience !== 'all' && !audiences(event).includes(options.audience)) return false;

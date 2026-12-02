@@ -77,8 +77,28 @@ and [Pages action API](https://github.com/actions/deploy-pages/blob/v4/src/inter
 ## Public data contract
 
 `refresh.py` reads approved adapters and independently verifies discovery evidence.
-`translate_events.py` translates only public text, using the existing pinned local
-model and exact-text cache. Failure retains original text and source links.
+`translate_events.py` translates only public titles and notes during publication.
+Reviewed exact-text phrases take precedence, then a validated cache, then pinned
+local M2M100. Turkish and Arabic have a lazily loaded Marian fallback when the
+primary fails or changes protected facts. Urdu keeps M2M100 and original text:
+the tested Marian Urdu and small Qwen candidates produced incorrect wording and
+were not enabled. This is model redundancy, not three independent hosted services.
+No API key, hosted inference request, visitor query, or private NUI content is used.
+
+Cached and generated outputs must preserve digits, weekdays, acronyms, source URLs
+and cancellation indicators, contain the expected script, and differ from untranslated
+source text. These checks cannot prove semantic accuracy. Version-controlled reviewed
+phrases allow deliberate translations of acronyms and written-out numerals. Cache keys
+include exact source text, language and model revisions. Translation has a shared
+12-minute soft budget and a 13-minute process limit; a failed or hung worker falls
+back to reviewed/cached/original text so fresh event publication can continue.
+Original facts and source links are never replaced by generated facts.
+
+The enabled fallback smoke check used four public phrases per language on a Mac mini
+CPU (model loads approximately 8 seconds Turkish / 5 seconds Arabic, inference under
+one second per language). It is not a native-speaker quality certification or a GitHub
+runner capacity benchmark. The Arabic Friday omission was rejected by the weekday
+check. See [model attribution and limits](MODEL-NOTICES.md).
 `catalog_export.py` then writes:
 
 - `events.json`: version 2 compatible Central Jersey plus approved ISNA/ICNA projection;

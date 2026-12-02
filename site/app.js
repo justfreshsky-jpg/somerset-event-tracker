@@ -223,15 +223,17 @@ async function loadNearby(request) {
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;
   Object.assign(area,{center:coords,label,approximate});locationMessage='';
-  get('town').value='all';updateFilters();loadNearby(request);
+  get('town').value='all';updateFilters();renderLocationStatus();loadNearby(request);
 }
 get('area').onchange=()=>{
   locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';nearbyPartial=false;
-  get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();
+  get('use-location').disabled=false;
+  get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();renderLocationStatus();
   if(area.value==='nearby') get('location-input').focus();else get('location-input').value='';
 };
 function beginLocation(message) {
   const request=++locationRequest;area.center=null;area.label='';nearbyPartial=false;
+  get('use-location').disabled=false;
   locationMessage=message;updateFilters();renderLocationStatus();return request;
 }
 get('location-form').onsubmit=async event=>{
@@ -246,9 +248,36 @@ get('location-form').onsubmit=async event=>{
 };
 get('use-location').onclick=()=>{
   const request=beginLocation('Finding your location…');
-  const failed=()=>{if(request===locationRequest){locationMessage='Location unavailable. Please enter a city and state or ZIP.';renderLocationStatus();get('location-input').focus();}};
-  if(!navigator.geolocation) return failed();
-  navigator.geolocation.getCurrentPosition(position=>setCenter([position.coords.latitude,position.coords.longitude],'',position.coords.accuracy>1609,request),failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
+  get('use-location').disabled=true;
+  let settled=false;
+  // Permission decisions can take longer than the position-acquisition timeout.
+  // Restore controls without discarding a visitor's later permission grant.
+  const timeout=setTimeout(()=>{
+    if(!settled && request===locationRequest){
+      get('use-location').disabled=false;
+      locationMessage='Still waiting for location. You can enter a city or ZIP instead.';
+      renderLocationStatus();
+    }
+  },12000);
+  const failed=error=>{if(!settled && request===locationRequest){
+    settled=true;clearTimeout(timeout);
+    get('use-location').disabled=false;
+    locationMessage=error?.code===1 ? 'Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.'
+      : error?.code===3 ? 'Location took too long. Try again or enter a city or ZIP.'
+      : 'Location unavailable. Check device Location Services, or enter a city or ZIP.';
+    renderLocationStatus();get('location-input').focus();
+  }};
+  if(!navigator.geolocation || globalThis.isSecureContext===false) return failed();
+  try {
+    navigator.geolocation.getCurrentPosition(position=>{
+      if(settled || request!==locationRequest) return;
+      const coords=[position?.coords?.latitude,position?.coords?.longitude];
+      if(!Nearby.validCoords(coords)) return failed();
+      settled=true;clearTimeout(timeout);
+      get('use-location').disabled=false;
+      setCenter(coords,'',position.coords.accuracy>1609,request);
+    },failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
+  } catch { failed(); }
 };
 
 get('language').onchange = () => {

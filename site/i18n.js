@@ -489,6 +489,27 @@ Object.assign(Urdu, {
   "Location unavailable. Please enter a city and state or ZIP.": "مقام دستیاب نہیں۔ براہ کرم شہر اور ریاست یا ZIP درج کریں۔",
   "No verified listings available here yet": "یہاں ابھی تصدیق شدہ تقریبات دستیاب نہیں"
 });
+Object.assign(Turkish, {
+  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "İzin sorulmuyor mu? Tarayıcınızın bu siteye ait ayarlarında Konum iznini açın veya şehir ya da posta kodu girin.",
+  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "Konum izni engellenmiş. Tarayıcınızın bu siteye ait ayarlarında Konum iznini açın veya şehir ya da posta kodu girin.",
+  "Location took too long. Try again or enter a city or ZIP.": "Konum alınması çok uzun sürdü. Yeniden deneyin veya şehir ya da posta kodu girin.",
+  "Location unavailable. Check device Location Services, or enter a city or ZIP.": "Konum alınamadı. Cihazınızın Konum Servislerini kontrol edin veya şehir ya da posta kodu girin."
+});
+Object.assign(Arabic, {
+  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "لم يظهر طلب الإذن؟ اسمح بالموقع لهذا الموقع في إعدادات المتصفح، أو أدخل المدينة أو الرمز البريدي.",
+  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "إذن الموقع محظور. اسمح بالموقع لهذا الموقع في إعدادات المتصفح، أو أدخل المدينة أو الرمز البريدي.",
+  "Location took too long. Try again or enter a city or ZIP.": "استغرق تحديد الموقع وقتًا طويلًا. حاول مجددًا أو أدخل المدينة أو الرمز البريدي.",
+  "Location unavailable. Check device Location Services, or enter a city or ZIP.": "الموقع غير متاح. تحقق من خدمات الموقع في جهازك، أو أدخل المدينة أو الرمز البريدي."
+});
+Object.assign(Urdu, {
+  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "اجازت نہیں پوچھی گئی؟ براؤزر کی اس سائٹ کی ترتیبات میں مقام کی اجازت دیں، یا شہر یا ZIP درج کریں۔",
+  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "مقام کی اجازت بند ہے۔ براؤزر کی اس سائٹ کی ترتیبات میں مقام کی اجازت دیں، یا شہر یا ZIP درج کریں۔",
+  "Location took too long. Try again or enter a city or ZIP.": "مقام معلوم کرنے میں زیادہ وقت لگا۔ دوبارہ کوشش کریں یا شہر یا ZIP درج کریں۔",
+  "Location unavailable. Check device Location Services, or enter a city or ZIP.": "مقام دستیاب نہیں۔ اپنے آلے کی لوکیشن سروسز دیکھیں، یا شہر یا ZIP درج کریں۔"
+});
+Object.assign(Turkish, {"Still waiting for location. You can enter a city or ZIP instead.": "Konum hâlâ bekleniyor. Bunun yerine şehir veya posta kodu girebilirsiniz."});
+Object.assign(Arabic, {"Still waiting for location. You can enter a city or ZIP instead.": "ما زلنا ننتظر الموقع. يمكنك إدخال المدينة أو الرمز البريدي بدلًا من ذلك."});
+Object.assign(Urdu, {"Still waiting for location. You can enter a city or ZIP instead.": "ابھی مقام کا انتظار ہے۔ آپ اس کے بجائے شہر یا ZIP درج کر سکتے ہیں۔"});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);

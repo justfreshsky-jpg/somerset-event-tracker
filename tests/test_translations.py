@@ -1,5 +1,7 @@
 import copy
 import unittest
+from unittest.mock import patch
+import subprocess
 from translate_events import translate_catalog, chunks, LANGUAGES
 
 
@@ -11,7 +13,7 @@ class Translations(unittest.TestCase):
         calls = []
         def translate(text, lang):
             calls.append((text, lang))
-            return lang + ': ' + text
+            return {'tr': 'Aile: ', 'ar': 'عائلة: ', 'ur': 'خاندان: '}[lang] + text
         cache = translate_catalog(catalog, {}, translate)
         self.assertEqual(len(calls), 6)
         for result in catalog['events']:
@@ -51,3 +53,56 @@ class Translations(unittest.TestCase):
         translate_catalog(catalog, {}, lambda *args: self.fail('reviewed text'), reviewed=reviewed)
         self.assertEqual(catalog['events'][0]['translations']['ur']['title'], 'اتوار کی صبح')
         self.assertEqual(chunks('First sentence. Second sentence.'), ['First sentence.', 'Second sentence.'])
+
+    def test_cache_validation_cannot_bypass_fact_and_script_guards(self):
+        from translate_events import key
+        catalog = {'events': [{'title': 'Ages 5–14'}]}
+        cache = {key('Ages 5–14', 'tr'): '5–15 yaş',
+                 key('Ages 5–14', 'ar'): 'Ages 5–14',
+                 key('Ages 5–14', 'ur'): '   '}
+        active = translate_catalog(catalog, cache, lambda *args: (_ for _ in ()).throw(ValueError()))
+        self.assertEqual(active, {})
+        self.assertNotIn('translations', catalog['events'][0])
+        self.assertEqual(catalog['events'][0]['title'], 'Ages 5–14')
+
+    def test_model_failure_or_bad_facts_uses_bounded_language_fallback(self):
+        from translate_events import translator_chain
+        calls = []
+        def load(pair):
+            calls.append(pair)
+            return (lambda text, lang: '5–15 yaş') if pair is None else (lambda text, lang: '5–14 yaş')
+        translate = translator_chain(load, float('inf'))
+        self.assertEqual(translate('Ages 5–14', 'tr'), '5–14 yaş')
+        self.assertEqual(calls, [None, 'tr'])
+        self.assertEqual(translate('Ages 5–14', 'tr'), '5–14 yaş')
+        self.assertEqual(calls, [None, 'tr'])
+        with self.assertRaises(ValueError):
+            translator_chain(lambda _: self.fail('past deadline'), 0)('Hello', 'tr')
+        failed_loads = []
+        def broken(pair):
+            failed_loads.append(pair)
+            raise RuntimeError('unavailable model')
+        translate = translator_chain(broken, float('inf'))
+        for _ in range(2):
+            with self.assertRaises(ValueError): translate('Hello', 'ur')
+        self.assertEqual(failed_loads, [None])  # rejected Urdu backend stays disabled
+
+    def test_cancellation_links_and_reviewed_exceptions(self):
+        from translate_events import valid_translation
+        self.assertFalse(valid_translation('This event is cancelled.', 'Etkinlik bugün yapılacak.', 'tr'))
+        self.assertTrue(valid_translation('This event is cancelled.', 'Bu etkinlik iptal edilmiştir.', 'tr'))
+        self.assertFalse(valid_translation('Register.', 'Kayıt: https://invented.example/', 'tr'))
+        self.assertFalse(valid_translation('Family gathering', 'Family gathering', 'tr'))
+        self.assertFalse(valid_translation('Family gathering', 'اجتماع عائلي', 'tr'))
+        self.assertFalse(valid_translation('Ages 5–14', 'Ages ٥–١٤', 'ar'))
+        self.assertFalse(valid_translation('Family gathering', 'Family gathering،', 'ur'))
+        self.assertTrue(valid_translation('(GYM) Sisters Soccer', '(Spor salonu) Kadınlar için futbol', 'tr', reviewed=True))
+        self.assertFalse(valid_translation('Hello', '', 'ar', reviewed=True))
+
+    def test_hung_worker_keeps_publication_available_without_rerun(self):
+        import translate_events
+        for error in [subprocess.TimeoutExpired('worker', 780), subprocess.CalledProcessError(1, 'worker')]:
+            with patch.object(translate_events.subprocess, 'run', side_effect=error) as run, patch.object(translate_events, 'worker') as recover:
+                translate_events.main()
+                self.assertEqual(run.call_args.kwargs['timeout'], 780)
+                recover.assert_called_once_with(offline=True)
