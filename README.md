@@ -64,6 +64,16 @@ native automatic completion, complete required coverage and matching served byte
 Push/manual runs deploy but cannot establish unattended operation. Concurrency
 serializes publishers. No second publisher or paid runner is introduced.
 
+Pages deployment uses the upload action's artifact ID and verifies its exact run,
+attempt, commit and name through the run-scoped REST artifact list. It then makes
+one OIDC-authenticated Pages deployment request and polls that deployment for up
+to ten minutes. Automatic request retries are disabled. A missing artifact fails
+before creation; an ambiguous creation response or timeout requires reconciliation
+before another deployment. This avoids the separate Twirp artifact index lookup
+that failed after a successful upload. The implementation follows the official
+[upload output](https://github.com/actions/upload-pages-artifact/blob/v3/action.yml)
+and [Pages action API](https://github.com/actions/deploy-pages/blob/v4/src/internal/api-client.js).
+
 ## Public data contract
 
 `refresh.py` reads approved adapters and independently verifies discovery evidence.
