@@ -92,6 +92,7 @@ class DiscoveryTests(unittest.TestCase):
                 saved.append(update(previous or {})[0])
             with patch.dict(os.environ, env, clear=True), patch.object(c.sys, 'argv', ['cloud_collect.py']), \
                  patch.object(c, 'datetime', Clock), patch.object(c, 'api_client', return_value=api), \
+                 patch.object(c, 'load_approval_state'), \
                  patch.object(c, 'seeds', return_value=['https://example.org/']), \
                  patch.object(c.subprocess, 'run', side_effect=child) as collect, \
                  patch.object(c, 'publish_files', side_effect=publisher) as publish:

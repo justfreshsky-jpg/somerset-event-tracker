@@ -326,8 +326,10 @@ def coverage(catalog, previous):
 
 
 def main():
+    import organizer_approvals as approvals
     from public_sources import SOURCES, fetch_events
     now = datetime.now(timezone.utc)
+    approvals.install_remote(now)
     previous, live_available = previous_catalogs()
     from mosque_affiliations import publication_sources, read_approved_source, approved_roster
     sources = publication_sources(SOURCES, now)

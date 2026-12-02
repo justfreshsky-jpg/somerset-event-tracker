@@ -141,6 +141,7 @@ class CatalogTests(unittest.TestCase):
             original = json.dumps(self.build([dict(EVENT, title="Newer published event")])).encode()
             output.write_bytes(original)
             with patch("refresh.OUTPUT", output), patch("refresh.previous_catalogs", return_value=([old], False)), \
+                    patch("organizer_approvals.install_remote"), \
                     patch("public_sources.SOURCES", [SOURCE]), patch("public_sources.fetch_events", side_effect=OSError("unavailable")):
                 with self.assertRaisesRegex(RuntimeError, "preserving the published catalog"):
                     main()
@@ -151,6 +152,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "events.json"
             with patch("refresh.OUTPUT", output), patch("refresh.previous_catalogs", return_value=([], False)), \
+                    patch("organizer_approvals.install_remote"), \
                     patch("public_sources.SOURCES", [dict(SOURCE, id="nbic")]), patch("public_sources.fetch_events", return_value=[EVENT]), patch("mosque_coverage.review", return_value={"mosques_reviewed":37}):
                 main()
             result = json.loads(output.read_text())

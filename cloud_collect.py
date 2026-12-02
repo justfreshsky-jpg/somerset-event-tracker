@@ -75,7 +75,7 @@ def identity_roles(now):
     profiles = [p for p in REGISTRY['mosques'] + ORGANIZERS if p.get('approval_state') == 'approved']
     def fresh(value):
         try:
-            reviewed = datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+            reviewed = datetime.fromisoformat(value.replace('Z', '+00:00')).replace(tzinfo=timezone.utc)
             return 0 <= (now.date() - reviewed.date()).days <= 30
         except (TypeError, ValueError):
             return False
@@ -266,8 +266,14 @@ def proof(previous, run, env, now, result):
     return status, {'discovery.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n', 'discovery-batch.json': raw}
 
 
+def load_approval_state(now):
+    import organizer_approvals as approvals
+    approvals.apply(json.loads(approvals.LOCAL.read_text()), approvals.profiles(), now)
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--collect':
+        load_approval_state(datetime.now(timezone.utc))
         Path(sys.argv[2]).write_text(json.dumps(collect(seeds(datetime.now(timezone.utc)))))
         return
     from health_status import ApiError
@@ -293,6 +299,7 @@ def main():
     if day in previous.get('scheduled', {}):
         print('Original automatic discovery is already recorded.')
         return
+    load_approval_state(now)
     source_urls = seeds(now)
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'result.json'
