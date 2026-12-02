@@ -44,9 +44,9 @@ function render() {
   if (!catalog) return;
   const now = new Date();
   const titles = {central: t('Around Central Jersey'),
-    national: t('ISNA & ICNA gatherings'), online: t('Join online'), jummah: t('Central Jersey Jummah'), all: t('All listings for our community')};
+    national: t('ISNA & ICNA'), online: t('Join online'), jummah: t('Jummah'), all: t('All listings for our community')};
   const notes = {central: t('Selected mosque and community events in Central Jersey. No radius needed.'),
-    national: t('ISNA & ICNA gatherings open to visitors from Central Jersey.'),
+    national: t('ISNA & ICNA open to visitors from Central Jersey.'),
     online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
@@ -66,6 +66,7 @@ function render() {
     const source = catalog.sources.find(item => item.id === event.source_id);
     const verification = {last_success: event.checked || source?.last_success};
     const card = node('article', '', 'event');
+    card.append(node('p', event.organizer, 'mosque-name original'));
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
@@ -73,7 +74,7 @@ function render() {
     const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
     if(event.kind!=='jummah')card.append(node('p', t(Tracker.scheduleKind(event)), 'schedule-label'));
     card.append(node('p', where, 'where original'));
-    card.append(node('small', t('Registration, fees and age limits: check the source.'), 'where'));
+    card.append(node('small', t('Check registration and fees.'), 'where'));
     if (event.note) {
       const details = node('details');
       details.append(node('summary', t('Before you go')), node('p', eventText(event, 'note'), 'where original'));
@@ -82,7 +83,7 @@ function render() {
     if (language !== 'en') {
       const translated = event.translations?.[language];
       card.append(node('small', translated?.title && (!event.note || translated.note)
-        ? t('Automatic translation — confirm details with the organizer.')
+        ? t('Auto-translated. Check the original.')
         : t('Some translations are unavailable. Original text is shown.'), 'where'));
       if (translated) {
         const original = node('details');
@@ -98,8 +99,8 @@ function render() {
       card.append(node('p', t('This organizer has not been verified recently. Confirm before travelling.'), 'caution'));
     }
     if (event.kind === 'jummah') card.append(node('p', t('For this Friday only. Check the organizer for changes.'), 'where'));
-    card.append(node('small', event.organizer + ' · ' + checkedText(verification.last_success), 'verified'));
-    const link = node('a', t('View event and organizer details'));
+    card.append(node('small', checkedText(verification.last_success), 'verified'));
+    const link = node('a', t('Event details'));
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);

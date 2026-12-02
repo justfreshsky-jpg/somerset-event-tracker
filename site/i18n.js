@@ -373,6 +373,53 @@ Object.assign(Urdu, {
   "Needs manual review": "دستی جائزہ درکار ہے",
   "Official website not identified.": "سرکاری ویب سائٹ کی شناخت نہیں ہو سکی۔"
 });
+
+// Short labels for the event browsing interface.
+Object.assign(Turkish, {
+  "Community events": "Topluluk etkinlikleri",
+  "Central Jersey · ISNA & ICNA · Online": "Central Jersey · ISNA ve ICNA · Çevrim içi",
+  "Browse events": "Etkinliklere bak",
+  "Local events": "Yerel etkinlikler",
+  "ISNA & ICNA": "ISNA ve ICNA",
+  "Online": "Çevrim içi",
+  "Jummah": "Cuma namazı",
+  "Event details": "Etkinlik bilgileri",
+  "Check registration and fees.": "Kayıt ve ücreti kontrol edin.",
+  "Auto-translated. Check the original.": "Otomatik çeviri. Özgün metne bakın.",
+  "Auto-translated where available. Original links included.": "Varsa otomatik çeviri gösterilir. Özgün bağlantılar korunur.",
+  "Before you go: confirm time, registration and access. Times are local.": "Gitmeden önce saat, kayıt ve erişimi teyit edin. Saatler yereldir.",
+  "Free · No account · No tracking": "Ücretsiz · Hesap yok · Takip yok"
+});
+Object.assign(Arabic, {
+  "Community events": "فعاليات المجتمع",
+  "Central Jersey · ISNA & ICNA · Online": "وسط نيوجيرسي · ISNA وICNA · عبر الإنترنت",
+  "Browse events": "تصفح الفعاليات",
+  "Local events": "فعاليات محلية",
+  "ISNA & ICNA": "ISNA وICNA",
+  "Online": "عبر الإنترنت",
+  "Jummah": "الجمعة",
+  "Event details": "تفاصيل الفعالية",
+  "Check registration and fees.": "تحقق من التسجيل والرسوم.",
+  "Auto-translated. Check the original.": "ترجمة آلية. راجع الأصل.",
+  "Auto-translated where available. Original links included.": "تُعرض الترجمة الآلية عند توفرها. الروابط الأصلية مرفقة.",
+  "Before you go: confirm time, registration and access. Times are local.": "قبل الذهاب: تأكد من الوقت والتسجيل وإمكانية الوصول. الأوقات محلية.",
+  "Free · No account · No tracking": "مجاني · بلا حساب · بلا تتبع"
+});
+Object.assign(Urdu, {
+  "Community events": "برادری کی تقریبات",
+  "Central Jersey · ISNA & ICNA · Online": "سینٹرل جرسی · ISNA اور ICNA · آن لائن",
+  "Browse events": "تقریبات دیکھیں",
+  "Local events": "مقامی تقریبات",
+  "ISNA & ICNA": "ISNA اور ICNA",
+  "Online": "آن لائن",
+  "Jummah": "جمعہ",
+  "Event details": "تقریب کی تفصیلات",
+  "Check registration and fees.": "رجسٹریشن اور فیس دیکھیں۔",
+  "Auto-translated. Check the original.": "خودکار ترجمہ۔ اصل متن دیکھیں۔",
+  "Auto-translated where available. Original links included.": "دستیاب ہونے پر خودکار ترجمہ۔ اصل لنکس شامل ہیں۔",
+  "Before you go: confirm time, registration and access. Times are local.": "جانے سے پہلے وقت، رجسٹریشن اور رسائی کی تصدیق کریں۔ اوقات مقامی ہیں۔",
+  "Free · No account · No tracking": "مفت · اکاؤنٹ نہیں · ٹریکنگ نہیں"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
