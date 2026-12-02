@@ -34,16 +34,18 @@ separately; source tests alone do not establish unattended cloud execution.
 The existing public workflow uses six UTC candidates: two for discovery and four
 for publication across both DST seasons. Discovery's native original clock event
 owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
-approved official seeds and two pages per seed (each at most 2 MB), returns at
+approved official seeds and two pages per seed (2 MB each, or NBIC’s existing reviewed 8 MB limit), returns at
 most 80 URL leads, uses
-4-second request timeouts, and runs in a subprocess killed after 195 seconds.
+8-second request timeouts, and runs in a subprocess killed after 195 seconds.
 A five-minute workflow deadline also bounds setup and receipt delivery. Failed
 reads remain partial coverage; they never become a healthy empty scan. Coverage
 also includes a monthly identity-review role for every approved organizer. Reviews
 older than 30 days count incomplete; approval expiry suppresses collection without
 removing the required role. Pending identities are excluded. This raises a genuine
 review failure rather than silently renewing an approval; reviews remain private.
-The publisher expands structured URL candidates with four bounded workers.
+The publisher expands structured URL candidates with four bounded workers. MCMC’s
+index role uses its existing official connected event feed; the publisher still
+verifies that feed independently. An empty connected feed is a valid empty scan.
 
 Discovery atomically saves `discovery.json` and `discovery-batch.json` on the existing
 `health-status` branch. The public receipt writer preserves these files. The publisher

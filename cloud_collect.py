@@ -23,6 +23,7 @@ from health_status import api_client, entry, instant, merge_status, publish_file
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 2_000_000
 BUDGET_SECONDS = 180
+MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 
 
 def target(day):
@@ -50,7 +51,7 @@ def seeds(now):
                    and urlsplit(s['url']).hostname.removeprefix('www.') == profile['official_host']
                    and not re.search(r'\.(pdf|ics)$', urlsplit(s['url']).path, re.I)]
         url = next(iter(choices), profile.get('identity_url', 'https://' + profile['official_host'] + '/'))
-        result.append(d.canonical_url(url))
+        result.append(d.canonical_url(MCMC_FEED if profile['id'] == 'mcmc' else url))
     result = list(dict.fromkeys(result))
     if not 0 < len(result) <= MAX_SEEDS:
         raise ValueError('Discovery capacity requires review')
@@ -154,7 +155,7 @@ def scan(seed, deadline):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
                 return None  # Handle the bounded redirect below before its network read.
         try:
-            response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=4)
+            response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8)
         except HTTPError as error:
             if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
                 return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
@@ -168,10 +169,25 @@ def scan(seed, deadline):
                 if not chunk:
                     break
                 raw.extend(chunk)
-                if len(raw) > MAX_BYTES:
+                limit = 8_000_000 if allowed_host == 'nbic.org' else MAX_BYTES
+                if len(raw) > limit:
                     raise ValueError('Discovery page too large')
             return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
     body, actual = get(seed)
+    if actual == MCMC_FEED:
+        from public_sources import parse_mcmc
+        feed = json.loads(body)
+        if feed.get('status') != 'connected' or not isinstance(feed.get('events'), list):
+            raise ValueError('Unreadable source')
+        for item in feed['events']:
+            if not isinstance(item, dict) or not isinstance(item.get('title'), str) or not item['title'].strip():
+                raise ValueError('Unreadable source')
+            if not isinstance(item.get('datetime'), str) or not datetime.fromisoformat(item['datetime'].replace('Z', '+00:00')).tzinfo:
+                raise ValueError('Unreadable source')
+        parse_mcmc(body, datetime.now(timezone.utc))
+        # This is the exact feed independently parsed by the existing publisher.
+        # It has no individual event URLs; no synthetic candidate is invented.
+        return []
     if not readable_page(body):
         raise ValueError('Unreadable source')
     links = event_links(body, actual)

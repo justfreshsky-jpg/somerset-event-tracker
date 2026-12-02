@@ -111,6 +111,44 @@ class DiscoveryTests(unittest.TestCase):
         self.assertFalse(c.readable_page('<html><title>Just a moment</title><body>' + 'Wait while we verify you are human. ' * 5 + '</body></html>'))
         self.assertFalse(c.readable_page('<html><main>Please complete the CAPTCHA before continuing to the requested public calendar.</main></html>'))
 
+    def test_reviewed_nbic_limit_and_existing_mcmc_feed(self):
+        class Headers(dict):
+            def get_content_charset(self):
+                return 'utf-8'
+        class Response:
+            def __init__(self, url, text):
+                self.url, self.raw, self.headers = url, text.encode(), Headers()
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return None
+            def read(self, n):
+                result, self.raw = self.raw[:n], self.raw[n:]
+                return result
+            def geturl(self):
+                return self.url
+        page = '<html><main>Official public programs and announcements for the community this month.</main><script>' + ' ' * 2_100_000 + '</script></html>'
+        def request(req, timeout):
+            self.assertEqual(timeout, 8)
+            return Response(req.full_url, 'User-agent: *\nAllow: /' if req.full_url.endswith('/robots.txt') else page)
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+            opener.return_value.open.side_effect = request
+            self.assertEqual(len(c.scan('https://www.nbic.org/', time.monotonic() + 10)), 1)
+            with self.assertRaisesRegex(ValueError, 'too large'):
+                c.scan('https://example.org/', time.monotonic() + 10)
+        for feed, valid in [({'status': 'connected', 'events': []}, True),
+                            ({'status': 'connected', 'events': [{'title': 'Public program', 'datetime': '2027-01-01T19:00:00-05:00', 'location': 'MCMC'}]}, True),
+                            ({'status': 'disconnected', 'events': []}, False),
+                            ({'status': 'connected', 'events': [{'title': 'Public program', 'datetime': '2027-01-01T19:00:00'}]}, False)]:
+            page = json.dumps(feed)
+            with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+                opener.return_value.open.side_effect = request
+                if valid:
+                    self.assertEqual(c.scan(c.MCMC_FEED, time.monotonic() + 10), [])
+                else:
+                    with self.assertRaises(ValueError):
+                        c.scan(c.MCMC_FEED, time.monotonic() + 10)
+
     def test_scan_obeys_robots_rejects_challenges_and_allows_www_redirect(self):
         class Headers(dict):
             def get_content_charset(self):
@@ -213,7 +251,7 @@ class DiscoveryTests(unittest.TestCase):
         workflow = (Path(c.__file__).parent / '.github/workflows/pages.yml').read_text()
         self.assertIn('timeout=BUDGET_SECONDS + 15', source)
         self.assertIn('max_workers=4', source)
-        self.assertIn('timeout=4', source)
+        self.assertIn('timeout=8', source)
         discovery = workflow.split('  discover:', 1)[1].split('  due:', 1)[0]
         self.assertIn('timeout-minutes: 5', discovery)
 
