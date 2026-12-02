@@ -38,7 +38,8 @@ label{display:grid;gap:6px;font-size:.95rem;font-weight:650}label input,label se
 #location-controls{margin-top:14px}
 #location-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-bottom:12px}
 #location-input{width:100%;min-width:0}
-#location-help,#location-status{font-size:1rem;line-height:1.5;margin:10px 0 0}
+#location-help,#location-status,#location-permission-help{font-size:1rem;line-height:1.5;margin:10px 0 0}
+#use-location:disabled{cursor:wait;opacity:.7}
 #location-status:empty{display:none}
 .hero{padding-block:0}.hero h1{font-size:clamp(1.8rem,4vw,2.8rem)}
 .when,.where,.verified,.content-note{font-size:1rem}

@@ -29,3 +29,12 @@ Run `node --test tests/filters.cjs tests/languages.cjs tests/nearby.cjs tests/ne
 The browser QA covers 320/390/768/1280 widths in all four languages, native
 keyboard tab movement, clear-filter focus, manual ZIP/city lookup and 200% text.
 The denial/stale-callback tests mock geolocation and do not read the user's position.
+
+Location requests remain synchronous with a button click. A browser that already
+blocks location will not show a new permission prompt: the page explains the site
+permission setting and keeps manual entry available. Denied permission, unavailable
+location and timeouts have separate translated messages. After 12 seconds, the page
+restores the button and explains manual entry even if an embedded browser is silent.
+A visitor can still grant permission later; a response cannot replace a subsequent
+manual choice or new location request. No browser/OS permission
+is changed by the application.
