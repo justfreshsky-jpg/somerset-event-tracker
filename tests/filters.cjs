@@ -82,3 +82,14 @@ test('correction drafts contain only supplied public facts and preserve source l
  const e={title:'Quran & reflection',start:'2026-12-01',url:'https://example.org/event?day=1&slot=2',note:'Regular schedule projection'};
  const u=new URL(Tracker.correctionUrl(e));assert.equal(u.protocol,'mailto:');assert(u.searchParams.get('body').includes(e.url));assert.equal(Tracker.scheduleKind(e),'Regular schedule — confirm date');
 });
+
+
+test('description search and Arabic/Urdu keyboard variants preserve other filters',()=>{
+ const item={...event,note:'Bring a notebook.',translations:{ar:{title:'قُرْآن كريم'},ur:{title:'بچوں کی کلاس'}}};
+ const options={mode:'central',now};
+ for(const [language,query] of [['en','notebook'],['tr','notebook'],['ar','قران'],['ar','قــرآن'],['ur','كي كلاس']])
+  assert.equal(visibleEvents([item],[source],{...options,language,query}).length,1);
+ assert.equal(visibleEvents([{...item,status:'cancelled'}],[source],{...options,query:'notebook'}).length,0);
+ assert.equal(visibleEvents([{...item,state:'CA'}],[source],{...options,query:'notebook'}).length,0);
+ assert.equal(visibleEvents([item],[source],{...options,query:'missing'}).length,0);
+});
