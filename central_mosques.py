@@ -86,9 +86,15 @@ def fetch_mosque(source_id, now, read):
             if item.get('@type') == 'Event': yield item
             if '@graph' in item: yield from walk(item['@graph'])
     for extra in m.get('extra_pages', []):
-        body += '\n' + (page_cache[extra] if extra in page_cache else read(extra))
+        if extra not in page_cache:
+            page_cache[extra] = read(extra)
+        body += '\n' + page_cache[extra]
     links = sorted({urljoin(m['url'], link) for link in re.findall(r'<a\b[^>]*href=[\"\']([^\"\']+)[\"\']', body, re.I) if re.search(r'/(?:events?|programs?|community-announcements)/[^/?#]+', link)})
-    links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname][:6]
+    # Use the configured pages already checked above, including their slashless
+    # navigation aliases. New paths still go through the strict reader.
+    checked_paths = {url.rstrip('/') for url in page_cache}
+    links = [link for link in links if urlsplit(link).hostname == urlsplit(m['url']).hostname
+             and link.rstrip('/') not in checked_paths][:6]
     pages = body
     for link in links:
         try:
