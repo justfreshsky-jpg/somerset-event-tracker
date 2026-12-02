@@ -16,7 +16,7 @@ ICMC_URLS = [
     'https://www.eventbrite.com/e/read-your-favorite-surah-with-imam-adel-elmorsi-tickets-2005483449985',
     'https://www.eventbrite.com/e/quran-stories-and-lessons-with-imam-adel-elmorsi-tickets-2005483895317',
     'https://www.eventbrite.com/e/family-night-quranic-night-tickets-2005056661449',
-    'https://www.eventbrite.com/e/family-night-quranic-night-tickets-2005057078697',
+    'https://www.eventbrite.com/e/family-night-tickets-2005057078697',
     'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005060869034',
     'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005061618275',
 ]
@@ -118,7 +118,10 @@ def fetch_listing(source_id, now, read):
         found = set(re.findall(r'https://www.eventbrite.com/e/[a-z0-9-]+-tickets-\d+', index))
         if not found and 'No upcoming events' not in index:
             raise ValueError('ICMC organizer discovery changed')
-        urls = sorted(found | set(ICMC_URLS))
+        # A title change can leave an older slug on the organizer index. Use the
+        # reviewed canonical URL only for the exact same known ticket ID.
+        canonical = {url.rsplit('-', 1)[-1]: url for url in ICMC_URLS}
+        urls = sorted({canonical.get(url.rsplit('-', 1)[-1], url) for url in found} | set(ICMC_URLS))
         urls = [url for url in urls if '/jummah-prayer-' not in url]
         if len(urls) > 40:
             raise ValueError('ICMC listing count needs review')

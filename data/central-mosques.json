@@ -312,16 +312,14 @@
     "identity": "321 GRANT AVENUE",
     "extra_pages": [
       "https://masjidullah-plainfield.org/activities",
-      "https://masjidullah-plainfield.org/current-upcoming-events",
-      "https://masjidullah-plainfield.org/programs1"
+      "https://masjidullah-plainfield.org/current-upcoming-events"
     ],
     "public_social_urls": [
       "https://www.facebook.com/masjidullahplainfield/"
     ],
     "audit_pages": [
       "https://masjidullah-plainfield.org/activities",
-      "https://masjidullah-plainfield.org/current-upcoming-events",
-      "https://masjidullah-plainfield.org/programs1"
+      "https://masjidullah-plainfield.org/current-upcoming-events"
     ]
   },
   {
