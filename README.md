@@ -53,7 +53,10 @@ requires today's original automatic proof and exact batch hash; a missing new ba
 cannot fall back silently to the retired CSV. During initial cutover, a push may
 report missing discovery until the first genuine native 02:00 run. Turn off Studio's
 old discovery schedule at cutover, and switch the existing Workspace checker to
-this receipt. No manual seed or publisher retry establishes unattended success.
+this receipt. If the 02:00 clock event is missed, the existing conditional 04:05
+public recovery first collects only a missing current-day discovery receipt, then
+publishes. Existing partial or successful receipts are never replaced. No new
+clock event, timer or schedule owner is added. No manual seed or publisher retry establishes unattended success.
 
 For publication, the due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
 outside 03:30–04:34 Eastern. A candidate skips publication only after original

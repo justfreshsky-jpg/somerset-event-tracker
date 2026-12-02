@@ -24,6 +24,7 @@ EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 2_000_000
 BUDGET_SECONDS = 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
+RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
 
 
 def target(day):
@@ -33,13 +34,23 @@ def target(day):
 
 
 def scheduled_day(now, schedule):
-    if schedule not in {'0 6 * * *', '0 7 * * *'}:
+    if schedule not in {'0 6 * * *', '0 7 * * *'} | RECOVERY_SLOTS:
         return None
     day = now.astimezone(EASTERN).date()
-    intended = target(day)
-    candidate = now.replace(hour=int(schedule.split()[1]), minute=0, second=0, microsecond=0)
-    deadline = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=3, minute=30)
+    local = datetime.combine(day, datetime.min.time(), EASTERN)
+    recovery = schedule in RECOVERY_SLOTS
+    intended = local.replace(hour=4, minute=5).astimezone(timezone.utc) if recovery else target(day)
+    candidate = now.replace(hour=int(schedule.split()[1]), minute=int(schedule.split()[0]), second=0, microsecond=0)
+    deadline = local.replace(hour=4, minute=35) if recovery else local.replace(hour=3, minute=30)
     return day.isoformat() if intended == candidate and intended <= now < deadline else None
+
+
+def eligible_day(now, env):
+    if (env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1'
+            or (env.get('SCHEDULE_EXPRESSION') in RECOVERY_SLOTS
+                and env.get('PUBLIC_RECOVERY_DUE') != 'true')):
+        return None
+    return scheduled_day(now, env.get('SCHEDULE_EXPRESSION'))
 
 
 def seeds(now):
@@ -236,8 +247,8 @@ def validate_result(result):
 
 
 def proof(previous, run, env, now, result):
-    day = scheduled_day(instant(run['created_at']), env['SCHEDULE_EXPRESSION'])
-    if not day or env['GITHUB_EVENT_NAME'] != 'schedule' or env['GITHUB_RUN_ATTEMPT'] != '1':
+    day = eligible_day(instant(run['created_at']), env)
+    if not day:
         raise ValueError('Not original automatic discovery')
     validate_result(result)
     raw = json.dumps(result['batch'], sort_keys=True, separators=(',', ':')) + '\n'
@@ -265,8 +276,8 @@ def main():
     import base64
     env = os.environ
     now = datetime.now(timezone.utc)
-    day = scheduled_day(now, env.get('SCHEDULE_EXPRESSION'))
-    if not day or env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1':
+    day = eligible_day(now, env)
+    if not day:
         print('Discovery not due for this clock event.')
         return
     api = api_client(env['GITHUB_TOKEN'])
