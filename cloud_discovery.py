@@ -89,7 +89,7 @@ def read(url):
 def read_page(url):
     origin = 'https://' + urlsplit(url).netloc
     try:
-        rules = robots_policy(read(origin + '/robots.txt'))
+        rules = robots_policy(read(origin + '/robots.txt'), origin + '/robots.txt')
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise

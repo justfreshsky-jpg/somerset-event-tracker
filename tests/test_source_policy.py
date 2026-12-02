@@ -1,12 +1,17 @@
 from datetime import datetime, timezone
+import hashlib
+import io
+import time
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request
 
 import cloud_discovery
+import cloud_collect
 import nbic_source
 import public_sources
+import source_policy
 from source_policy import RejectRedirect, robots_policy
 
 
@@ -28,6 +33,50 @@ class SourcePolicyTests(unittest.TestCase):
                      'User-agent: *\n' + ' ' * 128001):
             with self.subTest(text=text[:30]), self.assertRaisesRegex(ValueError, 'robots policy'):
                 robots_policy(text)
+
+    def empty_shell_fixture(self):
+        # Synthetic reviewed shell, not a live website export. Only nonce bytes vary.
+        normalized = '<html><body><div id="root"></div>' + ''.join(
+            '<script type="NONCE-module" src="/assets/app.js"></script>' for _ in range(6))
+        normalized += '<script data-cf-settings="NONCE-|49"></script></body></html>'
+        return normalized.replace('NONCE', 'a' * 24), hashlib.sha256(normalized.encode()).hexdigest()
+
+    def test_reviewed_isna_shell_is_url_and_exact_content_bound(self):
+        body, digest = self.empty_shell_fixture()
+        url = 'https://isna.net/robots.txt'
+        with patch.object(source_policy, 'ISNA_EMPTY_ROBOTS_SHA256', digest):
+            for shell in (body, body.replace('a' * 24, 'b' * 24)):
+                self.assertTrue(robots_policy(shell, url).can_fetch('FreshSkyEventTracker', 'https://isna.net/upcoming-events'))
+            for other in (None, 'https://example.org/robots.txt', 'https://www.isna.net/robots.txt',
+                          'http://isna.net/robots.txt', url + '?different=1'):
+                with self.assertRaises(ValueError): robots_policy(body, other)
+            for changed in (body.replace('app.js', 'changed.js'), body + '\nUser-agent: *\nDisallow: /',
+                            body.replace('<div id="root"></div>', 'Verify you are human'),
+                            body.replace('a' * 24, 'b' * 24, 1), body + 'a' * 24):
+                with self.assertRaises(ValueError): robots_policy(changed, url)
+            denied = robots_policy('User-agent: *\nDisallow: /', url)
+            self.assertFalse(denied.can_fetch('FreshSkyEventTracker', 'https://isna.net/upcoming-events'))
+
+    def test_reviewed_isna_policy_is_shared_by_all_three_event_readers(self):
+        body, digest = self.empty_shell_fixture()
+        url = 'https://isna.net/events/'
+        page = '<html><body>Official event announcements are listed here for public visitors.</body></html>'
+        class Response(io.BytesIO):
+            headers = type('Headers', (), {'get_content_charset': lambda self: 'utf-8'})()
+            def __init__(self, value, address):
+                super().__init__(value.encode())
+                self.address = address
+            def geturl(self): return self.address
+        def open_response(request, **kwargs):
+            return Response(body if request.full_url.endswith('/robots.txt') else page, request.full_url)
+        with patch.object(source_policy, 'ISNA_EMPTY_ROBOTS_SHA256', digest):
+            with patch.object(public_sources, '_read', side_effect=[body, page]):
+                self.assertEqual(public_sources.read_public(url), page)
+            with patch.object(cloud_discovery, 'read', side_effect=[body, page]):
+                self.assertEqual(cloud_discovery.read_page(url), page)
+            with patch.object(cloud_collect, 'build_opener') as opener, patch.object(cloud_discovery, 'public_host'):
+                opener.return_value.open.side_effect = open_response
+                self.assertEqual(cloud_collect.scan(url, time.monotonic() + 5), [{'source_url': url, 'url': url}])
 
     def test_all_existing_source_readers_stop_before_event_page(self):
         now = datetime(2026, 12, 2, tzinfo=timezone.utc)

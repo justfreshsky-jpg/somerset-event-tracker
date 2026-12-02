@@ -130,7 +130,7 @@ def readable_page(body):
 
 
 def scan(seed, deadline):
-    """Two HTML pages per seed, robots on every redirect, no cross-organizer fetch."""
+    """Two content reads per seed, robots on every redirect, no cross-organizer fetch."""
     from cloud_discovery import AGENT, public_host
     rules = {}
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
@@ -147,7 +147,7 @@ def scan(seed, deadline):
             origin = 'https://' + urlsplit(url).netloc
             if origin not in rules:
                 try:
-                    policy = robots_policy(get(origin + '/robots.txt', True)[0])
+                    policy = robots_policy(get(origin + '/robots.txt', True)[0], origin + '/robots.txt')
                 except HTTPError as error:
                     if error.code not in {404, 410}:
                         raise
@@ -178,6 +178,13 @@ def scan(seed, deadline):
                     raise ValueError('Discovery page too large')
             return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
     body, actual = get(seed)
+    if actual == 'https://isna.net/upcoming-events':
+        from isna_source import fetch_isna
+        # The official list is literal data in one linked asset, not visible HTML.
+        # Reuse its strict parser without executing scripts or inventing URL leads.
+        # The publisher independently reads this same source to verify event facts.
+        fetch_isna(datetime.now(timezone.utc), lambda url: body if url == actual else get(url)[0])
+        return []
     if actual == MCMC_FEED:
         from public_sources import parse_mcmc
         feed = json.loads(body)

@@ -1,4 +1,5 @@
 """Shared small access checks for official public sources; no network or state."""
+import hashlib
 import re
 from urllib.request import HTTPRedirectHandler
 from urllib.robotparser import RobotFileParser
@@ -11,9 +12,33 @@ class RejectRedirect(HTTPRedirectHandler):
         raise ValueError('Organizer redirect requires renewed access review')
 
 
-def robots_policy(body):
+# Reviewed on 2026-12-02: ISNA's 200 /robots.txt response is its application
+# shell, with no robots rules or access challenge. RFC 9309 sections 2.2.1 and
+# 2.3.1.5 permit following the parseable rules (none in this exact response).
+# Only Rocket Loader's repeated, hex-only nonce varies; every other byte is pinned.
+ISNA_EMPTY_ROBOTS_SHA256 = '8e2312c08352f7250d6074e4a419b44196fcf152e1a28821476c75aa464b2948'
+
+
+def reviewed_empty_robots(body, url):
+    if url != 'https://isna.net/robots.txt':
+        return False
+    nonces = re.findall(r'type="([a-f0-9]{24})-(?:text/javascript|module)"', body)
+    if len(nonces) != 6 or len(set(nonces)) != 1:
+        return False
+    nonce = nonces[0]
+    setting = 'data-cf-settings="' + nonce + '-|'
+    if body.count(nonce) != 7 or body.count(setting) != 1:
+        return False
+    normalized = re.sub(r'(type=")' + nonce + r'(-(?:text/javascript|module)")', r'\1NONCE\2', body)
+    normalized = normalized.replace(setting, 'data-cf-settings="NONCE-|')
+    return hashlib.sha256(normalized.encode('utf-8')).hexdigest() == ISNA_EMPTY_ROBOTS_SHA256
+
+
+def robots_policy(body, url=None):
     if not isinstance(body, str) or len(body.encode('utf-8')) > 128_000:
         raise ValueError('Unreadable robots policy')
+    if reviewed_empty_robots(body, url):
+        body = ''
     lines = [line.split('#', 1)[0].strip() for line in body.lstrip('\ufeff').splitlines()]
     lines = [line for line in lines if line]
     # Empty/comment-only files are valid. Unknown syntactically valid directives

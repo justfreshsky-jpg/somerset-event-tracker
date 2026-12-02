@@ -34,7 +34,7 @@ separately; source tests alone do not establish unattended cloud execution.
 The existing public workflow uses six UTC candidates: two for discovery and four
 for publication across both DST seasons. Discovery's native original clock event
 owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
-approved official seeds and two pages per seed (2 MB each, or NBIC’s existing reviewed 8 MB limit), returns at
+approved official seeds and two content reads per seed (2 MB each, or NBIC’s existing reviewed 8 MB limit), returns at
 most 80 URL leads, uses
 8-second request timeouts, and runs in a subprocess killed after 195 seconds.
 A five-minute workflow deadline also bounds setup and receipt delivery. Failed
@@ -57,6 +57,21 @@ this receipt. If the 02:00 clock event is missed, the existing conditional 04:05
 public recovery first collects only a missing current-day discovery receipt, then
 publishes. Existing partial or successful receipts are never replaced. No new
 clock event, timer or schedule owner is added. No manual seed or publisher retry establishes unattended success.
+
+ISNA currently serves its public application shell at `/robots.txt`. A reviewed
+exception accepts only that exact response at `https://isna.net/robots.txt`, pinned
+by SHA-256 after normalizing the seven occurrences of its one hex-only Rocket
+Loader nonce. The response has no robots directives. Any other HTML change fails
+closed; ordinary robots rules still apply, and HTTP denials or failed reads never
+reach the exception. This follows the parseable-rule handling in
+[RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3.1.5), also described
+for HTML responses in [Google's crawler documentation](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec#file-format).
+It establishes no event facts: every event still needs the official index and
+literal dates and venue evidence. Other HTML policies remain unreadable.
+Discovery uses the same existing ISNA parser for its index and one linked asset,
+within the two-content-read bound, with robots and host checks on both reads. It
+executes no JavaScript. A fully parsed index with no current events is a healthy
+empty scan; missing or changed literal fields remain a source failure.
 
 For publication, the due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
 outside 03:30–04:34 Eastern. A candidate skips publication only after original
