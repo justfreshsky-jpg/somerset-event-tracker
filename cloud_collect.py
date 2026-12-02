@@ -21,7 +21,7 @@ import discovery as d
 from health_status import api_client, entry, instant, merge_status, publish_files
 
 EASTERN = ZoneInfo('America/New_York')
-MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 1_000_000
+MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 2_000_000
 BUDGET_SECONDS = 180
 
 
@@ -109,9 +109,19 @@ def event_links(body, source):
     return list(dict.fromkeys(result))[:40]
 
 
+def readable_page(body):
+    from cloud_discovery import plain
+    visible = plain(body)
+    # Normal sites load reCAPTCHA scripts and describe it in a privacy footer.
+    # Only the rendered text/title can establish an actual access challenge.
+    challenge = r'just a moment|verify you are human|checking your browser|access denied|complete the security check|(?:solve|complete) (?:the )?captcha'
+    return (len(visible) >= 50 and re.search(r'<(?:html|main|body)\b', body, re.I)
+            and not re.search(challenge, visible, re.I))
+
+
 def scan(seed, deadline):
     """Two HTML pages per seed, robots on every redirect, no cross-organizer fetch."""
-    from cloud_discovery import AGENT, public_host, plain
+    from cloud_discovery import AGENT, public_host
     rules = {}
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
     def get(url, robots=False, redirects=0):
@@ -162,8 +172,7 @@ def scan(seed, deadline):
                     raise ValueError('Discovery page too large')
             return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
     body, actual = get(seed)
-    if (len(plain(body)) < 50 or not re.search(r'<(?:html|main|body)\b', body, re.I)
-            or re.search(r'just a moment|verify you are human|captcha|access denied', body, re.I)):
+    if not readable_page(body):
         raise ValueError('Unreadable source')
     links = event_links(body, actual)
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
@@ -172,7 +181,7 @@ def scan(seed, deadline):
         second = next((u for u in links if u != actual), None)
         if second:
             page, final = get(second)
-            if (len(plain(page)) < 50 or re.search(r'just a moment|verify you are human|captcha|access denied', page, re.I)):
+            if not readable_page(page):
                 raise ValueError('Unreadable source')
             candidates = [final] + event_links(page, final) + candidates
     return [{'source_url': actual, 'url': u} for u in list(dict.fromkeys(candidates))[:3]

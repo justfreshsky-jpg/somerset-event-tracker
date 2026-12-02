@@ -81,6 +81,36 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn('https://www.iscj.org/', values)
         self.assertFalse(any('icobnj' in u for u in values))
 
+    def test_normal_recaptcha_scripts_and_large_valid_page_are_readable(self):
+        class Headers(dict):
+            def get_content_charset(self):
+                return 'utf-8'
+        class Response:
+            def __init__(self, url, text):
+                self.url, self.raw, self.headers = url, text.encode(), Headers()
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return None
+            def read(self, n):
+                result, self.raw = self.raw[:n], self.raw[n:]
+                return result
+            def geturl(self):
+                return self.url
+        page = ('<html><title>Official programs</title><body>'
+                '<main>Community events, family programs and public announcements for the coming month.</main>'
+                '<script>const captcha = "verify you are human";' + ' ' * 1_200_000 + '</script>'
+                '<footer>This site uses reCAPTCHA. Read the privacy policy.</footer></body></html>')
+        self.assertTrue(c.readable_page(page))
+        def open_request(req, timeout):
+            return Response(req.full_url, 'User-agent: *\nAllow: /' if req.full_url.endswith('/robots.txt') else page)
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+            opener.return_value.open.side_effect = open_request
+            self.assertEqual(c.scan('https://example.org/', time.monotonic() + 10),
+                             [{'source_url': 'https://example.org/', 'url': 'https://example.org/'}])
+        self.assertFalse(c.readable_page('<html><title>Just a moment</title><body>' + 'Wait while we verify you are human. ' * 5 + '</body></html>'))
+        self.assertFalse(c.readable_page('<html><main>Please complete the CAPTCHA before continuing to the requested public calendar.</main></html>'))
+
     def test_scan_obeys_robots_rejects_challenges_and_allows_www_redirect(self):
         class Headers(dict):
             def get_content_charset(self):

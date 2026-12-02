@@ -34,7 +34,8 @@ separately; source tests alone do not establish unattended cloud execution.
 The existing public workflow uses six UTC candidates: two for discovery and four
 for publication across both DST seasons. Discovery's native original clock event
 owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
-approved official seeds and two pages per seed, returns at most 80 URL leads, uses
+approved official seeds and two pages per seed (each at most 2 MB), returns at
+most 80 URL leads, uses
 4-second request timeouts, and runs in a subprocess killed after 195 seconds.
 A five-minute workflow deadline also bounds setup and receipt delivery. Failed
 reads remain partial coverage; they never become a healthy empty scan. Coverage
