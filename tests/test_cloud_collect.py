@@ -3,6 +3,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import time
 import unittest
@@ -40,6 +41,77 @@ class DiscoveryTests(unittest.TestCase):
         ]:
             with self.subTest(instant=instant, schedule=schedule):
                 self.assertEqual(c.scheduled_day(datetime.fromisoformat(instant), schedule), expected)
+
+    def test_recovery_slot_matches_dst_and_requires_public_due(self):
+        for stamp, schedule, expected in [
+            ('2027-03-13T09:10:00+00:00', '5 9 * * *', '2027-03-13'),
+            ('2027-03-14T08:10:00+00:00', '5 8 * * *', '2027-03-14'),
+            ('2027-03-14T09:10:00+00:00', '5 9 * * *', None),
+            ('2027-11-07T09:10:00+00:00', '5 9 * * *', '2027-11-07'),
+            ('2027-11-07T08:10:00+00:00', '5 8 * * *', None),
+            ('2026-12-02T09:04:00+00:00', '5 9 * * *', None),
+            ('2026-12-02T09:35:00+00:00', '5 9 * * *', None),
+        ]:
+            now = datetime.fromisoformat(stamp)
+            env = dict(ENV, SCHEDULE_EXPRESSION=schedule, PUBLIC_RECOVERY_DUE='true')
+            self.assertEqual(c.eligible_day(now, env), expected)
+            self.assertIsNone(c.eligible_day(now, dict(env, PUBLIC_RECOVERY_DUE='false')))
+            self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_EVENT_NAME='workflow_dispatch')))
+            self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_RUN_ATTEMPT='2')))
+
+    def test_recovery_never_overwrites_an_existing_daily_receipt(self):
+        recovery_run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')
+        recovery_env = dict(ENV, GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='5 9 * * *', PUBLIC_RECOVERY_DUE='true')
+        recovered, _ = c.proof({}, recovery_run, recovery_env, datetime(2026, 12, 2, 9, 10, tzinfo=UTC), RESULT)
+        self.assertEqual(recovered['scheduled']['2026-12-02']['run_id'], '322')
+        for successful in (25, 20, 0):
+            original, _ = c.proof({}, RUN, ENV, NOW, dict(RESULT, coverage={'required':25, 'successful':successful}))
+            with self.assertRaisesRegex(ValueError, 'already recorded'):
+                c.proof(original, recovery_run, recovery_env, datetime(2026, 12, 2, 9, 10, tzinfo=UTC), RESULT)
+
+    def test_missing_only_recovery_collects_once_with_no_real_deliveries(self):
+        now = datetime(2026, 12, 2, 9, 10, tzinfo=UTC)
+        run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')
+        env = dict(ENV, GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='5 9 * * *', PUBLIC_RECOVERY_DUE='true', GITHUB_TOKEN='fixture')
+        original, _ = c.proof({}, RUN, ENV, NOW, RESULT)
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+        for previous in (None, original):
+            def api(method, path, payload=None):
+                if path.startswith('/actions/'):
+                    return run
+                if previous is None:
+                    raise ApiError(404)
+                return {'content': base64.b64encode(json.dumps(previous).encode()).decode()}
+            def child(args, **kwargs):
+                Path(args[3]).write_text(json.dumps({'batch': BATCH, 'coverage': {'required':1, 'successful':1}}))
+            saved = []
+            def publisher(api, path, update, message):
+                saved.append(update(previous or {})[0])
+            with patch.dict(os.environ, env, clear=True), patch.object(c.sys, 'argv', ['cloud_collect.py']), \
+                 patch.object(c, 'datetime', Clock), patch.object(c, 'api_client', return_value=api), \
+                 patch.object(c, 'seeds', return_value=['https://example.org/']), \
+                 patch.object(c.subprocess, 'run', side_effect=child) as collect, \
+                 patch.object(c, 'publish_files', side_effect=publisher) as publish:
+                c.main()
+            self.assertEqual(collect.call_count, 1 if previous is None else 0)
+            self.assertEqual(publish.call_count, collect.call_count)
+            if saved:
+                self.assertEqual(saved[0]['scheduled']['2026-12-02']['event'], 'schedule')
+
+    def test_workflow_waits_for_recovery_without_skipping_push_publication(self):
+        workflow = (Path(c.__file__).parent / '.github/workflows/pages.yml').read_text()
+        discovery = workflow.split('  discover:',1)[1].split('  due:',1)[0]
+        publication = workflow.split('\n  publish:',1)[1].split('\n  receipt:',1)[0]
+        self.assertIn('needs: due', discovery)
+        self.assertIn("needs.due.outputs.refresh == 'true'", discovery)
+        self.assertIn('PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}', discovery)
+        self.assertIn('needs: [verify, discover]', publication)
+        self.assertIn("!cancelled() && needs.verify.result == 'success'", publication)
+        self.assertNotIn('contents: write', publication)
+        self.assertEqual(workflow.count('cron:'),6)
 
     def test_bounded_candidates_and_partial_coverage(self):
         urls = [f'https://example{i}.org/' for i in range(40)]

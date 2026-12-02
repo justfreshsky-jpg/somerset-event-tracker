@@ -22,7 +22,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   discover:
-    if: github.event_name == 'schedule' && (github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *')
+    needs: due
+    if: github.event_name == 'schedule' && (github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *' || (needs.due.outputs.refresh == 'true' && (github.event.schedule == '5 8 * * *' || github.event.schedule == '5 9 * * *')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,6 +38,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SCHEDULE_EXPRESSION: ${{ github.event.schedule }}
+          PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
   due:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -64,8 +66,8 @@ jobs:
     outputs:
       receipt: ${{ steps.health.outputs.digest }}
       coverage: ${{ steps.health.outputs.coverage }}
-    needs: verify
-    if: github.event_name != 'pull_request'
+    needs: [verify, discover]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
