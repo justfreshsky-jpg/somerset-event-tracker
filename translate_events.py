@@ -78,7 +78,7 @@ def valid_translation(original, value, language, reviewed=False):
     if not isinstance(value, str) or not value.strip() or len(value) > 20000:
         return False
     # Arabic/Urdu must contain their script; Turkish must not silently become Arabic.
-    arabic = bool(re.search(r'[\u0600-\u06ff]', value))
+    arabic = any('\u0600' <= char <= '\u06ff' and unicodedata.category(char).startswith('L') for char in value)
     if (language in ('ar', 'ur') and not arabic) or (language == 'tr' and arabic):
         return False
     if re.findall(r'https?://[^\s<>]+', original) != re.findall(r'https?://[^\s<>]+', value):

@@ -94,6 +94,8 @@ class Translations(unittest.TestCase):
         self.assertFalse(valid_translation('Register.', 'Kayıt: https://invented.example/', 'tr'))
         self.assertFalse(valid_translation('Family gathering', 'Family gathering', 'tr'))
         self.assertFalse(valid_translation('Family gathering', 'اجتماع عائلي', 'tr'))
+        self.assertFalse(valid_translation('Ages 5–14', 'Ages ٥–١٤', 'ar'))
+        self.assertFalse(valid_translation('Family gathering', 'Family gathering،', 'ur'))
         self.assertTrue(valid_translation('(GYM) Sisters Soccer', '(Spor salonu) Kadınlar için futbol', 'tr', reviewed=True))
         self.assertFalse(valid_translation('Hello', '', 'ar', reviewed=True))
 
