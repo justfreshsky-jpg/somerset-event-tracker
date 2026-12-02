@@ -16,7 +16,8 @@ class NbicTests(unittest.TestCase):
         response = MagicMock()
         response.__enter__.return_value = response
         response.url = 'https://www.nbic.org/'
-        with patch('nbic_source.urlopen', return_value=response):
+        with patch('nbic_source.build_opener') as opener:
+            opener.return_value.open.return_value = response
             response.read.return_value = b' ' * 3_000_000
             self.assertEqual(len(read(response.url)), 3_000_000)
             response.read.assert_called_with(LIMIT + 1)
