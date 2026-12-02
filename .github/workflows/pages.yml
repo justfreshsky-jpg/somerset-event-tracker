@@ -1,9 +1,12 @@
 name: Refresh and publish events
 on:
   schedule:
-    # UTC candidates cover 03:30/04:30 Eastern in both DST seasons.
-    # The due gate skips the out-of-window candidate before any source reads.
-    - cron: '30 7,8,9 * * *'
+    # UTC candidates cover 03:30/04:05 Eastern in both DST seasons.
+    # The due gate rejects the nonmatching seasonal candidate before source reads.
+    - cron: '30 7 * * *'
+    - cron: '30 8 * * *'
+    - cron: '5 8 * * *'
+    - cron: '5 9 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -26,6 +29,7 @@ jobs:
         run: python3 refresh_due.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SCHEDULE_EXPRESSION: ${{ github.event.schedule }}
   verify:
     needs: due
     if: needs.due.outputs.refresh == 'true'
@@ -83,6 +87,8 @@ jobs:
         with:
           path: .cache/event-translations.json
           key: event-translations-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Export compatible and nationwide public catalogs
+        run: python3 catalog_export.py
       - id: health
         run: python3 health_receipt.py
       - uses: actions/cache/save@v4

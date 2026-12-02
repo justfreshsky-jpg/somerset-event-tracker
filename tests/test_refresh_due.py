@@ -99,3 +99,13 @@ class RecoveryTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class SeasonalCandidateTests(unittest.TestCase):
+    def test_recovery_target_and_seasonal_extras(self):
+        from refresh_due import in_refresh_window
+        at=lambda s:datetime.fromisoformat(s)
+        self.assertTrue(in_refresh_window(at('2026-12-02T08:30:00+00:00'),'30 8 * * *'))
+        self.assertTrue(in_refresh_window(at('2026-12-02T09:05:00+00:00'),'5 9 * * *'))
+        self.assertFalse(in_refresh_window(at('2026-12-02T08:40:00+00:00'),'30 7 * * *'))
+        self.assertTrue(in_refresh_window(at('2027-03-14T08:05:00+00:00'),'5 8 * * *'))
+        self.assertFalse(in_refresh_window(at('2027-03-14T08:30:00+00:00'),'30 8 * * *'))

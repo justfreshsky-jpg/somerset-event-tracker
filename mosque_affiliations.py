@@ -1,5 +1,6 @@
 """Evidence-based mosque scope. Unknown does not mean an excluded affiliation."""
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -33,7 +34,18 @@ def organizer_profile(event):
     return None
 
 
-def evidence(event):
+def approved(profile, now=None):
+    now = now or datetime.now(timezone.utc)
+    try:
+        reviewed = datetime.fromisoformat(profile['reviewed_at']).replace(tzinfo=timezone.utc)
+        expiry = datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00'))
+        return (profile['approval_state'] == 'approved' and reviewed <= now < expiry
+                and (expiry - reviewed).days <= 90)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def evidence(event, now=None):
     source_id = event.get('source_id')
     host = (urlsplit(event.get('source_url', '')).hostname or '').removeprefix('www.')
     if source_id == 'community-discovery':
@@ -41,15 +53,17 @@ def evidence(event):
         source_id = ('mcnj-community' if '15 South 2nd Street' in venue else
                      'mcmc' if '1000 Hoes Lane' in venue else None)
     for mosque in REGISTRY['mosques']:
+        if not approved(mosque, now):
+            continue
         if source_id in mosque['source_ids'] or (source_id == 'daily-discovery' and host == mosque['official_host']):
-            return mosque['evidence_url']
+            return mosque['id']
     return None
 
 
-def apply(catalog):
+def apply(catalog, now=None):
     kept = []
     for event in catalog['events']:
-        if not excluded(event) and (organizer_profile(event) or (evidence(event) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
+        if not excluded(event) and (organizer_profile(event) or (evidence(event, now) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
             # Eligibility evidence stays in the publisher, including on fallback
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)

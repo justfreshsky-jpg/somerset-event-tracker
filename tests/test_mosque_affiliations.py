@@ -69,8 +69,13 @@ class MosqueScopeTests(unittest.TestCase):
         self.assertIsNone(m.evidence({'source_id': 'community-discovery', 'venue': 'Unknown mosque'}))
 
     def test_new_directory_organizers_allow_exact_official_discovery_hosts_only(self):
-        for host in ('mqcnj.org', 'cicnj.net', 'monroeislamiccenter.org', 'fatimamasjid.org', 'icsrnj.org', 'alfalahcenter.org', 'masjidsadar.com', 'iqraacademynj.org'):
+        for host in ('mqcnj.org', 'nbic.org', 'mcmcnj.org'):
             self.assertIsNotNone(m.evidence({'source_id':'daily-discovery','source_url':'https://'+host+'/events/'}))
             self.assertIsNone(m.evidence({'source_id':'daily-discovery','source_url':'https://'+host+'.fake.example/events/'}))
         for host in ('themasjidapp.org', 'prayersconnect.com', 'zabihah.com'):
             self.assertIsNone(m.evidence({'source_id':'daily-discovery','source_url':'https://'+host+'/'}))
+
+    def test_unresolved_and_expired_approvals_do_not_publish(self):
+        from datetime import datetime, timezone
+        self.assertIsNone(m.evidence({'source_id':'daily-discovery','source_url':'https://alfalahcenter.org/'}))
+        self.assertIsNone(m.evidence({'source_id':'nbic'}, datetime(2027,3,1,tzinfo=timezone.utc)))

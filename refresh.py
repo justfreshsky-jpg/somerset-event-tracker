@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
@@ -93,6 +93,12 @@ def normalize(event, source, checked):
         for key in ('organizer', 'checked', 'verified_at', 'expires_at', 'provenance',
                     'registry_id', 'source_url', 'identity_url', 'evidence_url'):
             result[key] = reviewed[key]
+    if source['id'] != discovery.SOURCE['id']:
+        verified = stamp(checked)
+        limit_day = min(last, date.fromisoformat(result.get('validUntil', last.isoformat())))
+        end_boundary = datetime.combine(limit_day + timedelta(days=1), datetime.min.time(), ZoneInfo(tz)).astimezone(timezone.utc)
+        result['verified_at'] = verified.isoformat()
+        result['expires_at'] = min(verified + timedelta(days=7), end_boundary).isoformat()
     if kind == "jummah" and "validUntil" not in result:
         raise ValueError("Friday times need an explicit validity date")
     identity = str(event.get("id") or "|".join(str(result[k]) for k in
@@ -194,7 +200,7 @@ def build_catalog(sources, fetcher, catalogs, now):
     for source in sources:
         if excluded(source):
             continue
-        record = {k: source[k] for k in ("id", "name", "url", "state", "tz", "reuse_basis") if k in source}
+        record = {k: source[k] for k in ("id", "name", "url", "state", "tz", "reuse_basis", "coverage_group", "role") if k in source}
         record.update(last_attempt=checked, last_success=None, status="error", event_count=0)
         try:
             rows = fetcher(source["id"], now)
@@ -233,6 +239,7 @@ def build_catalog(sources, fetcher, catalogs, now):
             record['last_success'] = min((event['checked'] for event in events), default=None)
             if record['status'] == 'ok' and not events:
                 record['message'] = 'No current reviewed discovery events.'
+        events = [event for event in events if stamp(event['checked']) <= now < stamp(event['expires_at'])]
         # Exact duplicates disappear even if an organizer gives them different IDs.
         unique = {}
         for event in events:
@@ -290,7 +297,7 @@ def coverage(catalog, previous):
         if profile:
             return profile['id']
         link = evidence(event)
-        return next((m['id'] for m in REGISTRY['mosques'] if m['evidence_url'] == link), event['organizer'])
+        return next((m['id'] for m in REGISTRY['mosques'] if m['id'] == link), event['organizer'])
     def program(event):
         return (organizer(event), *(re.sub(r'[\W_]+', '', str(event.get(key, '')).casefold())
                                     for key in ('title', 'city')))
@@ -321,11 +328,8 @@ def main():
     catalog['discovery'] = dict(REPORT)
     if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
         raise RuntimeError("Live catalog and an organizer check are unavailable; preserving the published catalog.")
-    # Retain only events useful to this Central Jersey audience.
-    from geography import relevant
-    catalog['events'] = [e for e in catalog['events'] if relevant(e)]
     from mosque_affiliations import apply
-    apply(catalog)
+    apply(catalog, now)
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     from central_mosques import MOSQUES

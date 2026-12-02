@@ -30,10 +30,10 @@ def already_updated(status, now, read):
     raw = read('health.json')
     if hashlib.sha256(raw).hexdigest() != latest['receipt_sha256']:
         return False
-    from health_receipt import FILES
+    from health_receipt import valid_files
     files = json.loads(raw)['files']
-    return (set(files) == set(FILES)
-            and all(hashlib.sha256(read(name)).hexdigest() == files[name] for name in FILES))
+    return (valid_files(files)
+            and all(hashlib.sha256(read(name)).hexdigest() == files[name] for name in files))
 
 
 def read_public(name):
@@ -44,15 +44,22 @@ def read_public(name):
         return raw
 
 
-def in_refresh_window(now):
+def in_refresh_window(now, schedule=None):
     local = now.astimezone(ZoneInfo('America/New_York'))
-    return (3, 30) <= (local.hour, local.minute) < (5, 0)
+    if schedule:
+        # Only the UTC candidate matching the current Eastern season owns work.
+        hour = int(schedule.split()[1])
+        minute = int(schedule.split()[0])
+        intended = now.replace(hour=hour, minute=minute, second=0, microsecond=0).astimezone(ZoneInfo('America/New_York'))
+        if (intended.hour, intended.minute) not in {(3, 30), (4, 5)}:
+            return False
+    return (3, 30) <= (local.hour, local.minute) < (4, 35)
 
 
 def main():
     refresh = True
     if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
-        if not in_refresh_window(datetime.now(timezone.utc)):
+        if not in_refresh_window(datetime.now(timezone.utc), os.environ.get("SCHEDULE_EXPRESSION")):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 output.write('refresh=false\n')
             return

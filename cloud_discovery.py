@@ -154,7 +154,12 @@ def intake(body, now):
         if payload.startswith('```json') and payload.endswith('```'):
             payload = payload[7:-3].strip()
         data = json.loads(payload)
-        if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > 20
+        structured = data.get('version') == 2
+        if structured:
+            if set(data) != {'version', 'events', 'gaps', 'candidates'} or data['events'] != [] or not isinstance(data['candidates'], list) or len(data['candidates']) > 80:
+                raise ValueError('Unexpected structured discovery batch')
+            data = {'events': data['candidates'], 'gaps': data['gaps']}
+        if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > (80 if structured else 20)
                 or not isinstance(data['gaps'], list) or len(data['gaps']) > 40):
             raise ValueError('Unexpected discovery batch')
         runs.append((started, data['events']))
@@ -173,7 +178,7 @@ def intake(body, now):
         for event in events:
             if not isinstance(event, dict):
                 raise ValueError('Unexpected discovery candidate')
-            key = (event.get('evidence_url') or (str(event.get('event_host')) + str(event.get('event_path'))),
+            key = (event.get('evidence_url') or event.get('url') or (str(event.get('event_host')) + str(event.get('event_path'))),
                    event.get('start'), event.get('title'))
             unique.setdefault(key, (event, started))
     return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
@@ -182,6 +187,46 @@ def intake(body, now):
 def batches(body, now):
     observations, last, _ = intake(body, now)
     return [item for item, _ in observations], last
+
+
+def structured_candidates(item, fetch=read_page):
+    """Turn exact official JSON-LD into candidates; no generated facts or guessed dates."""
+    from listing_sources import structured_events
+    from public_sources import SOURCES
+    if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
+        raise ValueError('Unexpected structured candidate')
+    source, url = clean_url(item['source_url']), clean_url(item['url'])
+    if urlsplit(source).hostname != urlsplit(url).hostname:
+        raise ValueError('Unexpected organizer redirect')
+    profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']})
+    if not profile:
+        raise ValueError('Official organizer website required')
+    timezone_name = profile.get('tz') or next((s['tz'] for s in SOURCES if s['id'] in profile['source_ids']), None)
+    if not timezone_name:
+        raise ValueError('Structured event timezone missing')
+    records = []
+    for event in structured_events(fetch(url)):
+        if event.get('url') and clean_url(event['url']) != url:
+            continue
+        title = plain(str(event.get('name', '')))
+        start = datetime.fromisoformat(event['startDate'].replace('Z', '+00:00'))
+        end = datetime.fromisoformat(event.get('endDate', event['startDate']).replace('Z', '+00:00'))
+        if not start.tzinfo or not end.tzinfo:
+            continue
+        start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
+        place = event.get('location', {})
+        address = place.get('address', {})
+        online = place.get('@type') == 'VirtualLocation'
+        if not online and not isinstance(address, dict):
+            continue
+        venue = 'Online' if online else str(place.get('name') or address.get('streetAddress') or '')
+        records.append(dict(source_url=source, identity_url=source, evidence_url=url, url=url,
+            organizer=profile['name'], title=title, start=start.date().isoformat(), end=end.date().isoformat(),
+            time=start.strftime('%I:%M %p').lstrip('0'), tz=timezone_name,
+            kind='online' if online else 'national' if profile['id'] in {'isna','icna','icna-national','icna-georgia'} else 'local',
+            city='' if online else str(address.get('addressLocality', '')), state='' if online else str(address.get('addressRegion', '')),
+            venue=venue, title_quote=title, date_quote=start.date().isoformat(), venue_quote=venue, time_quote=''))
+    return records
 
 
 def normalize_candidate(item):
@@ -402,10 +447,15 @@ def load(now):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = intake(read(FEED), now)
-    clean, invalid = [], 0
+    clean, invalid, initial_unavailable = [], 0, set()
     for item, observed in observations:
         try:
-            clean.append((normalize_candidate(item), observed))
+            candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
+            clean.extend((normalize_candidate(candidate), observed) for candidate in candidates)
+        except OSError:
+            if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
+                initial_unavailable.add(clean_url(item['url']))
+            invalid += 1
         except (ValueError, TypeError, KeyError):
             invalid += 1
     pending = state.merge(clean, state.load(), now)
@@ -428,7 +478,7 @@ def load(now):
     transient = {'source_unavailable', 'access_blocked'}
     unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
     resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
-    UNAVAILABLE_URLS.update(unavailable - resolved)
+    UNAVAILABLE_URLS.update((unavailable | initial_unavailable) - resolved)
     remaining = state.record(pending, [reason for _, reason in results], now)
     state.save(remaining)
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
