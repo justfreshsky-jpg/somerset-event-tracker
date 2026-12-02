@@ -197,7 +197,7 @@ async function jsonFile(path, limit=2000000, hash) {
 }
 async function loadNearby(request) {
   if(!catalog || !area.center) return;
-  nearbyPartial=false;
+  let partial=false;
   try {
     const index=await jsonFile('catalog-index.json',100000);
     if(index.version!==1 || !Array.isArray(index.states) || index.states.length>51) throw Error('Invalid index');
@@ -212,10 +212,10 @@ async function loadNearby(request) {
         catalog.events=[...new Map([...catalog.events.filter(event=>event.state!==entry.state || event.kind==='online'),...data.events].map(event=>[event.id,event])).values()];
         catalog.sources=[...new Map([...catalog.sources,...data.sources].map(source=>[source.id,source])).values()];
         loadedStates.add(entry.sha256);
-      } catch { nearbyPartial=true; }
+      } catch { partial=true; }
     }
-  } catch { nearbyPartial=true; }
-  if(request===locationRequest) updateFilters();
+  } catch { partial=true; }
+  if(request===locationRequest) {nearbyPartial=partial;updateFilters();}
 }
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;

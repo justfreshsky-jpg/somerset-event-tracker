@@ -43,3 +43,10 @@ test('unapproved shard path never becomes a network request',async()=>{
  await p.run('loadNearby(locationRequest)');
  assert.equal(p.run('nearbyPartial'),true);assert.deepEqual(requested,['events.json','catalog-index.json']);
 });
+
+test('an obsolete failed request cannot mark a newer location partial',async()=>{
+ let reject;const fetch=url=>url==='events.json'?new Promise(()=>{}):new Promise((resolve,fail)=>{reject=fail;});
+ const p=page({},fetch);p.run("catalog={events:[],sources:[]};area.value='nearby';area.center=[40,-74];updateFilters=()=>{};");
+ const pending=p.run('loadNearby(locationRequest)');p.run('locationRequest++;nearbyPartial=false;');reject(Error('late failure'));await pending;
+ assert.equal(p.run('nearbyPartial'),false);
+});
