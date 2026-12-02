@@ -79,6 +79,7 @@ class CloudTests(unittest.TestCase):
             saved_load, saved_save = state.load, state.save
             with patch.object(state, 'load', side_effect=lambda: saved_load(path)), \
                  patch.object(state, 'save', side_effect=lambda entries: saved_save(entries, path)), \
+                 patch.object(c, 'native_intake', side_effect=lambda now, fetch: c.intake(fetch(c.FEED), now)), \
                  patch.object(c, 'read') as read, patch.object(c, 'verify') as verify, \
                  patch('mosque_affiliations.organizer_profile', return_value={'id': 'reviewed'}):
                 read.return_value = feed([EVENT])

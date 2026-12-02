@@ -1,4 +1,4 @@
-"""Read public Workspace research and independently check its quoted evidence."""
+"""Read the native public URL batch and independently verify organizer evidence."""
 import csv
 import hashlib
 import html
@@ -22,6 +22,7 @@ from organizer_exclusions import excluded
 
 # Public facts only; owner remains the sole writer. No credential is needed.
 FEED = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPuAHTRwO_zvODsnltrPy4d_d953hgJLfCtvazP8xi74Qa8YhZKbBAsGEGKpCoKqm2ZEjMgiQhxJuB/pub?gid=676504906&single=true&output=csv&range=A1:B8'
+NATIVE_BASE = 'https://raw.githubusercontent.com/justfreshsky-jpg/somerset-event-tracker/health-status/'
 AGENT = 'FreshSkyEventTracker/1.0'
 LIMIT = 2_000_000
 UNKNOWN_TIME = 'Time unconfirmed — check organizer'
@@ -182,6 +183,30 @@ def intake(body, now):
                    event.get('start'), event.get('title'))
             unique.setdefault(key, (event, started))
     return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
+
+
+def native_intake(now, fetch=read):
+    """An old CSV cannot hide a missing current automatic discovery run."""
+    from health_status import entry, instant
+    status = json.loads(fetch(NATIVE_BASE + 'discovery.json'))
+    day = now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
+    if status.get('schema') != 1 or status.get('stage') != 'discovery':
+        raise ValueError('Unexpected automatic discovery status')
+    current = entry(status.get('scheduled', {}).get(day, {}))
+    if (current['event'] != 'schedule' or current['attempt'] != '1' or current['outcome'] != 'success'
+            or not instant(current['started_at']) <= instant(current['completed_at']) <= now
+            or instant(current['started_at']).astimezone(ZoneInfo('America/New_York')).date().isoformat() != day):
+        raise ValueError('Current automatic discovery missing')
+    raw = fetch(NATIVE_BASE + 'discovery-batch.json')
+    if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
+        raise ValueError('Automatic discovery batch mismatch')
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['run_started_at', 'public_event_batch_json'])
+    writer.writerow([current['started_at'], raw])
+    observations, started, gaps = intake(output.getvalue(), now)
+    REPORT['native_coverage'] = current['coverage']
+    return observations, started, gaps
 
 
 def batches(body, now):
@@ -450,7 +475,7 @@ def load(now):
     UNAVAILABLE_URLS.clear()
     read.cache_clear()
     read_page.cache_clear()
-    observations, last_run, gaps = intake(read(FEED), now)
+    observations, last_run, gaps = native_intake(now, read)
     clean, invalid, initial_unavailable = [], 0, set()
     for item, observed in observations:
         try:
@@ -488,7 +513,6 @@ def load(now):
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
     if invalid:
         reasons['invalid_candidate'] += invalid
-    REPORT.clear()
     REPORT.update(last_cloud_run=last_run.isoformat(), checked_at=now.isoformat(),
                   candidates=len(pending) + invalid, accepted=len(rows), rejected=sum(reasons.values()),
                   reasons=dict(sorted(reasons.items())), pending=len(remaining),

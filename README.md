@@ -11,12 +11,12 @@ No private records, credentials or account context belong in this repository.
 Run fixture tests without contacting organizers or changing live data:
 
 ```sh
-python 3 discovery.py --validate
-python 3 -m unittest discover -s tests -v
+python3 discovery.py --validate
+python3 -m unittest discover -s tests -v
 node --test tests/filters.cjs tests/languages.cjs
 node --check site/app.js
 node --check site/filters.js
-node --check site/i 18 n.js
+node --check site/i18n.js
 git diff --check
 ```
 
@@ -29,10 +29,25 @@ The approved overnight targets are discovery 02:00, public 03:30, one conditiona
 public recovery 04:05, private import approximately 04:40, destination verification
 04:55, health review 05:00 and suspect-only rechecks about 05:30 America/New_York.
 Provider timers are approximate. Actual cloud configuration must be verified
-separately; code and tests alone do not establish that a Studio flow was changed.
+separately; source tests alone do not establish unattended cloud execution.
 
-The existing public workflow uses four UTC candidates to cover both DST seasons.
-The due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
+The existing public workflow uses six UTC candidates: two for discovery and four
+for publication across both DST seasons. Discovery's native original clock event
+owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
+approved official seeds and two pages per seed, returns at most 80 URL leads, uses
+4-second request timeouts, and runs in a subprocess killed after 195 seconds.
+A five-minute workflow deadline also bounds setup and receipt delivery. Failed
+reads remain partial coverage; they never become a healthy empty scan.
+
+Discovery atomically saves `discovery.json` and `discovery-batch.json` on the existing
+`health-status` branch. The public receipt writer preserves these files. The publisher
+requires today's original automatic proof and exact batch hash; a missing new batch
+cannot fall back silently to the retired CSV. During initial cutover, a push may
+report missing discovery until the first genuine native 02:00 run. Turn off Studio's
+old discovery schedule at cutover, and switch the existing Workspace checker to
+this receipt. No manual seed or publisher retry establishes unattended success.
+
+For publication, the due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
 outside 03:30–04:34 Eastern. A candidate skips publication only after original
 native automatic completion, complete required coverage and matching served bytes.
 Push/manual runs deploy but cannot establish unattended operation. Concurrency

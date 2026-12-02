@@ -1,7 +1,10 @@
 name: Refresh and publish events
 on:
   schedule:
-    # UTC candidates cover 03:30/04:05 Eastern in both DST seasons.
+    # UTC candidates cover 02:00 discovery and 03:30/04:05 publication.
+    # Spring-forward discovery explicitly resolves to 03:00 Eastern.
+    - cron: '0 6 * * *'
+    - cron: '0 7 * * *'
     # The due gate rejects the nonmatching seasonal candidate before source reads.
     - cron: '30 7 * * *'
     - cron: '30 8 * * *'
@@ -18,6 +21,22 @@ concurrency:
   group: public-calendar-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 jobs:
+  discover:
+    if: github.event_name == 'schedule' && (github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Collect bounded public URL leads and save automatic evidence
+        run: python3 cloud_collect.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SCHEDULE_EXPRESSION: ${{ github.event.schedule }}
   due:
     runs-on: ubuntu-latest
     timeout-minutes: 3

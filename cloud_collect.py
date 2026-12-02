@@ -1,0 +1,261 @@
+"""Bounded, public-only URL discovery on the existing native cloud schedule."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+import hashlib
+from html.parser import HTMLParser
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.robotparser import RobotFileParser
+from zoneinfo import ZoneInfo
+
+import discovery as d
+from health_status import api_client, entry, instant, merge_status, publish_files
+
+EASTERN = ZoneInfo('America/New_York')
+MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 1_000_000
+BUDGET_SECONDS = 180
+
+
+def target(day):
+    local = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=2)
+    # Round-trip explicitly resolves the nonexistent spring-forward hour to 03:00.
+    return local.astimezone(timezone.utc)
+
+
+def scheduled_day(now, schedule):
+    if schedule not in {'0 6 * * *', '0 7 * * *'}:
+        return None
+    day = now.astimezone(EASTERN).date()
+    intended = target(day)
+    candidate = now.replace(hour=int(schedule.split()[1]), minute=0, second=0, microsecond=0)
+    deadline = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=3, minute=30)
+    return day.isoformat() if intended == candidate and intended <= now < deadline else None
+
+
+def seeds(now):
+    from mosque_affiliations import REGISTRY, ORGANIZERS, approved
+    from public_sources import SOURCES
+    result = []
+    for profile in [m for m in REGISTRY['mosques'] if approved(m, now)] + ORGANIZERS:
+        choices = [s['url'] for s in SOURCES if s['id'] in profile['source_ids']
+                   and urlsplit(s['url']).hostname.removeprefix('www.') == profile['official_host']
+                   and not re.search(r'\.(pdf|ics)$', urlsplit(s['url']).path, re.I)]
+        url = next(iter(choices), profile.get('identity_url', 'https://' + profile['official_host'] + '/'))
+        result.append(d.canonical_url(url))
+    result = list(dict.fromkeys(result))
+    if not 0 < len(result) <= MAX_SEEDS:
+        raise ValueError('Discovery capacity requires review')
+    return result
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == 'a' and values.get('href'):
+            self.urls.append(values['href'])
+
+
+def event_links(body, source):
+    parser = Links()
+    parser.feed(body)
+    result = []
+    for path in parser.urls:
+        try:
+            url = d.canonical_url(urljoin(source, path))
+            if (urlsplit(url).hostname == urlsplit(source).hostname
+                    and re.search(r'event|calendar|program|announcement|conference|convention', urlsplit(url).path, re.I)
+                    and not re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', urlsplit(url).path, re.I)):
+                result.append(url)
+        except ValueError:
+            continue
+    return list(dict.fromkeys(result))[:40]
+
+
+def scan(seed, deadline):
+    """Two HTML pages per seed, robots on every redirect, no cross-organizer fetch."""
+    from cloud_discovery import AGENT, public_host, plain
+    rules = {}
+    allowed_host = urlsplit(seed).hostname.removeprefix('www.')
+    def get(url, robots=False, redirects=0):
+        d.validate_public_url(url)
+        if urlsplit(url).hostname.removeprefix('www.') != allowed_host:
+            raise ValueError('Unexpected organizer redirect')
+        if redirects > 2:
+            raise ValueError('Too many organizer redirects')
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Discovery deadline')
+        public_host(url)
+        if not robots:
+            origin = 'https://' + urlsplit(url).netloc
+            if origin not in rules:
+                policy = RobotFileParser()
+                try:
+                    robots_body = get(origin + '/robots.txt', True)[0]
+                    if (len(robots_body.encode('utf-8')) > 128_000
+                            or re.search(r'<(?:!doctype|html|body|script)|captcha|access denied|verify you are human|just a moment', robots_body, re.I)):
+                        raise ValueError('Unreadable robots policy')
+                    policy.parse(robots_body.splitlines())
+                except HTTPError as error:
+                    if error.code not in {404, 410}:
+                        raise
+                    policy.parse([])
+                rules[origin] = policy
+            if not rules[origin].can_fetch(AGENT, url):
+                raise ValueError('Access blocked')
+        class Redirect(HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None  # Handle the bounded redirect below before its network read.
+        try:
+            response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=4)
+        except HTTPError as error:
+            if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
+                return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
+            raise
+        with response:
+            raw = bytearray()
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('Discovery deadline')
+                chunk = response.read(16384)
+                if not chunk:
+                    break
+                raw.extend(chunk)
+                if len(raw) > MAX_BYTES:
+                    raise ValueError('Discovery page too large')
+            return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
+    body, actual = get(seed)
+    if (len(plain(body)) < 50 or not re.search(r'<(?:html|main|body)\b', body, re.I)
+            or re.search(r'just a moment|verify you are human|captcha|access denied', body, re.I)):
+        raise ValueError('Unreadable source')
+    links = event_links(body, actual)
+    # Structured events on the seed count as a URL lead; only the publisher verifies facts.
+    candidates = [actual]
+    if links:
+        second = next((u for u in links if u != actual), None)
+        if second:
+            page, final = get(second)
+            if (len(plain(page)) < 50 or re.search(r'just a moment|verify you are human|captcha|access denied', page, re.I)):
+                raise ValueError('Unreadable source')
+            candidates = [final] + event_links(page, final) + candidates
+    return [{'source_url': actual, 'url': u} for u in list(dict.fromkeys(candidates))[:3]
+            if urlsplit(u).hostname == urlsplit(actual).hostname]
+
+
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
+    deadline = time.monotonic() + budget
+    def check(url):
+        try:
+            return scan_fn(url, deadline), True
+        except Exception:
+            # Keep the approved seed as a lead so later verification may recover it.
+            return [{'source_url': url, 'url': url}], False
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(check, source_urls))
+    # Round robin prevents the first organizer consuming the bounded batch.
+    candidates = [rows[i] for i in range(3) for rows, _ in results if len(rows) > i][:MAX_CANDIDATES]
+    failed = sum(not ok for _, ok in results)
+    return {'batch': {'version': 2, 'events': [], 'candidates': candidates,
+                      'gaps': ['access_blocked'] * failed},
+            'coverage': {'required': len(source_urls), 'successful': len(source_urls) - failed}}
+
+
+def validate_result(result):
+    batch, coverage = result['batch'], result['coverage']
+    if (set(batch) != {'version', 'events', 'candidates', 'gaps'} or batch['version'] != 2
+            or batch['events'] != [] or not isinstance(batch['candidates'], list)
+            or len(batch['candidates']) > MAX_CANDIDATES or len(batch['gaps']) > MAX_SEEDS
+            or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS
+            or not coverage['required']):
+        raise ValueError('Invalid discovery result')
+    for candidate in batch['candidates']:
+        if set(candidate) != {'source_url', 'url'}:
+            raise ValueError('Unexpected discovery fields')
+        for url in candidate.values():
+            d.validate_public_url(url)
+        if urlsplit(candidate['source_url']).hostname != urlsplit(candidate['url']).hostname:
+            raise ValueError('Mismatched candidate organizer')
+    return result
+
+
+def proof(previous, run, env, now, result):
+    day = scheduled_day(instant(run['created_at']), env['SCHEDULE_EXPRESSION'])
+    if not day or env['GITHUB_EVENT_NAME'] != 'schedule' or env['GITHUB_RUN_ATTEMPT'] != '1':
+        raise ValueError('Not original automatic discovery')
+    validate_result(result)
+    raw = json.dumps(result['batch'], sort_keys=True, separators=(',', ':')) + '\n'
+    coverage = result['coverage']
+    verified_env = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success',
+                        PUBLISH_RECEIPT=hashlib.sha256(raw.encode()).hexdigest(),
+                        PUBLISH_COVERAGE=f"{coverage['successful']}/{coverage['required']}")
+    current = merge_status({}, run, verified_env, now)['latest_deployment']
+    if previous and (previous.get('schema') != 1 or previous.get('stage') != 'discovery'):
+        raise ValueError('Unexpected previous discovery schema')
+    cutoff = (now.astimezone(EASTERN).date() - timedelta(days=6)).isoformat()
+    scheduled = {key: entry(value) for key, value in previous.get('scheduled', {}).items() if cutoff <= key <= day}
+    if day in scheduled:
+        raise ValueError('Automatic discovery already recorded')
+    scheduled[day] = current
+    status = {'schema': 1, 'stage': 'discovery', 'updated_at': now.isoformat().replace('+00:00', 'Z'), 'scheduled': scheduled}
+    return status, {'discovery.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n', 'discovery-batch.json': raw}
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--collect':
+        Path(sys.argv[2]).write_text(json.dumps(collect(seeds(datetime.now(timezone.utc)))))
+        return
+    from health_status import ApiError
+    import base64
+    env = os.environ
+    now = datetime.now(timezone.utc)
+    day = scheduled_day(now, env.get('SCHEDULE_EXPRESSION'))
+    if not day or env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1':
+        print('Discovery not due for this clock event.')
+        return
+    api = api_client(env['GITHUB_TOKEN'])
+    run = api('GET', '/actions/runs/' + env['GITHUB_RUN_ID'] + '/attempts/1')
+    # Validate native identity before any organizer network request.
+    proof({}, run, env, now, {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
+                            'coverage': {'required': 1, 'successful': 0}})
+    try:
+        previous = api('GET', '/contents/discovery.json?ref=health-status')
+        previous = json.loads(base64.b64decode(previous['content']))
+    except ApiError as error:
+        if error.status != 404:
+            raise
+        previous = {}
+    if day in previous.get('scheduled', {}):
+        print('Original automatic discovery is already recorded.')
+        return
+    source_urls = seeds(now)
+    with tempfile.TemporaryDirectory() as folder:
+        output = Path(folder) / 'result.json'
+        try:
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), '--collect', str(output)],
+                           check=True, timeout=BUDGET_SECONDS + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            result = validate_result(json.loads(output.read_text()))
+        except (subprocess.SubprocessError, OSError, ValueError):
+            result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': ['access_blocked']},
+                      'coverage': {'required': len(source_urls), 'successful': 0}}
+    publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result),
+                  'Record automatic public discovery')
+    print('Automatic discovery receipt saved.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Automatic discovery failed; inspect the workflow status.', file=sys.stderr)
+        sys.exit(1)

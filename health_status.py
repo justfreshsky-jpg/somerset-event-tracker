@@ -134,8 +134,8 @@ def api_client(token):
     return request
 
 
-def publish(api, run, env, now):
-    """An orphan status branch contains only public.json; CAS prevents lost updates."""
+def publish_files(api, path, update, message):
+    """Update known public evidence atomically, preserving the other stage's files."""
     for attempt in range(3):
         try:
             ref = api('GET', '/git/ref/heads/' + BRANCH)
@@ -146,18 +146,26 @@ def publish(api, run, env, now):
         parent = ref['object']['sha'] if ref else None
         previous = {}
         if parent:
-            content = api('GET', '/contents/public.json?ref=' + parent)
-            if content.get('encoding') != 'base64':
-                raise ValueError('Unexpected status content encoding')
-            raw = base64.b64decode(content['content'], validate=False)
-            if len(raw) > LIMIT:
-                raise ValueError('Previous status too large')
-            previous = json.loads(raw)
-        status = merge_status(previous, run, env, now)
-        text = json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n'
-        tree = api('POST', '/git/trees', {'tree': [{'path': 'public.json', 'mode': '100644',
-                                                  'type': 'blob', 'content': text}]})
-        commit = api('POST', '/git/commits', {'message': 'Update public health status',
+            try:
+                content = api('GET', '/contents/' + path + '?ref=' + parent)
+            except ApiError as error:
+                if error.status != 404:
+                    raise
+                content = None
+            if content:
+                if content.get('encoding') != 'base64':
+                    raise ValueError('Unexpected status content encoding')
+                raw = base64.b64decode(content['content'], validate=False)
+                if len(raw) > LIMIT:
+                    raise ValueError('Previous status too large')
+                previous = json.loads(raw)
+        status, files = update(previous)
+        payload = {'tree': [{'path': name, 'mode': '100644', 'type': 'blob', 'content': value}
+                            for name, value in files.items()]}
+        if parent:
+            payload['base_tree'] = api('GET', '/git/commits/' + parent)['tree']['sha']
+        tree = api('POST', '/git/trees', payload)
+        commit = api('POST', '/git/commits', {'message': message,
                                             'tree': tree['sha'], 'parents': [parent] if parent else []})
         try:
             if parent:
@@ -169,6 +177,13 @@ def publish(api, run, env, now):
             if error.status not in (409, 422) or attempt == 2:
                 raise
     raise RuntimeError('Status update could not be saved')
+
+
+def publish(api, run, env, now):
+    def update(previous):
+        status = merge_status(previous, run, env, now)
+        return status, {'public.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n'}
+    return publish_files(api, 'public.json', update, 'Update public health status')
 
 
 def main():

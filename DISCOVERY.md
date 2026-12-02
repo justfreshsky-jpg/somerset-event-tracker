@@ -1,24 +1,29 @@
 # Deterministic event and source discovery
 
-The approved cloud flow starts at 02:00 America/New_York. On spring-forward day its
-intended start is 03:00. Native run provenance and the real cloud schedule require
+The existing GitHub workflow owns discovery at 02:00 America/New_York. On
+spring-forward day its intended start is 03:00. Native run provenance and the real cloud schedule require
 separate deployment verification; a fixture or manual preview is not evidence.
 Keep a single active discovery owner and preserve the existing public-only intake.
 No private Workspace context or private planner content enters research.
 
 ## Intake versions and independent verification
 
-The published CSV columns remain `run_started_at,public_event_batch_json`.
-Version 1 batches with `events` and `gaps` remain readable for migration. The new
-version 2 shape is:
+The native `health-status` branch contains an atomic URL batch and status-only
+receipt. Its SHA-256 binds the exact `discovery-batch.json` bytes to the original
+schedule run ID, attempt 1, commit, times and source coverage in `discovery.json`.
+The publisher accepts only today's valid original proof, never a manual test or
+stale CSV. Legacy CSV/version 1 parsing remains available for fixture compatibility;
+the live loader uses only the native version 2 batch:
 
 ```json
 {"version":2,"events":[],"candidates":[{"source_url":"https://official.example/","url":"https://official.example/events/program"}],"gaps":[]}
 ```
 
-At most 80 URL candidates and 40 fixed-reason gaps are accepted. The cloud collector
-must use approved official seeds and permitted linked indexes/feeds. It cannot
-classify a mosque or synthesize dates. The publisher checks same-host public HTTPS,
+At most 80 URL candidates and 40 fixed-reason gaps are accepted. The bounded
+collector uses approved official seeds and same-host event index links.
+Blocked social media and image-only announcements remain gaps; no directory bulk
+extraction or private sign-in is attempted. It cannot classify a mosque or
+synthesize dates. The publisher checks same-host public HTTPS,
 reviewed identity and structured Event JSON-LD. Date/time, venue, country, scheduled
 status and organizer identity must survive the ordinary independent verifier.
 A source must already have an explicitly reviewed timezone; missing timezone or
