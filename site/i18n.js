@@ -510,6 +510,21 @@ Object.assign(Urdu, {
 Object.assign(Turkish, {"Still waiting for location. You can enter a city or ZIP instead.": "Konum hâlâ bekleniyor. Bunun yerine şehir veya posta kodu girebilirsiniz."});
 Object.assign(Arabic, {"Still waiting for location. You can enter a city or ZIP instead.": "ما زلنا ننتظر الموقع. يمكنك إدخال المدينة أو الرمز البريدي بدلًا من ذلك."});
 Object.assign(Urdu, {"Still waiting for location. You can enter a city or ZIP instead.": "ابھی مقام کا انتظار ہے۔ آپ اس کے بجائے شہر یا ZIP درج کر سکتے ہیں۔"});
+Object.assign(Turkish, {
+  "Try again": "Yeniden dene",
+  "ISNA & ICNA events are nationwide.": "ISNA ve ICNA etkinlikleri ABD genelindedir.",
+  "Online events are not limited by location.": "Çevrim içi etkinliklerde konum sınırı yoktur."
+});
+Object.assign(Arabic, {
+  "Try again": "حاول مجددًا",
+  "ISNA & ICNA events are nationwide.": "فعاليات ISNA وICNA تشمل جميع أنحاء الولايات المتحدة.",
+  "Online events are not limited by location.": "الفعاليات عبر الإنترنت غير محددة بموقعك."
+});
+Object.assign(Urdu, {
+  "Try again": "دوبارہ کوشش کریں",
+  "ISNA & ICNA events are nationwide.": "ISNA اور ICNA کی تقریبات پورے امریکہ میں ہیں۔",
+  "Online events are not limited by location.": "آن لائن تقریبات مقام تک محدود نہیں ہیں۔"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
