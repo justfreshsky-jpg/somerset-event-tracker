@@ -1,0 +1,126 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const deploy = require('../tools/deploy-pages.cjs');
+
+function fixture() {
+  const context = {repo: {owner: 'fixture-owner', repo: 'fixture-repo'}, runId: 42,
+    sha: 'a'.repeat(40), ref: 'refs/heads/main'};
+  const artifact = {id: 87, name: 'github-pages-42-1', expired: false,
+    workflow_run: {id: 42, head_sha: context.sha, head_branch: 'main'}};
+  const f = {calls: [], outputs: [], tokens: 0, clock: 0,
+    lists: [{total_count: 1, artifacts: [artifact]}],
+    creation: {id: 'deployment-1', page_url: 'https://gatherings.live/'},
+    statuses: [{status: 'succeed'}], artifact};
+  const next = list => list.length > 1 ? list.shift() : list[0];
+  f.args = {context, artifactId: '87', attempt: '1', now: () => f.clock,
+    sleep: async ms => { f.clock += ms; },
+    core: {getIDToken: async () => { f.tokens++; return 'fixture-secret'; },
+      setOutput: (...args) => f.outputs.push(args)},
+    github: {request: async (route, args) => {
+      f.calls.push({route, args});
+      const data = route.startsWith('POST ') ? f.creation :
+        route.endsWith('/artifacts') ? next(f.lists) : next(f.statuses);
+      if (data instanceof Error) throw data;
+      return {data};
+    }}};
+  f.posts = () => f.calls.filter(call => call.route.startsWith('POST '));
+  return f;
+}
+
+test('binds uploaded ID to this run, attempt, main commit and polls one deployment', async () => {
+  const f = fixture();
+  f.lists.unshift({total_count: 0, artifacts: []});
+  f.statuses.unshift({status: 'queued'}, Object.assign(new Error('not visible'), {status: 404}));
+  await deploy(f.args);
+  assert.equal(f.clock, 15000);
+  assert.equal(f.posts().length, 1);
+  assert.equal(f.posts()[0].args.artifact_id, 87);
+  assert.equal(f.posts()[0].args.pages_build_version, f.args.context.sha);
+  assert.equal(f.posts()[0].args.oidc_token, 'fixture-secret');
+  assert.equal(f.calls[0].args.run_id, 42);
+  assert.ok(f.calls.every(call => call.args.request.retries === 0 && call.args.request.timeout === 10000));
+  assert.deepEqual(f.outputs, [['page_url', 'https://gatherings.live/']]);
+});
+
+test('rejects malformed input identity before token or requests', async () => {
+  for (const changes of [{artifactId: ''}, {artifactId: '87x'}, {artifactId: '1e3'},
+    {artifactId: '9007199254740992'}, {attempt: '0'}]) {
+    const f = fixture();
+    await assert.rejects(deploy({...f.args, ...changes}), /Invalid Pages artifact or run identity/);
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.tokens, 0);
+  }
+  const f = fixture(); f.args.context.ref = 'refs/heads/other';
+  await assert.rejects(deploy(f.args), /Invalid Pages artifact or run identity/);
+});
+
+test('rejects wrong, expired, ambiguous and cross-run artifacts before creation', async () => {
+  for (const mutate of [a => { a.id = 88; }, a => { a.name = 'github-pages-42-2'; },
+    a => { a.expired = true; }, a => { a.workflow_run.id = 43; },
+    a => { a.workflow_run.head_sha = 'b'.repeat(40); },
+    a => { a.workflow_run.head_branch = 'other'; }, a => { delete a.workflow_run; }]) {
+    const f = fixture(); mutate(f.artifact);
+    await assert.rejects(deploy(f.args), /identity mismatch/);
+    assert.equal(f.posts().length, 0); assert.equal(f.tokens, 0);
+  }
+  const f = fixture();
+  f.lists[0] = {total_count: 2, artifacts: [f.artifact, {...f.artifact, id: 88}]};
+  await assert.rejects(deploy(f.args), /identity mismatch/);
+  assert.equal(f.posts().length, 0);
+});
+
+test('missing artifact waits finitely without POST; malformed list fails closed', async () => {
+  const f = fixture(); f.lists = [{total_count: 0, artifacts: []}];
+  await assert.rejects(deploy(f.args), /not visible/);
+  assert.equal(f.calls.length, 12); assert.equal(f.clock, 55000);
+  assert.equal(f.posts().length, 0); assert.equal(f.tokens, 0);
+  for (const data of [null, {}, {artifacts: []}, {total_count: 101, artifacts: []}]) {
+    const bad = fixture(); bad.lists = [data];
+    await assert.rejects(deploy(bad.args), /Invalid Pages artifact list/);
+    assert.equal(bad.posts().length, 0);
+  }
+});
+
+test('ambiguous or malformed creation never repeats POST or leaks API errors', async () => {
+  for (const creation of [new Error('fixture-secret request body'), null, {},
+    {id: '../other', page_url: 'https://gatherings.live/'},
+    {id: 'deployment-1', page_url: 'https://unrelated.example/'}]) {
+    const f = fixture(); f.creation = creation;
+    await assert.rejects(deploy(f.args), error => /reconcile the deployment before any retry/.test(error.message) &&
+      !error.message.includes('fixture-secret'));
+    assert.equal(f.posts().length, 1); assert.deepEqual(f.outputs, []);
+  }
+});
+
+test('terminal, malformed and unavailable statuses fail without another deployment', async () => {
+  for (const status of ['deployment_failed', 'deployment_perms_error', 'deployment_content_failed',
+    'deployment_cancelled', 'deployment_lost']) {
+    const f = fixture(); f.statuses = [{status}];
+    await assert.rejects(deploy(f.args), /reported deployment failure/);
+    assert.equal(f.posts().length, 1); assert.deepEqual(f.outputs, []);
+  }
+  for (const status of [null, {}, {status: {}}, new Error('fixture-secret')]) {
+    const f = fixture(); f.statuses = [status];
+    await assert.rejects(deploy(f.args), error => /reconcile the deployment/.test(error.message) &&
+      !error.message.includes('fixture-secret'));
+    assert.equal(f.posts().length, 1); assert.deepEqual(f.outputs, []);
+  }
+});
+
+test('pending status reaches a ten-minute deadline without cancellation or another POST', async () => {
+  const f = fixture(); f.statuses = [{status: 'deployment_in_progress'}];
+  await assert.rejects(deploy(f.args), /status timed out/);
+  assert.equal(f.clock, 600000); assert.equal(f.posts().length, 1);
+  assert.deepEqual(f.outputs, []);
+});
+
+test('workflow uses the upload output and disables client automatic retries', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/pages.yml'), 'utf8');
+  assert.match(workflow, /id: upload\n\s+uses: actions\/upload-pages-artifact@v3/);
+  assert.match(workflow, /PAGES_ARTIFACT_ID: \$\{\{ steps\.upload\.outputs\.artifact_id \}\}/);
+  assert.match(workflow, /uses: actions\/github-script@v7[\s\S]*retries: 0\n\s+debug: false/);
+  assert.doesNotMatch(workflow, /uses: actions\/deploy-pages@/);
+});
