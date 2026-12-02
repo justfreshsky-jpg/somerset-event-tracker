@@ -38,7 +38,8 @@ def inspect(url, read):
 def review(now, read):
     urls = set()
     groups = []
-    for m in MOSQUES:
+    from mosque_affiliations import approved_roster
+    for m in approved_roster(MOSQUES, now):
         website = m.get('official_url', m['url'])
         pages = list(dict.fromkeys([website, *m.get('audit_pages',[]),
                     *m.get('extra_pages',[]), *(r['url'] for r in m.get('program_rules',[])),

@@ -100,7 +100,13 @@ Coverage counts independent required role groups. Only explicitly configured
 interchangeable sources may share a `coverage_group` and `role`; distinct event
 calendars and Friday schedules remain separate requirements. Most current adapters
 still have one required source. Do not label an unrelated working page a fallback.
-Optional social access probes are not required event-coverage proof.
+Optional social access probes are not required event-coverage proof. Known pending
+or explicitly held unapproved organizers are not fetched or counted as required.
+Unexpected unmapped source IDs remain failed obligations. Expired or malformed
+previously approved identities stay required failures and cannot publish. This
+scope correction is not evidence that a blocked source recovered. ISNA/ICNA use
+the same dated approval and exact 90-day limit as mosque identities; migration
+preserves their existing November 30 review date without renewing it.
 
 ## Access, scope and cost
 

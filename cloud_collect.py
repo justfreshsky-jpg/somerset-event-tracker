@@ -57,7 +57,7 @@ def seeds(now):
     from mosque_affiliations import REGISTRY, ORGANIZERS, approved
     from public_sources import SOURCES
     result = []
-    for profile in [m for m in REGISTRY['mosques'] if approved(m, now)] + ORGANIZERS:
+    for profile in [p for p in REGISTRY['mosques'] + ORGANIZERS if approved(p, now)]:
         choices = [s['url'] for s in SOURCES if s['id'] in profile['source_ids']
                    and urlsplit(s['url']).hostname.removeprefix('www.') == profile['official_host']
                    and not re.search(r'\.(pdf|ics)$', urlsplit(s['url']).path, re.I)]
@@ -72,8 +72,7 @@ def seeds(now):
 def identity_roles(now):
     """Overdue reviews stay required; expiry cannot make coverage look healthier."""
     from mosque_affiliations import REGISTRY, ORGANIZERS, approved
-    profiles = [m for m in REGISTRY['mosques'] if m.get('approval_state') == 'approved']
-    organizer_review = json.loads((Path(__file__).parent / 'data/organizer-profiles.json').read_text()).get('reviewed_at')
+    profiles = [p for p in REGISTRY['mosques'] + ORGANIZERS if p.get('approval_state') == 'approved']
     def fresh(value):
         try:
             reviewed = datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
@@ -81,8 +80,7 @@ def identity_roles(now):
         except (TypeError, ValueError):
             return False
     successful = sum(approved(m, now) and fresh(m.get('reviewed_at')) for m in profiles)
-    successful += len(ORGANIZERS) if fresh(organizer_review) else 0
-    return {'required': len(profiles) + len(ORGANIZERS), 'successful': successful}
+    return {'required': len(profiles), 'successful': successful}
 
 
 def include_identity_roles(result, now):

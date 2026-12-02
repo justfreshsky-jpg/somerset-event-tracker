@@ -108,12 +108,12 @@ def folded(value):
     return ' '.join(re.findall(r'\w+', value.casefold()))
 
 
-def reviewed_identity(item):
+def reviewed_identity(item, now=None):
     """A known official host owns its name, not the research model's wording."""
-    from mosque_affiliations import REGISTRY, organizer_profile
-    profile = organizer_profile(dict(item, source_id=d.SOURCE['id']))
+    from mosque_affiliations import REGISTRY, organizer_profile, approved
+    profile = organizer_profile(dict(item, source_id=d.SOURCE['id']), now)
     host = urlsplit(item['source_url']).hostname.removeprefix('www.')
-    return profile or next((m for m in REGISTRY['mosques'] if m['official_host'] == host), None)
+    return profile or next((m for m in REGISTRY['mosques'] if m['official_host'] == host and approved(m, now)), None)
 
 
 def contains_date(quote, value):
@@ -214,7 +214,7 @@ def batches(body, now):
     return [item for item, _ in observations], last
 
 
-def structured_candidates(item, fetch=read_page):
+def structured_candidates(item, fetch=read_page, now=None):
     """Turn exact official JSON-LD into candidates; no generated facts or guessed dates."""
     from listing_sources import structured_events
     from public_sources import SOURCES
@@ -223,7 +223,7 @@ def structured_candidates(item, fetch=read_page):
     source, url = clean_url(item['source_url']), clean_url(item['url'])
     if urlsplit(source).hostname != urlsplit(url).hostname:
         raise ValueError('Unexpected organizer redirect')
-    profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']})
+    profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
         raise ValueError('Official organizer website required')
     timezone_name = profile.get('tz') or next((s['tz'] for s in SOURCES if s['id'] in profile['source_ids']), None)
@@ -382,8 +382,10 @@ def verify(item, now, fetch=read_page):
         raise ValueError('Official organizer website required')
     if urlsplit(item['identity_url']).hostname != source_host:
         raise ValueError('Identity must be on official website')
+    profile = reviewed_identity(item, now)
+    if not profile:
+        raise ValueError('Official organizer approval required')
     identity = fetch(item['identity_url'])
-    profile = reviewed_identity(item)
     names = [profile['name'], *profile.get('aliases', [])] if profile else [item['organizer']]
     source_body = plain(fetch(item['source_url'])) + ' ' + plain(identity)
     if not any(folded(name) in folded(source_body) for name in names):
@@ -468,10 +470,12 @@ def failure_reason(error):
     }.get(str(error), 'invalid_candidate')
 
 
-def expand_observation(observation):
+def expand_observation(observation, now=None):
     item, observed = observation
     try:
-        candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
+        if not reviewed_identity(item, now):
+            raise ValueError('Official organizer approval required')
+        candidates = structured_candidates(item, now=now) if set(item) == {'source_url', 'url'} else [item]
         return [(normalize_candidate(candidate), observed) for candidate in candidates], 0, set()
     except OSError:
         unavailable = set()
@@ -495,7 +499,7 @@ def load(now):
     observations, last_run, gaps = native_intake(now, read)
     clean, invalid, initial_unavailable = [], 0, set()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        expanded = list(pool.map(expand_observation, observations))
+        expanded = list(pool.map(lambda observation: expand_observation(observation, now), observations))
     # map preserves input order even when organizer responses complete out of order.
     for candidates, rejected, unavailable in expanded:
         clean.extend(candidates)
@@ -510,7 +514,7 @@ def load(now):
             if not rows:
                 return [], 'outside_horizon'
             scoped = dict(rows[0], source_id=d.SOURCE['id'])
-            if not evidence(scoped) and not organizer_profile(scoped):
+            if not evidence(scoped, now) and not organizer_profile(scoped, now):
                 return [], 'affiliation_review'
             return rows, 'accepted'
         except Exception as error:

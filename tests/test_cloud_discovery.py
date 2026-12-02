@@ -28,7 +28,22 @@ def feed(events, started=NOW):
     return output.getvalue()
 
 
-class CloudTests(unittest.TestCase):
+class ReviewedFixtures:
+    def setUp(self):
+        import mosque_affiliations as m
+        # Evidence fixtures are dated before NOW; production review dates never change.
+        def dated(profile):
+            return dict(profile, reviewed_at='2026-11-01', expires_at='2027-01-30T00:00:00Z')
+        example = dict(id='example', name='Example Center', official_host='example.org',
+                       source_ids=['example'], approval_state='approved', tz='America/New_York')
+        registry = dict(m.REGISTRY, mosques=[dated(p) for p in m.REGISTRY['mosques']] + [dated(example)])
+        for name, value in [('REGISTRY', registry), ('ORGANIZERS', [dated(p) for p in m.ORGANIZERS])]:
+            patcher = patch.object(m, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+class CloudTests(ReviewedFixtures, unittest.TestCase):
     def test_verifier_never_follows_an_unchecked_organizer_redirect(self):
         from urllib.request import Request
         handler = c.SafeRedirect()
@@ -92,7 +107,7 @@ class CloudTests(unittest.TestCase):
         import discovery_state as state
         leads = [{'source_url': 'https://example.org/', 'url': 'https://example.org/' + name}
                  for name in ('first', 'blocked', 'last')]
-        def expand(item):
+        def expand(item, **kwargs):
             if item == leads[1]:
                 raise OSError('blocked source details must not leak')
             return [dict(EVENT, title=item['url'].rsplit('/', 1)[-1], url=item['url'], evidence_url=item['url'])]
@@ -150,7 +165,7 @@ class CloudTests(unittest.TestCase):
     def test_rejects_invented_year_venue_time_title_and_identity(self):
         for changes in [dict(date_quote='December 4, 2027'), dict(start='2027-12-04', end='2027-12-04'),
                         dict(venue='Different Hall'), dict(time='8 PM'), dict(title='Different Event'),
-                        dict(organizer='Other Center'), dict(attendee_email='private'),
+                        dict(source_url='https://other.org/', identity_url='https://other.org/'), dict(attendee_email='private'),
                         dict(title='Jummah Prayer'), dict(identity_url='https://other.org/'), dict(end='2026-12-03')]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 c.verify(dict(EVENT, **changes), NOW, lambda _: BODY)
@@ -220,7 +235,7 @@ class CloudTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
-class StructuredIntakeTests(unittest.TestCase):
+class StructuredIntakeTests(ReviewedFixtures, unittest.TestCase):
     def test_structured_candidate_intake_and_official_jsonld(self):
         import csv, io
         out=io.StringIO(); w=csv.writer(out)
