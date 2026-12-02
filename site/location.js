@@ -1,0 +1,26 @@
+(function(root) {
+  const radiusMiles = 20, earthMiles = 3958.7613;
+  const validCoords = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+  function miles(a,b) {
+    if (!validCoords(a) || !validCoords(b)) return Infinity;
+    const rad = v => v * Math.PI / 180, dlat = rad(b[0]-a[0]), dlon = rad(b[1]-a[1]);
+    const h = Math.sin(dlat/2)**2 + Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dlon/2)**2;
+    return 2*earthMiles*Math.asin(Math.sqrt(Math.min(1, Math.max(0,h))));
+  }
+  function intersects(center, bounds) {
+    if (!validCoords(center) || !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite)) return false;
+    const lat = radiusMiles / earthMiles * 180 / Math.PI;
+    const lon = lat / Math.max(0.01, Math.cos((Math.abs(center[0])+lat)*Math.PI/180));
+    return bounds[2] >= center[0]-lat && bounds[0] <= center[0]+lat && [-360,0,360].some(shift => bounds[3]+shift >= center[1]-lon && bounds[1]+shift <= center[1]+lon);
+  }
+  const fold = text => String(text).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+  function lookup(data, input) {
+    const query = String(input).trim();
+    if (/^\d{5}$/.test(query)) return validCoords(data.zips[query]) ? [{label:query, coords:data.zips[query]}] : [];
+    const match = query.match(/^(.+?)[,\s]+([a-z]{2})$/i);
+    if (!match) return [];
+    return data.cities.filter(row => fold(row[0]) === fold(match[1]) && row[1] === match[2].toUpperCase()).map(row => ({label:row[0]+', '+row[1], coords:row.slice(2)}));
+  }
+  const api = {radiusMiles, earthMiles, validCoords, miles, intersects, lookup};
+  if (typeof module !== 'undefined' && module.exports) module.exports=api; else root.Nearby=api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

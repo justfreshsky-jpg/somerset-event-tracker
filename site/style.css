@@ -31,3 +31,17 @@ label{display:grid;gap:6px;font-size:.95rem;font-weight:650}label input,label se
 .event .mosque-name{font:750 1.15rem/1.45 system-ui,sans-serif;color:#174b35;background:#eaf4ee;border-inline-start:5px solid #28754f;border-radius:8px;padding:12px 14px;margin-bottom:14px;overflow-wrap:anywhere}.event h3{font:700 1.2rem/1.45 system-ui,sans-serif}.event .when{color:#224d77;background:#edf3fa;font-size:1rem;font-weight:750}.event .where{line-height:1.6}.event .verified{padding-top:12px}.day-heading{padding:12px 0;border-bottom:2px solid #a8bab0;font-weight:750}.event{gap:2px}.event>a{margin-top:auto}.event>a.correction{margin-top:4px}
 @media(max-width:600px){.event-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.controls>label.search{grid-column:1/-1}.controls>label:not(.search){grid-column:1}.controls>#clear{grid-column:2;grid-row:3}.hero h1{font-size:1.6rem}.hero-copy{padding:22px}.event{padding:18px}.event-tabs button{font-size:.95rem}}
 @media(max-width:350px){.controls{grid-template-columns:1fr}.controls>label:not(.search),.controls>#clear{grid-column:1}.controls>#clear{grid-row:4}.more-filters{grid-row:5}}
+/* Nearby browsing remains optional and uses native, clearly labelled controls. */
+.area-controls{grid-column:1/-1;padding:18px;border:1px solid var(--line,#b9c9c0);border-radius:14px;background:#f2f7f3}
+.area-controls label{display:grid;gap:6px;font-weight:700}
+.area-controls select{width:100%}
+#location-controls{margin-top:14px}
+#location-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-bottom:12px}
+#location-input{width:100%;min-width:0}
+#location-help,#location-status{font-size:1rem;line-height:1.5;margin:10px 0 0}
+#location-status:empty{display:none}
+.hero{padding-block:0}.hero h1{font-size:clamp(1.8rem,4vw,2.8rem)}
+.when,.where,.verified,.content-note{font-size:1rem}
+summary,.correction{min-height:48px;padding-block:12px}
+@media(max-width:480px){#location-form{grid-template-columns:1fr}.area-controls{padding:14px}#use-location{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

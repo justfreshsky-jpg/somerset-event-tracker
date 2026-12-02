@@ -27,6 +27,8 @@
 
   function visibleEvents(events, sources, options) {
     const {mode, now = new Date()} = options;
+    const nearby = options.area === 'nearby' && ['central','jummah'].includes(mode);
+    const location = typeof Nearby !== 'undefined' ? Nearby : (typeof require === 'function' ? require('./location.js') : null);
     const query = searchText(options.query).trim();
     const days = Number(options.days);
     const byId = new Map(sources.map(source => [source.id, source]));
@@ -34,7 +36,9 @@
       const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
-      if (!relevant(event)) return false;
+      if (nearby) {
+        if (!location || !location.validCoords(options.center) || event.kind === 'online' || location.miles(options.center,event.coords) > location.radiusMiles) return false;
+      } else if (!relevant(event)) return false;
       const haystack=searchText([event.title, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));
       if (query && !query.split(/\s+/).every(word=>haystack.includes(word))) return false;
       if (options.town && options.town !== 'all' && event.city !== options.town) return false;
@@ -45,7 +49,7 @@
         if (event.start > last.toISOString().slice(0, 10)) return false;
       }
       if (event.end < today || ['cancelled', 'postponed'].includes(event.status)) return false;
-      if (event.source_id === 'daily-discovery') {
+      if (event.expires_at || event.source_id === 'daily-discovery') {
         const checked = Date.parse(event.checked), expiry = Date.parse(event.expires_at);
         if (!Number.isFinite(checked) || !Number.isFinite(expiry) || checked > now.getTime() ||
             expiry <= now.getTime() || expiry > checked + 7 * 86400000) return false;
@@ -58,7 +62,7 @@
       if (mode === 'national') return ['regional', 'national'].includes(event.kind);
       if (mode === 'all') return true;
       if (event.kind === 'online') return false;
-      return isCentral(event) && !['regional', 'national'].includes(event.kind);
+      return nearby || (isCentral(event) && !['regional', 'national'].includes(event.kind));
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Islamic events for Central Jersey residents: local mosques, national gatherings and online programs, with source links.">
   <title>Central Jersey Islamic events</title>
-  <link rel="stylesheet" href="style.css?v=20261201-clear-cards">
+  <link rel="stylesheet" href="style.css?v=20261201-nearby">
 </head>
 <body>
 <main>
@@ -19,8 +19,17 @@
 
   </header>
   <section id="find" class="controls" aria-label="Find events">
+    <div class="area-controls">
+      <label for="area"><span data-i18n>Area</span><select id="area"><option value="central" data-i18n>Central Jersey</option><option value="nearby" data-i18n>Near me · 20 miles</option></select></label>
+      <div id="location-controls" hidden>
+        <form id="location-form"><label for="location-input"><span data-i18n>City, state or ZIP</span><input id="location-input" type="text" autocomplete="off" maxlength="100" aria-describedby="location-help" placeholder="Somerset, NJ or 08873"></label><button type="submit" data-i18n>Find nearby</button></form>
+        <button id="use-location" type="button" data-i18n>Use my location</button>
+        <p id="location-help" data-i18n>20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.</p>
+      </div>
+      <p id="location-status" role="status" aria-live="polite"></p>
+    </div>
     <nav id="mode" class="event-tabs" role="tablist" aria-label="Browse events">
-      <button id="tab-central" type="button" role="tab" aria-controls="events" aria-selected="true" tabindex="0" data-mode="central" data-i18n>Local events</button>
+      <button id="tab-central" type="button" role="tab" aria-controls="events" aria-selected="true" tabindex="0" data-mode="central" data-i18n>Events</button>
       <button id="tab-national" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="national" data-i18n>ISNA & ICNA</button>
       <button id="tab-online" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="online" data-i18n>Online</button>
       <button id="tab-jummah" type="button" role="tab" aria-controls="events" aria-selected="false" tabindex="-1" data-mode="jummah" data-i18n>Jummah</button>
@@ -37,9 +46,9 @@
     </div></details>
   </section>
   <div id="freshness" class="status" role="status" data-i18n>Checking the event catalog…</div>
-  <div class="result-heading"><h2 id="view-title" data-i18n>Around Central Jersey</h2><span id="result-count"></span></div>
+  <div class="result-heading"><h2 id="view-title" data-i18n>Around Central Jersey</h2><span id="result-count" role="status" aria-live="polite" aria-atomic="true"></span></div>
   <p id="view-note" hidden></p>
-  <section id="events" role="tabpanel" aria-labelledby="tab-central" tabindex="0" aria-live="polite" aria-label="Event results" data-i18n>Loading events…</section>
+  <section id="events" role="tabpanel" aria-labelledby="tab-central" tabindex="0" aria-label="Event results" data-i18n>Loading events…</section>
   <button id="show-more" class="show-more" type="button" hidden data-i18n>Show more events</button>
   <p class="content-note" data-i18n>Auto-translated where available. Original links included.</p>
   <details><summary data-i18n>Organizers and coverage</summary><p class="scope" data-i18n>Central Jersey mosque communities, national gatherings and online programs. Every listing links to its public source. Coverage is growing.</p><div id="sources"></div></details>
@@ -55,8 +64,9 @@
   </footer>
 </main>
 
-<script src="filters.js?v=20261201-corrections"></script>
-<script src="i18n.js?v=20261201-clear-cards"></script>
-<script src="app.js?v=20261201-clear-cards"></script>
+<script src="location.js?v=20261201-nearby"></script>
+<script src="filters.js?v=20261201-nearby"></script>
+<script src="i18n.js?v=20261201-nearby"></script>
+<script src="app.js?v=20261201-nearby"></script>
 </body>
 </html>
