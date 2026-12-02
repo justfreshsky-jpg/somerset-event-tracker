@@ -13,7 +13,7 @@ Run fixture tests without contacting organizers or changing live data:
 ```sh
 python3 discovery.py --validate
 python3 -m unittest discover -s tests -v
-node --test tests/filters.cjs tests/languages.cjs
+node --test tests/*.cjs
 node --check site/app.js
 node --check site/filters.js
 node --check site/i18n.js
