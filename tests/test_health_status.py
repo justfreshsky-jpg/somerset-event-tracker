@@ -130,6 +130,8 @@ class StatusTests(unittest.TestCase):
             if path.startswith('/git/ref/'):
                 attempts += 1
                 return {'object': {'sha': str(attempts)*40}}
+            if path.startswith('/git/commits/'):
+                return {'tree': {'sha': 'd'*40}}
             if path.startswith('/contents/'):
                 value = {} if attempts == 1 else previous
                 return {'encoding': 'base64', 'content': base64.b64encode(json.dumps(value).encode()).decode()}
@@ -149,10 +151,12 @@ class StatusTests(unittest.TestCase):
         source = (Path(__file__).parents[1]/'.github/workflows/pages.yml').read_text()
         self.assertIn("cron: '30 7 * * *'", source)
         self.assertIn("cron: '5 9 * * *'", source)
-        self.assertEqual(source.count("cron:"), 4)
+        self.assertEqual(source.count("cron:"), 6)
         self.assertNotIn("timezone:", source)
         before, after = source.split('\n  receipt:', 1)
-        self.assertNotIn('contents: write', before)
+        discovery, publishing = before.split('\n  due:', 1)
+        self.assertIn('contents: write', discovery)
+        self.assertNotIn('contents: write', publishing)
         self.assertIn('needs: [due, verify, publish]', after)
         self.assertIn("always() && needs.due.outputs.refresh == 'true' && github.event_name != 'pull_request'", after)
         self.assertIn('contents: write', after)

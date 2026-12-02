@@ -219,6 +219,9 @@ def build_catalog(sources, fetcher, catalogs, now):
                     events.extend(retained)
                     record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
                 REPORT['retained_after_outage'] = len(retained)
+                coverage = REPORT.get('native_coverage')
+                if coverage and coverage['successful'] != coverage['required']:
+                    record.update(status='partial', message='Discovery source coverage is incomplete.')
         except Exception as error:
             failure = failure_details(error)
             print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")

@@ -1,4 +1,4 @@
-"""Read public Workspace research and independently check its quoted evidence."""
+"""Read the native public URL batch and independently verify organizer evidence."""
 import csv
 import hashlib
 import html
@@ -22,6 +22,7 @@ from organizer_exclusions import excluded
 
 # Public facts only; owner remains the sole writer. No credential is needed.
 FEED = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPuAHTRwO_zvODsnltrPy4d_d953hgJLfCtvazP8xi74Qa8YhZKbBAsGEGKpCoKqm2ZEjMgiQhxJuB/pub?gid=676504906&single=true&output=csv&range=A1:B8'
+NATIVE_BASE = 'https://raw.githubusercontent.com/justfreshsky-jpg/somerset-event-tracker/health-status/'
 AGENT = 'FreshSkyEventTracker/1.0'
 LIMIT = 2_000_000
 UNKNOWN_TIME = 'Time unconfirmed — check organizer'
@@ -63,8 +64,9 @@ class SafeRedirect(HTTPRedirectHandler):
                 raise ValueError('Unexpected intake redirect')
         else:
             d.validate_public_url(newurl)
-            if urlsplit(newurl).hostname != urlsplit(req.full_url).hostname:
-                raise ValueError('Organizer hostname changed')
+            # A policy checked for the original path cannot authorize a redirect.
+            # The collector supplies canonical URLs after checking each destination.
+            raise ValueError('Organizer redirect requires renewed access review')
         public_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -88,7 +90,11 @@ def read_page(url):
     origin = 'https://' + urlsplit(url).netloc
     rules = RobotFileParser()
     try:
-        rules.parse(read(origin + '/robots.txt').splitlines())
+        robots_body = read(origin + '/robots.txt')
+        if (len(robots_body.encode('utf-8')) > 128_000
+                or re.search(r'<(?:!doctype|html|body|script)|captcha|access denied|verify you are human|just a moment', robots_body, re.I)):
+            raise ValueError('Unreadable robots policy')
+        rules.parse(robots_body.splitlines())
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
@@ -182,6 +188,30 @@ def intake(body, now):
                    event.get('start'), event.get('title'))
             unique.setdefault(key, (event, started))
     return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
+
+
+def native_intake(now, fetch=read):
+    """An old CSV cannot hide a missing current automatic discovery run."""
+    from health_status import entry, instant
+    status = json.loads(fetch(NATIVE_BASE + 'discovery.json'))
+    day = now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
+    if status.get('schema') != 1 or status.get('stage') != 'discovery':
+        raise ValueError('Unexpected automatic discovery status')
+    current = entry(status.get('scheduled', {}).get(day, {}))
+    if (current['event'] != 'schedule' or current['attempt'] != '1' or current['outcome'] != 'success'
+            or not instant(current['started_at']) <= instant(current['completed_at']) <= now
+            or instant(current['started_at']).astimezone(ZoneInfo('America/New_York')).date().isoformat() != day):
+        raise ValueError('Current automatic discovery missing')
+    raw = fetch(NATIVE_BASE + 'discovery-batch.json')
+    if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
+        raise ValueError('Automatic discovery batch mismatch')
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['run_started_at', 'public_event_batch_json'])
+    writer.writerow([current['started_at'], raw])
+    observations, started, gaps = intake(output.getvalue(), now)
+    REPORT['native_coverage'] = current['coverage']
+    return observations, started, gaps
 
 
 def batches(body, now):
@@ -443,6 +473,23 @@ def failure_reason(error):
     }.get(str(error), 'invalid_candidate')
 
 
+def expand_observation(observation):
+    item, observed = observation
+    try:
+        candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
+        return [(normalize_candidate(candidate), observed) for candidate in candidates], 0, set()
+    except OSError:
+        unavailable = set()
+        if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
+            try:
+                unavailable.add(clean_url(item['url']))
+            except ValueError:
+                pass
+        return [], 1, unavailable
+    except (ValueError, TypeError, KeyError):
+        return [], 1, set()
+
+
 def load(now):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
@@ -450,18 +497,15 @@ def load(now):
     UNAVAILABLE_URLS.clear()
     read.cache_clear()
     read_page.cache_clear()
-    observations, last_run, gaps = intake(read(FEED), now)
+    observations, last_run, gaps = native_intake(now, read)
     clean, invalid, initial_unavailable = [], 0, set()
-    for item, observed in observations:
-        try:
-            candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
-            clean.extend((normalize_candidate(candidate), observed) for candidate in candidates)
-        except OSError:
-            if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
-                initial_unavailable.add(clean_url(item['url']))
-            invalid += 1
-        except (ValueError, TypeError, KeyError):
-            invalid += 1
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        expanded = list(pool.map(expand_observation, observations))
+    # map preserves input order even when organizer responses complete out of order.
+    for candidates, rejected, unavailable in expanded:
+        clean.extend(candidates)
+        invalid += rejected
+        initial_unavailable.update(unavailable)
     pending = state.merge(clean, state.load(), now)
     def check(item):
         if excluded(item):
@@ -488,7 +532,6 @@ def load(now):
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
     if invalid:
         reasons['invalid_candidate'] += invalid
-    REPORT.clear()
     REPORT.update(last_cloud_run=last_run.isoformat(), checked_at=now.isoformat(),
                   candidates=len(pending) + invalid, accepted=len(rows), rejected=sum(reasons.values()),
                   reasons=dict(sorted(reasons.items())), pending=len(remaining),

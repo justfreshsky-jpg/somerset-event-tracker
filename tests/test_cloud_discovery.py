@@ -29,6 +29,22 @@ def feed(events, started=NOW):
 
 
 class CloudTests(unittest.TestCase):
+    def test_verifier_never_follows_an_unchecked_organizer_redirect(self):
+        from urllib.request import Request
+        handler = c.SafeRedirect()
+        for destination in ('https://example.org/blocked', 'https://other.org/event'):
+            with patch.object(c, 'public_host') as check, self.assertRaisesRegex(ValueError, 'renewed access review'):
+                handler.redirect_request(Request('https://example.org/events'), None, 302, 'redirect', {}, destination)
+            check.assert_not_called()
+
+    def test_verifier_rejects_html_challenge_and_oversized_robots(self):
+        for body in ('<html>Just a moment</html>', 'Verify you are human', 'x' * 128001):
+            c.read_page.cache_clear()
+            with patch.object(c, 'read', return_value=body) as read, self.assertRaisesRegex(ValueError, 'robots policy'):
+                c.read_page('https://example.org/event')
+            read.assert_called_once_with('https://example.org/robots.txt')
+        c.read_page.cache_clear()
+
     def test_reviewed_host_corrects_research_name_and_still_requires_identity(self):
         item = dict(EVENT, source_url='https://mcmcnj.org/', identity_url='https://mcmcnj.org/events',
                     url='https://mcmcnj.org/family', evidence_url='https://mcmcnj.org/family',
@@ -72,6 +88,24 @@ class CloudTests(unittest.TestCase):
         result = c.verify(online, NOW, lambda url: body if url == item['evidence_url'] else BODY)
         self.assertEqual(result[0]['venue'], 'Online — check organizer')
 
+    def test_parallel_url_expansion_preserves_order_and_unavailable_evidence(self):
+        import discovery_state as state
+        leads = [{'source_url': 'https://example.org/', 'url': 'https://example.org/' + name}
+                 for name in ('first', 'blocked', 'last')]
+        def expand(item):
+            if item == leads[1]:
+                raise OSError('blocked source details must not leak')
+            return [dict(EVENT, title=item['url'].rsplit('/', 1)[-1], url=item['url'], evidence_url=item['url'])]
+        with patch.object(c, 'native_intake', return_value=([(item, NOW) for item in leads], NOW, {})), \
+             patch.object(c, 'structured_candidates', side_effect=expand), \
+             patch.object(state, 'load', return_value=[]), patch.object(state, 'save'), \
+             patch.object(c, 'verify', side_effect=lambda item, now: [item]), \
+             patch('mosque_affiliations.organizer_profile', return_value={'id': 'approved'}):
+            rows = c.load(NOW)
+        self.assertEqual([row['title'] for row in rows], ['first', 'last'])
+        self.assertEqual(c.UNAVAILABLE_URLS, {'https://example.org/blocked'})
+        self.assertEqual(c.REPORT['reasons'], {'invalid_candidate': 1})
+
     def test_load_retries_rotated_candidates_and_reports_fixed_reasons(self):
         import discovery_state as state
         with TemporaryDirectory() as folder:
@@ -79,6 +113,7 @@ class CloudTests(unittest.TestCase):
             saved_load, saved_save = state.load, state.save
             with patch.object(state, 'load', side_effect=lambda: saved_load(path)), \
                  patch.object(state, 'save', side_effect=lambda entries: saved_save(entries, path)), \
+                 patch.object(c, 'native_intake', side_effect=lambda now, fetch: c.intake(fetch(c.FEED), now)), \
                  patch.object(c, 'read') as read, patch.object(c, 'verify') as verify, \
                  patch('mosque_affiliations.organizer_profile', return_value={'id': 'reviewed'}):
                 read.return_value = feed([EVENT])

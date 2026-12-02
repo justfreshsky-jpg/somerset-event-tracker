@@ -1,0 +1,192 @@
+import base64
+from copy import deepcopy
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import time
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+import cloud_collect as c
+import cloud_discovery as intake
+from health_status import ApiError, publish_files, REPOSITORY
+
+UTC = timezone.utc
+NOW = datetime(2026, 12, 2, 7, 15, tzinfo=UTC)
+ENV = dict(GITHUB_REPOSITORY=REPOSITORY, GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='321',
+           GITHUB_RUN_ATTEMPT='1', GITHUB_EVENT_NAME='schedule', GITHUB_SHA='a'*40,
+           SCHEDULE_EXPRESSION='0 7 * * *')
+RUN = dict(id=321, run_attempt=1, event='schedule', head_sha='a'*40, head_branch='main',
+           path='.github/workflows/pages.yml', created_at='2026-12-02T07:00:00Z',
+           run_started_at='2026-12-02T07:01:00Z')
+BATCH = {'version': 2, 'events': [], 'candidates': [], 'gaps': []}
+RESULT = {'batch': BATCH, 'coverage': {'required': 25, 'successful': 25}}
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_dst_targets_and_wrong_season_candidate(self):
+        for instant, schedule, expected in [
+            ('2027-03-13T07:10:00+00:00', '0 7 * * *', '2027-03-13'),
+            ('2027-03-14T07:10:00+00:00', '0 7 * * *', '2027-03-14'),
+            ('2027-03-14T06:10:00+00:00', '0 6 * * *', None),
+            ('2027-03-15T06:10:00+00:00', '0 6 * * *', '2027-03-15'),
+            ('2027-03-15T07:10:00+00:00', '0 7 * * *', None),
+            ('2027-11-07T06:10:00+00:00', '0 6 * * *', None),
+            ('2027-11-07T07:10:00+00:00', '0 7 * * *', '2027-11-07'),
+            ('2026-12-02T08:30:00+00:00', '0 7 * * *', None),
+            ('2026-12-02T07:15:00+00:00', '30 8 * * *', None),
+        ]:
+            with self.subTest(instant=instant, schedule=schedule):
+                self.assertEqual(c.scheduled_day(datetime.fromisoformat(instant), schedule), expected)
+
+    def test_bounded_candidates_and_partial_coverage(self):
+        urls = [f'https://example{i}.org/' for i in range(40)]
+        def scan(url, deadline):
+            if url == urls[-1]:
+                raise OSError('Do not expose source body')
+            return [{'source_url': url, 'url': url + str(i)} for i in range(3)]
+        result = c.collect(urls, scan)
+        c.validate_result(result)
+        self.assertEqual(result['coverage'], {'required': 40, 'successful': 39})
+        self.assertEqual(len(result['batch']['candidates']), 80)
+        self.assertEqual(result['batch']['gaps'], ['access_blocked'])
+        # Every organizer has a lead before any second lead; no starvation.
+        self.assertEqual({x['source_url'] for x in result['batch']['candidates']}, set(urls))
+        self.assertNotIn('Do not expose', json.dumps(result))
+
+    def test_readable_empty_scan_is_valid(self):
+        result = c.collect(['https://example.org/'], lambda *_: [])
+        self.assertEqual(result['batch'], BATCH)
+        self.assertEqual(result['coverage']['successful'], 1)
+
+    def test_monthly_overdue_and_expired_approvals_remain_required(self):
+        mosque = {'id': 'example', 'approval_state': 'approved', 'reviewed_at': '2026-11-30',
+                  'expires_at': '2027-02-28T00:00:00Z'}
+        registry = {'mosques': [mosque, dict(mosque, id='held', approval_state='pending')]}
+        with patch('mosque_affiliations.REGISTRY', registry), patch('mosque_affiliations.ORGANIZERS', []):
+            good = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 1, 'successful': 1}}, NOW)
+            overdue = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 1, 'successful': 1}}, datetime(2027, 1, 1, tzinfo=UTC))
+            expired = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 0, 'successful': 0}}, datetime(2027, 3, 1, tzinfo=UTC))
+        self.assertEqual(good['coverage'], {'required': 2, 'successful': 2})
+        self.assertEqual(overdue['coverage'], {'required': 2, 'successful': 1})
+        self.assertEqual(expired['coverage'], {'required': 2, 'successful': 0})
+        c.validate_result(expired)
+
+    def test_seed_approval_and_scope(self):
+        values = c.seeds(NOW)
+        self.assertTrue(0 < len(values) <= c.MAX_SEEDS)
+        self.assertFalse(any('cair' in u or 'uecnj' in u for u in values))
+        self.assertIn('https://www.iscj.org/', values)
+        self.assertFalse(any('icobnj' in u for u in values))
+
+    def test_scan_obeys_robots_rejects_challenges_and_allows_www_redirect(self):
+        class Headers(dict):
+            def get_content_charset(self):
+                return 'utf-8'
+        class Response:
+            def __init__(self, url, text):
+                self.url, self.raw, self.headers = url, text.encode(), Headers()
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return None
+            def read(self, n):
+                result, self.raw = self.raw[:n], self.raw[n:]
+                return result
+            def geturl(self):
+                return self.url
+        html = '<html><body>' + 'Official community announcements and calendar of public programs. ' * 3 + '</body></html>'
+        for robots in ['<html>Just a moment</html>', 'User-agent: *\nDisallow: /', 'x' * 128001]:
+            calls = []
+            def open_request(req, timeout):
+                calls.append(req.full_url)
+                return Response(req.full_url, robots if req.full_url.endswith('/robots.txt') else html)
+            with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+                opener.return_value.open.side_effect = open_request
+                with self.assertRaises(ValueError):
+                    c.scan('https://example.org/', time.monotonic() + 10)
+            self.assertEqual(calls, ['https://example.org/robots.txt'])
+        calls = []
+        def redirect(req, timeout):
+            calls.append(req.full_url)
+            if req.full_url.endswith('/robots.txt'):
+                return Response(req.full_url, 'User-agent: *\nAllow: /')
+            if req.full_url == 'https://example.org/':
+                raise HTTPError(req.full_url, 301, 'moved', Headers(Location='https://www.example.org/'), None)
+            return Response(req.full_url, html)
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+            opener.return_value.open.side_effect = redirect
+            result = c.scan('https://example.org/', time.monotonic() + 10)
+        self.assertEqual(result, [{'source_url': 'https://www.example.org/', 'url': 'https://www.example.org/'}])
+        self.assertIn('https://www.example.org/robots.txt', calls)
+
+    def test_links_are_official_and_bounded(self):
+        body = '<a href="/events/family">Event</a><a href="https://evil.org/events">other</a><a href="javascript:alert(1)">bad</a><a href="/events/flyer.jpg">image</a>'
+        self.assertEqual(c.event_links(body, 'https://example.org/'), ['https://example.org/events/family'])
+
+    def test_native_proof_exact_hash_and_partial_coverage(self):
+        result = deepcopy(RESULT)
+        result['coverage']['successful'] = 24
+        status, files = c.proof({}, RUN, ENV, NOW, result)
+        record = status['scheduled']['2026-12-02']
+        self.assertEqual(record['event'], 'schedule')
+        self.assertEqual(record['outcome'], 'success')
+        self.assertEqual(record['coverage']['successful'], 24)
+        self.assertEqual(record['receipt_sha256'], hashlib.sha256(files['discovery-batch.json'].encode()).hexdigest())
+        self.assertEqual(set(files), {'discovery.json', 'discovery-batch.json'})
+        with self.assertRaisesRegex(ValueError, 'already recorded'):
+            c.proof(status, RUN, ENV, NOW, result)
+
+    def test_manual_rerun_forgery_and_wrong_clock_cannot_produce_proof(self):
+        for changes in [{'GITHUB_EVENT_NAME': 'workflow_dispatch'}, {'GITHUB_RUN_ATTEMPT': '2'},
+                        {'GITHUB_SHA': 'b'*40}, {'SCHEDULE_EXPRESSION': '0 6 * * *'}]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                c.proof({}, RUN, dict(ENV, **changes), NOW, RESULT)
+
+    def test_native_intake_empty_partial_stale_and_digest(self):
+        status, files = c.proof({}, RUN, ENV, NOW, RESULT)
+        def read(url):
+            return files[url.rsplit('/', 1)[-1]]
+        self.assertEqual(intake.native_intake(NOW, read)[0], [])
+        bad = dict(files, **{'discovery-batch.json': files['discovery-batch.json'] + ' '})
+        with self.assertRaisesRegex(ValueError, 'mismatch'):
+            intake.native_intake(NOW, lambda url: bad[url.rsplit('/', 1)[-1]])
+        with self.assertRaises((ValueError, KeyError)):
+            intake.native_intake(datetime(2026, 12, 3, 8, tzinfo=UTC), read)
+        current = status['scheduled']['2026-12-02']
+        current['attempt'] = '2'
+        files['discovery.json'] = json.dumps(status)
+        with self.assertRaises(ValueError):
+            intake.native_intake(NOW, read)
+
+    def test_atomic_status_update_preserves_other_stage_files(self):
+        calls = []
+        def api(method, path, value=None):
+            calls.append((method, path, value))
+            if path.startswith('/git/ref/'):
+                return {'object': {'sha': 'a'*40}}
+            if path.startswith('/contents/'):
+                raise ApiError(404)  # Public receipt predates the new discovery file.
+            if path.startswith('/git/commits/'):
+                return {'tree': {'sha': 'b'*40}}
+            return {'sha': 'c'*40}
+        status = publish_files(api, 'discovery.json', lambda prev: c.proof(prev, RUN, ENV, NOW, RESULT), 'Discovery receipt')
+        tree = next(value for method, path, value in calls if path == '/git/trees')
+        self.assertEqual(tree['base_tree'], 'b'*40)
+        self.assertEqual({x['path'] for x in tree['tree']}, {'discovery.json', 'discovery-batch.json'})
+        self.assertFalse(calls[-1][2]['force'])
+
+    def test_limits_are_hard_process_and_workflow_bounds(self):
+        source = Path(c.__file__).read_text()
+        workflow = (Path(c.__file__).parent / '.github/workflows/pages.yml').read_text()
+        self.assertIn('timeout=BUDGET_SECONDS + 15', source)
+        self.assertIn('max_workers=4', source)
+        self.assertIn('timeout=4', source)
+        discovery = workflow.split('  discover:', 1)[1].split('  due:', 1)[0]
+        self.assertIn('timeout-minutes: 5', discovery)
+
+
+if __name__ == '__main__':
+    unittest.main()
