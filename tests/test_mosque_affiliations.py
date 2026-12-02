@@ -19,7 +19,7 @@ class MosqueScopeTests(unittest.TestCase):
             {'source_id': 'nbic', 'affiliation_url': 'https://www.zabihah.com/',
              'affiliation_label': 'Sunni (Traditional)'}]}
         m.apply(catalog)
-        self.assertEqual(catalog, {'events': [{'source_id': 'nbic'}]})
+        self.assertEqual(catalog, {'events': [{'source_id': 'nbic', 'organizer_id': 'nbic'}], 'organizer_holds': []})
 
     def test_discovery_diagnostics_do_not_publish_affiliation_review_counts(self):
         catalog = {'events': [], 'discovery': {
@@ -59,7 +59,7 @@ class MosqueScopeTests(unittest.TestCase):
             self.assertIsNone(m.organizer_profile({'source_id':'daily-discovery','source_url':'https://'+host+'/'}))
         for source_id in ('isna','icna','icna-georgia','icna-national'):
             self.assertEqual(m.organizer_profile({'source_id':source_id})['id'],source_id)
-        self.assertEqual(m.apply({'events':[{'source_id':'nbic','kind':'national'}, {'source_id':'icna-georgia','kind':'regional'}]})['events'],[{'source_id':'icna-georgia','kind':'regional'}])
+        self.assertEqual(m.apply({'events':[{'source_id':'nbic','kind':'national'}, {'source_id':'icna-georgia','kind':'regional'}]})['events'],[{'source_id':'icna-georgia','kind':'regional','organizer_id':'icna-georgia'}])
 
     def test_mixed_source_uses_specific_venue_evidence(self):
         mcmc = m.evidence({'source_id': 'community-discovery', 'venue': 'MCMC, 1000 Hoes Lane East'})

@@ -1,0 +1,257 @@
+"""Minimal owner-produced approval attestations; never provider execution proof."""
+import csv
+import base64
+from datetime import datetime, timedelta, timezone
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+KIND = 'organizer-approval-snapshot'
+FIELDS = {'organizer_id', 'state', 'verified_at', 'expires_at', 'evidence_revision'}
+RUN_FIELDS = {'id', 'trigger_source', 'started_at', 'completed_at'}
+TRIGGER = 'TRIGGER_EVENT_SOURCE_AUTOMATED'
+LIMIT = 128 * 1024
+STATE_FILE = 'organizer-approvals.json'
+MARKER_FILE = 'organizer-approvals.sha256'
+LOCAL = Path(__file__).parent / '.cache' / STATE_FILE
+
+
+class LegacyIntake(ValueError):
+    pass
+
+
+def instant(value):
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z', value):
+        raise ValueError('Invalid approval timestamp')
+    return datetime.fromisoformat(value.replace('Z', '+00:00'))
+
+
+def known(profiles):
+    identities = {p['id']: p for p in profiles if p.get('approval_state') == 'approved'}
+    if not 0 < len(identities) <= 25:
+        raise ValueError('Approval inventory requires review')
+    return identities
+
+
+def records(values, profiles, now):
+    identities = known(profiles)
+    if not isinstance(values, list) or len(values) != len(identities):
+        raise ValueError('Incomplete approval inventory')
+    result = {}
+    for value in values:
+        if not isinstance(value, dict) or set(value) != FIELDS:
+            raise ValueError('Unexpected approval fields')
+        key = value['organizer_id']
+        if key not in identities or key in result or value['state'] not in {'approved', 'hold', 'unavailable'}:
+            raise ValueError('Unexpected approval identity or state')
+        triple = [value[k] for k in ('verified_at', 'expires_at', 'evidence_revision')]
+        if all(v is None for v in triple):
+            if value['state'] == 'approved':
+                raise ValueError('Approval has no verified evidence')
+        else:
+            verified, expires = instant(triple[0]), instant(triple[1])
+            if (not verified <= now or not verified < expires <= verified + timedelta(days=90)
+                    or not isinstance(triple[2], str) or not re.fullmatch(r'[0-9a-f]{64}', triple[2])):
+                raise ValueError('Invalid approval evidence or expiry')
+        result[key] = dict(value)
+    return result
+
+
+def snapshot(value, profiles, now):
+    if not isinstance(value, dict) or set(value) != {'version', 'kind', 'automatic_run', 'approvals'} or type(value['version']) is not int or value['version'] != 1 or value['kind'] != KIND:
+        raise ValueError('Unexpected owner approval snapshot')
+    run = value['automatic_run']
+    if not isinstance(run, dict) or set(run) != RUN_FIELDS:
+        raise ValueError('Unexpected owner attestation fields')
+    started, completed = instant(run['started_at']), instant(run['completed_at'])
+    if (not isinstance(run['id'], str) or not re.fullmatch(r'\d{1,20}-\d{1,20}', run['id'])
+            or run['trigger_source'] != TRIGGER or not started <= completed <= now
+            or completed - started > timedelta(minutes=5)
+            or abs(int(run['id'].split('-')[0]) - int(started.timestamp() * 1000)) > 1000):
+        raise ValueError('Invalid owner automatic attestation')
+    approved = records(value['approvals'], profiles, completed)
+    return {'version': 1, 'kind': KIND, 'automatic_run': dict(run),
+            'approvals': [approved[key] for key in sorted(approved)]}
+
+
+def intake(body, profiles, now):
+    """Only the newest prepended row can advance policy; event rows never approve."""
+    if len(body.encode()) > 2_000_000:
+        raise ValueError('Approval intake is too large')
+    csv.field_size_limit(LIMIT)
+    reader = csv.DictReader(io.StringIO(body))
+    if reader.fieldnames != ['run_started_at', 'public_event_batch_json']:
+        raise ValueError('Unexpected approval intake columns')
+    row = next(reader, None)
+    if not row or set(row) != set(reader.fieldnames):
+        raise ValueError('Approval snapshot unavailable')
+    payload = json.loads(row['public_event_batch_json'])
+    if isinstance(payload, dict) and payload.get('version') == 2 and set(payload) == {'version', 'events', 'candidates', 'gaps'}:
+        raise LegacyIntake('Legacy event intake is not an approval')
+    value = snapshot(payload, profiles, now)
+    if instant(row['run_started_at']) != instant(value['automatic_run']['started_at']):
+        raise ValueError('Approval row timestamp mismatch')
+    if now - instant(value['automatic_run']['completed_at']) > timedelta(days=2):
+        raise ValueError('Owner approval snapshot is stale')
+    return value
+
+
+def initial(profiles):
+    """Reviewed one-time configuration, not an automatic observation or renewal."""
+    return {'version': 1, 'kind': 'organizer-approval-state', 'latest_snapshot_at': None, 'transport': None,
+            'approvals': [{'organizer_id': key, 'state': 'unavailable', 'verified_at': None,
+                           'expires_at': None, 'evidence_revision': None} for key in sorted(known(profiles))]}
+
+
+def state(value, profiles, now):
+    if not isinstance(value, dict) or set(value) != {'version', 'kind', 'latest_snapshot_at', 'approvals', 'transport'} or type(value['version']) is not int or value['version'] != 1 or value['kind'] != 'organizer-approval-state':
+        raise ValueError('Unexpected durable approval state')
+    latest = value['latest_snapshot_at']
+    if latest is not None and instant(latest) > now:
+        raise ValueError('Future durable approval state')
+    transport = value['transport']
+    if transport is not None and (not isinstance(transport, dict) or set(transport) != {'checked_at', 'outcome'}
+            or transport['outcome'] not in {'available', 'unavailable', 'awaiting-first-snapshot'}
+            or instant(transport['checked_at']) > now):
+        raise ValueError('Invalid approval transport observation')
+    approved = records(value['approvals'], profiles, now)
+    if latest is None and any(p['state'] != 'unavailable' or p['verified_at'] is not None for p in approved.values()):
+        raise ValueError('Uninitialized approval state contains observations')
+    return dict(value, approvals=[approved[key] for key in sorted(approved)])
+
+
+def merge(previous, incoming, profiles, now):
+    """Unavailable never renews; conflict holds cannot be cleared automatically."""
+    previous, incoming = state(previous, profiles, now), snapshot(incoming, profiles, now)
+    completed = incoming['automatic_run']['completed_at']
+    if previous['latest_snapshot_at'] and instant(completed) < instant(previous['latest_snapshot_at']):
+        raise ValueError('Approval snapshot moved backwards')
+    saved = {p['organizer_id']: p for p in previous['approvals']}
+    for current in incoming['approvals']:
+        prior = saved[current['organizer_id']]
+        if current['state'] == 'hold':
+            saved[current['organizer_id']] = dict(prior, state='hold')
+        elif current['state'] == 'approved' and prior['state'] != 'hold':
+            baseline = known(profiles)[current['organizer_id']]['reviewed_at']
+            floor = datetime.fromisoformat(baseline.replace('Z', '+00:00'))
+            if floor.tzinfo is None:
+                floor = floor.replace(tzinfo=timezone.utc)
+            if prior['verified_at']:
+                floor = max(floor, instant(prior['verified_at']))
+            if instant(current['verified_at']) < floor:
+                raise ValueError('Approval verification moved backwards')
+            saved[current['organizer_id']] = current
+    return dict(previous, latest_snapshot_at=completed, approvals=[saved[key] for key in sorted(saved)])
+
+
+def encoded(value):
+    raw = json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n'
+    if len(raw.encode()) > LIMIT:
+        raise ValueError('Approval state is too large')
+    return raw, hashlib.sha256(raw.encode()).hexdigest()
+
+
+def profiles():
+    from mosque_affiliations import REGISTRY, ORGANIZERS
+    return REGISTRY['mosques'] + ORGANIZERS
+
+
+def load(api, reviewed, now):
+    """Pin both files to one branch revision. Absence never resets a saved hold."""
+    revision = api('GET', '/git/ref/heads/health-status')['object']['sha']
+    if not re.fullmatch(r'[0-9a-f]{40}', revision):
+        raise ValueError('Invalid approval branch revision')
+    def read(name):
+        item = api('GET', '/contents/' + name + '?ref=' + revision)
+        if item.get('encoding') != 'base64':
+            raise ValueError('Invalid approval file encoding')
+        raw = base64.b64decode(item['content'], validate=False)
+        if len(raw) > LIMIT:
+            raise ValueError('Approval file is too large')
+        return raw
+    marker, raw = read(MARKER_FILE), read(STATE_FILE)
+    if not re.fullmatch(rb'[0-9a-f]{64}\n', marker) or hashlib.sha256(raw).hexdigest().encode() + b'\n' != marker:
+        raise ValueError('Approval state revision mismatch')
+    return state(json.loads(raw), reviewed, now)
+
+
+def apply(saved, reviewed, now):
+    """Update only dated approval values, never identities, hosts or obligations."""
+    saved = state(saved, reviewed, now)
+    by_id = known(reviewed)
+    for record in saved['approvals']:
+        profile = by_id[record['organizer_id']]
+        if record['state'] == 'hold':
+            profile['_approval_hold'] = True
+        elif record['state'] == 'approved' and not profile.get('_approval_hold'):
+            # The durable merger already checks ordering against the manual baseline.
+            floor = datetime.fromisoformat(profile['reviewed_at'].replace('Z', '+00:00'))
+            floor = floor.replace(tzinfo=timezone.utc) if floor.tzinfo is None else floor
+            if instant(record['verified_at']) < floor:
+                raise ValueError('Durable approval predates reviewed baseline')
+            profile['reviewed_at'], profile['expires_at'] = record['verified_at'], record['expires_at']
+    return saved
+
+
+def install_remote(now):
+    from health_status import api_client
+    reviewed = profiles()
+    return apply(load(api_client(os.environ['GITHUB_TOKEN']), reviewed, now), reviewed, now)
+
+
+def sync(api, read_intake, reviewed, now):
+    from health_status import publish_files
+    previous = load(api, reviewed, now)
+    incoming, outcome = None, 'unavailable'
+    try:
+        incoming = intake(read_intake(), reviewed, now)
+        # Validate ordering before the atomic updater; a bad grant cannot replace policy.
+        merge(previous, incoming, reviewed, now)
+        outcome = 'available'
+    except LegacyIntake:
+        if previous['latest_snapshot_at'] is None:
+            outcome = 'awaiting-first-snapshot'
+    except Exception:
+        incoming = None
+    def update(current):
+        merged = merge(current, incoming, reviewed, now) if incoming else state(current, reviewed, now)
+        merged['transport'] = {'checked_at': now.isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'outcome': outcome}
+        raw, digest = encoded(merged)
+        return merged, {STATE_FILE: raw, MARKER_FILE: digest + '\n'}
+    return publish_files(api, STATE_FILE, update, 'Record minimal owner approval state')
+
+
+def main():
+    reviewed = profiles()
+    now = datetime.now(timezone.utc)
+    if len(sys.argv) == 3 and sys.argv[1] == '--seed':
+        # Explicit external output for the existing branch's one-time reviewed setup.
+        destination = Path(sys.argv[2]).resolve()
+        if destination.is_relative_to(Path(__file__).parent.resolve()):
+            raise ValueError('Seed configuration must stay outside the checkout')
+        destination.mkdir(parents=True, exist_ok=False)
+        raw, digest = encoded(initial(reviewed))
+        (destination / STATE_FILE).write_text(raw)
+        (destination / MARKER_FILE).write_text(digest + '\n')
+        print('Prepared approval configuration only; no run evidence or network calls.')
+        return
+    from health_status import api_client
+    from cloud_discovery import FEED, read
+    api = api_client(os.environ['GITHUB_TOKEN'])
+    saved = (load(api, reviewed, now) if sys.argv[1:] == ['--load-only'] else
+             sync(api, lambda: read(FEED), reviewed, now))
+    LOCAL.parent.mkdir(exist_ok=True)
+    LOCAL.write_text(encoded(saved)[0])
+    print('Minimal organizer approval state verified.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Organizer approval state unavailable; publication held.', file=sys.stderr)
+        sys.exit(1)

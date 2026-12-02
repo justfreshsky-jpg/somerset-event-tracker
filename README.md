@@ -133,6 +133,51 @@ short public facts and links, not flyers, photographs or attendee information.
 Non-mosque publishers remain limited to ISNA/ICNA. Existing editorial exclusions
 apply to new rows and retained snapshots alike; they are not legal designations.
 
+## Private organizer review attestations
+
+The existing owner-controlled, publicly readable intake now has a separate
+`organizer-approval-snapshot` contract. Its private producer supplies a full
+snapshot of the 25 already approved IDs through the existing prepend-row action.
+This is an owner-produced attestation using Studio's automated flag, not an
+independent Google execution proof. Event batches, unknown IDs, changed hosts and
+pending organizers cannot grant approval. Public state contains only IDs, state,
+dates and opaque evidence hashes; detailed reasoning stays private.
+
+The existing write-capable discovery job synchronizes this metadata before each
+due publication, after the private 03:05 Eastern review opportunity. Its native
+02:00 source collector only loads the saved policy and retains its original date
+guards. The metadata step never rewrites an automatic discovery receipt. No cron,
+permission or account is added. Source-push deployment remains separate from
+unattended evidence.
+
+`organizer-approvals.json` and its SHA-256 marker live on the existing
+`health-status` branch. Both are read at one pinned branch revision and replaced
+atomically while preserving other stage files. A conflict hold remains sticky;
+unavailable evidence or intake transport never renews dates or clears holds.
+Transport failures retain the last verified policy and record `unavailable`.
+Monthly age and 90-day expiry checks remain required. Missing or corrupt durable
+state/marker blocks publication rather than reverting to an older approval.
+
+Before enabling this source, prepare reviewed **configuration only** outside Git:
+
+```sh
+python3 organizer_approvals.py --seed /path/outside/checkout/approval-seed
+```
+
+Review the exact 25 known IDs, all unavailable/null records, absent observation
+timestamps and marker hash. Initialize only those two files in one compare-and-swap
+commit to the existing status branch, preserving its complete current tree. Refuse
+initialization if either file exists. This is not an automatic receipt or a policy
+renewal. The private flow remains a separate reviewed activation; until its first
+real snapshot, a recognized legacy event row preserves the initial configuration.
+
+Every exported event carries its approved `organizer_id`. The minimal
+`organizer_holds` list contains only organizer IDs, configured source IDs and
+reviewed official hosts for held or expired previously approved identities. It
+lets the private importer clear held cached facts without interpreting an ordinary
+source outage as a policy change. Previously approved identities remain required
+source obligations after a hold or expiry.
+
 Target additional cost is $0. Keep standard free public Actions/Pages and existing
 Workspace services; no auto-upgrade, new account or paid API. Pause source expansion
 before runtime, storage or provider quotas threaten the existing daily update.

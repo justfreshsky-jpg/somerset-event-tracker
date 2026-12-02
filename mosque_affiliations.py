@@ -44,7 +44,7 @@ def approved(profile, now=None):
         reviewed = datetime.fromisoformat(profile['reviewed_at'])
         reviewed = reviewed.replace(tzinfo=timezone.utc) if reviewed.tzinfo is None else reviewed.astimezone(timezone.utc)
         expiry = datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00'))
-        return (profile['approval_state'] == 'approved' and expiry.tzinfo is not None
+        return (profile['approval_state'] == 'approved' and not profile.get('_approval_hold') and expiry.tzinfo is not None
                 and reviewed <= now < expiry <= reviewed + timedelta(days=90))
     except (KeyError, TypeError, ValueError):
         return False
@@ -108,6 +108,11 @@ def evidence(event, now=None):
 
 
 def apply(catalog, now=None):
+    now = now or datetime.now(timezone.utc)
+    catalog['organizer_holds'] = [
+        {'organizer_id': p['id'], 'source_ids': list(p['source_ids']), 'official_host': p['official_host']}
+        for p in REGISTRY['mosques'] + ORGANIZERS
+        if p.get('approval_state') == 'approved' and not approved(p, now)]
     kept = []
     for event in catalog['events']:
         if not excluded(event) and (organizer_profile(event, now) or (evidence(event, now) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
@@ -115,11 +120,12 @@ def apply(catalog, now=None):
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)
             event.pop('affiliation_label', None)
+            profile = organizer_profile(event, now)
+            if profile is None:
+                key = evidence(event, now)
+                profile = next(p for p in REGISTRY['mosques'] if p['id'] == key)
+            event['organizer_id'] = profile['id']
             if 'expires_at' in event:
-                profile = organizer_profile(event, now)
-                if profile is None:
-                    key = evidence(event, now)
-                    profile = next(p for p in REGISTRY['mosques'] if p['id'] == key)
                 try:
                     expiry = min(datetime.fromisoformat(event['expires_at'].replace('Z', '+00:00')),
                                  datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00')))

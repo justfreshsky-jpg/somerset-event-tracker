@@ -23,7 +23,7 @@ concurrency:
 jobs:
   discover:
     needs: due
-    if: github.event_name == 'schedule' && (github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *' || (needs.due.outputs.refresh == 'true' && (github.event.schedule == '5 8 * * *' || github.event.schedule == '5 9 * * *')))
+    if: github.event_name != 'pull_request' && (needs.due.outputs.refresh == 'true' || (github.event_name == 'schedule' && (github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -33,6 +33,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify saved organizer policy and sync before publication
+        run: |
+          if [ "$PUBLICATION_DUE" = "true" ]; then
+            python3 organizer_approvals.py
+          else
+            python3 organizer_approvals.py --load-only
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUBLICATION_DUE: ${{ needs.due.outputs.refresh }}
       - name: Collect bounded public URL leads and save automatic evidence
         run: python3 cloud_collect.py
         env:
@@ -67,7 +77,7 @@ jobs:
       receipt: ${{ steps.health.outputs.digest }}
       coverage: ${{ steps.health.outputs.coverage }}
     needs: [verify, discover]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.discover.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -94,6 +104,8 @@ jobs:
           key: event-translations-v2-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: event-translations-v2-
       - run: python3 refresh.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Install local translation runtime (no paid API)
         continue-on-error: true
         run: |
