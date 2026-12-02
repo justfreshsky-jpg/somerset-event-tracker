@@ -37,7 +37,12 @@ owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
 approved official seeds and two pages per seed, returns at most 80 URL leads, uses
 4-second request timeouts, and runs in a subprocess killed after 195 seconds.
 A five-minute workflow deadline also bounds setup and receipt delivery. Failed
-reads remain partial coverage; they never become a healthy empty scan.
+reads remain partial coverage; they never become a healthy empty scan. Coverage
+also includes a monthly identity-review role for every approved organizer. Reviews
+older than 30 days count incomplete; approval expiry suppresses collection without
+removing the required role. Pending identities are excluded. This raises a genuine
+review failure rather than silently renewing an approval; reviews remain private.
+The publisher expands structured URL candidates with four bounded workers.
 
 Discovery atomically saves `discovery.json` and `discovery-batch.json` on the existing
 `health-status` branch. The public receipt writer preserves these files. The publisher

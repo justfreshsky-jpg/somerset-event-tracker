@@ -473,6 +473,23 @@ def failure_reason(error):
     }.get(str(error), 'invalid_candidate')
 
 
+def expand_observation(observation):
+    item, observed = observation
+    try:
+        candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
+        return [(normalize_candidate(candidate), observed) for candidate in candidates], 0, set()
+    except OSError:
+        unavailable = set()
+        if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
+            try:
+                unavailable.add(clean_url(item['url']))
+            except ValueError:
+                pass
+        return [], 1, unavailable
+    except (ValueError, TypeError, KeyError):
+        return [], 1, set()
+
+
 def load(now):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
@@ -482,16 +499,13 @@ def load(now):
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
     clean, invalid, initial_unavailable = [], 0, set()
-    for item, observed in observations:
-        try:
-            candidates = structured_candidates(item) if set(item) == {'source_url', 'url'} else [item]
-            clean.extend((normalize_candidate(candidate), observed) for candidate in candidates)
-        except OSError:
-            if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
-                initial_unavailable.add(clean_url(item['url']))
-            invalid += 1
-        except (ValueError, TypeError, KeyError):
-            invalid += 1
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        expanded = list(pool.map(expand_observation, observations))
+    # map preserves input order even when organizer responses complete out of order.
+    for candidates, rejected, unavailable in expanded:
+        clean.extend(candidates)
+        invalid += rejected
+        initial_unavailable.update(unavailable)
     pending = state.merge(clean, state.load(), now)
     def check(item):
         if excluded(item):

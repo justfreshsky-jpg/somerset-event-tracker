@@ -57,6 +57,32 @@ def seeds(now):
     return result
 
 
+def identity_roles(now):
+    """Overdue reviews stay required; expiry cannot make coverage look healthier."""
+    from mosque_affiliations import REGISTRY, ORGANIZERS, approved
+    profiles = [m for m in REGISTRY['mosques'] if m.get('approval_state') == 'approved']
+    organizer_review = json.loads((Path(__file__).parent / 'data/organizer-profiles.json').read_text()).get('reviewed_at')
+    def fresh(value):
+        try:
+            reviewed = datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+            return 0 <= (now.date() - reviewed.date()).days <= 30
+        except (TypeError, ValueError):
+            return False
+    successful = sum(approved(m, now) and fresh(m.get('reviewed_at')) for m in profiles)
+    successful += len(ORGANIZERS) if fresh(organizer_review) else 0
+    return {'required': len(profiles) + len(ORGANIZERS), 'successful': successful}
+
+
+def include_identity_roles(result, now):
+    roles = identity_roles(now)
+    # Each approved identity owns one daily source-scan role and one monthly
+    # review role. An expired approval suppresses its reads but not its obligation.
+    if not 0 < roles['required'] <= MAX_SEEDS or result['coverage']['required'] > roles['required']:
+        raise ValueError('Discovery identity capacity requires review')
+    return dict(result, coverage={'required': roles['required'] * 2,
+                                 'successful': result['coverage']['successful'] + roles['successful']})
+
+
 class Links(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -176,7 +202,7 @@ def validate_result(result):
     if (set(batch) != {'version', 'events', 'candidates', 'gaps'} or batch['version'] != 2
             or batch['events'] != [] or not isinstance(batch['candidates'], list)
             or len(batch['candidates']) > MAX_CANDIDATES or len(batch['gaps']) > MAX_SEEDS
-            or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS
+            or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS * 2
             or not coverage['required']):
         raise ValueError('Invalid discovery result')
     for candidate in batch['candidates']:
@@ -248,6 +274,7 @@ def main():
         except (subprocess.SubprocessError, OSError, ValueError):
             result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': ['access_blocked']},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
+    result = include_identity_roles(result, now)
     publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result),
                   'Record automatic public discovery')
     print('Automatic discovery receipt saved.')

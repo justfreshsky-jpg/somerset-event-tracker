@@ -88,6 +88,24 @@ class CloudTests(unittest.TestCase):
         result = c.verify(online, NOW, lambda url: body if url == item['evidence_url'] else BODY)
         self.assertEqual(result[0]['venue'], 'Online — check organizer')
 
+    def test_parallel_url_expansion_preserves_order_and_unavailable_evidence(self):
+        import discovery_state as state
+        leads = [{'source_url': 'https://example.org/', 'url': 'https://example.org/' + name}
+                 for name in ('first', 'blocked', 'last')]
+        def expand(item):
+            if item == leads[1]:
+                raise OSError('blocked source details must not leak')
+            return [dict(EVENT, title=item['url'].rsplit('/', 1)[-1], url=item['url'], evidence_url=item['url'])]
+        with patch.object(c, 'native_intake', return_value=([(item, NOW) for item in leads], NOW, {})), \
+             patch.object(c, 'structured_candidates', side_effect=expand), \
+             patch.object(state, 'load', return_value=[]), patch.object(state, 'save'), \
+             patch.object(c, 'verify', side_effect=lambda item, now: [item]), \
+             patch('mosque_affiliations.organizer_profile', return_value={'id': 'approved'}):
+            rows = c.load(NOW)
+        self.assertEqual([row['title'] for row in rows], ['first', 'last'])
+        self.assertEqual(c.UNAVAILABLE_URLS, {'https://example.org/blocked'})
+        self.assertEqual(c.REPORT['reasons'], {'invalid_candidate': 1})
+
     def test_load_retries_rotated_candidates_and_reports_fixed_reasons(self):
         import discovery_state as state
         with TemporaryDirectory() as folder:

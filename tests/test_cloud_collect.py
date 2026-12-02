@@ -61,6 +61,19 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result['batch'], BATCH)
         self.assertEqual(result['coverage']['successful'], 1)
 
+    def test_monthly_overdue_and_expired_approvals_remain_required(self):
+        mosque = {'id': 'example', 'approval_state': 'approved', 'reviewed_at': '2026-11-30',
+                  'expires_at': '2027-02-28T00:00:00Z'}
+        registry = {'mosques': [mosque, dict(mosque, id='held', approval_state='pending')]}
+        with patch('mosque_affiliations.REGISTRY', registry), patch('mosque_affiliations.ORGANIZERS', []):
+            good = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 1, 'successful': 1}}, NOW)
+            overdue = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 1, 'successful': 1}}, datetime(2027, 1, 1, tzinfo=UTC))
+            expired = c.include_identity_roles({'batch': BATCH, 'coverage': {'required': 0, 'successful': 0}}, datetime(2027, 3, 1, tzinfo=UTC))
+        self.assertEqual(good['coverage'], {'required': 2, 'successful': 2})
+        self.assertEqual(overdue['coverage'], {'required': 2, 'successful': 1})
+        self.assertEqual(expired['coverage'], {'required': 2, 'successful': 0})
+        c.validate_result(expired)
+
     def test_seed_approval_and_scope(self):
         values = c.seeds(NOW)
         self.assertTrue(0 < len(values) <= c.MAX_SEEDS)
