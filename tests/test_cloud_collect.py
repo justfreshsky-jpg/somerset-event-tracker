@@ -2,6 +2,7 @@ import base64
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -221,6 +222,52 @@ class DiscoveryTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         c.scan(c.MCMC_FEED, time.monotonic() + 10)
+
+    def test_isna_literal_asset_scan_is_bounded_and_requires_readable_facts(self):
+        url = 'https://isna.net/upcoming-events'
+        asset = 'https://isna.net/assets/index-fixture.js'
+        page = '<html><body><div id="root"></div><script src="/assets/index-fixture.js"></script></body></html>'
+        card = ('{buttons:`More Details`,buttonsUrl:`education-forum`,image:`/a.webp`,alt:`ISNA Education Forum`,'
+                'list:[`Venue: Hilton Orange County/Costa Mesa`,`Address: 3050 Bristol St. Costa Mesa, CA 92626`,'
+                '`Date: January 15-16, 2027`]}')
+        bundle = 'UpcomingEventsList:[' + card + ']},next={}'
+        class Response(io.BytesIO):
+            headers = type('Headers', (), {'get_content_charset': lambda self: 'utf-8'})()
+            def __init__(self, value, address):
+                super().__init__(value.encode())
+                self.address = address
+            def geturl(self): return self.address
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None): return NOW
+        for content, valid in [(bundle, True), (bundle.replace('2027', '2020'), True),
+                               (bundle.replace('January 15-16, 2027', 'January 15'), False),
+                               ('<html>Verify you are human</html>', False)]:
+            responses = {url: page, asset: content, 'https://isna.net/robots.txt': 'User-agent: *\nAllow: /'}
+            with patch('cloud_discovery.public_host'), patch.object(c, 'datetime', Clock), \
+                 patch.object(c, 'build_opener') as opener:
+                opener.return_value.open.side_effect = lambda request, **_: Response(responses[request.full_url], request.full_url)
+                if valid:
+                    self.assertEqual(c.scan(url, time.monotonic() + 5), [])
+                else:
+                    with self.assertRaises(ValueError): c.scan(url, time.monotonic() + 5)
+                self.assertEqual([call.args[0].full_url for call in opener.return_value.open.call_args_list],
+                                 ['https://isna.net/robots.txt', url, asset])
+        # The linked asset uses the same robots, redirect and host checks as HTML.
+        responses['https://isna.net/robots.txt'] = 'User-agent: *\nDisallow: /assets/'
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+            opener.return_value.open.side_effect = lambda request, **_: Response(responses[request.full_url], request.full_url)
+            with self.assertRaisesRegex(ValueError, 'Access blocked'): c.scan(url, time.monotonic() + 5)
+            self.assertEqual(opener.return_value.open.call_count, 2)
+        responses['https://isna.net/robots.txt'] = 'User-agent: *\nAllow: /'
+        def redirect_asset(request, **_):
+            if request.full_url == asset:
+                raise HTTPError(asset, 302, '', {'Location': 'https://other.example/assets/index-other.js'}, None)
+            return Response(responses[request.full_url], request.full_url)
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
+            opener.return_value.open.side_effect = redirect_asset
+            with self.assertRaisesRegex(ValueError, 'Unexpected organizer redirect'): c.scan(url, time.monotonic() + 5)
+            self.assertEqual(opener.return_value.open.call_count, 3)
 
     def test_scan_obeys_robots_rejects_challenges_and_allows_www_redirect(self):
         class Headers(dict):

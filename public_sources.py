@@ -106,7 +106,7 @@ def read_public(url, binary=False):
     origin = parsed.scheme + "://" + parsed.netloc
     if origin not in _robots:
         try:
-            rules = robots_policy(_read(origin + "/robots.txt"))
+            rules = robots_policy(_read(origin + "/robots.txt"), origin + "/robots.txt")
         except HTTPError as error:
             # Only a genuinely missing policy permits an empty rule set.
             # Authentication denials, rate limits and server failures stay gaps.
