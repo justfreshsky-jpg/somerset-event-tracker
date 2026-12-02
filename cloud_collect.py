@@ -147,7 +147,8 @@ def scan(seed, deadline):
             origin = 'https://' + urlsplit(url).netloc
             if origin not in rules:
                 try:
-                    policy = robots_policy(get(origin + '/robots.txt', True)[0], origin + '/robots.txt')
+                    policy_body, policy_url = get(origin + '/robots.txt', True)
+                    policy = robots_policy(policy_body, policy_url)
                 except HTTPError as error:
                     if error.code not in {404, 410}:
                         raise

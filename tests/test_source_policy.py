@@ -93,6 +93,32 @@ class SourcePolicyTests(unittest.TestCase):
                     invoke()
                 self.assertEqual(read.call_count, 1)
 
+    def test_collector_uses_final_robots_url_for_reviewed_exception(self):
+        body, digest = self.empty_shell_fixture()
+        url = 'https://isna.net/events/'
+        page = '<html><body>Official event announcements are listed here for public visitors.</body></html>'
+        class Response(io.BytesIO):
+            headers = type('Headers', (), {'get_content_charset': lambda self: 'utf-8'})()
+            def __init__(self, value, address):
+                super().__init__(value.encode())
+                self.address = address
+            def geturl(self): return self.address
+        for target in ('https://isna.net/', 'https://www.isna.net/robots.txt'):
+            for policy, allowed in ((body, False), ('User-agent: *\nAllow: /', True)):
+                def open_response(request, **kwargs):
+                    if request.full_url == 'https://isna.net/robots.txt':
+                        raise HTTPError(request.full_url, 302, '', {'Location': target}, None)
+                    return Response(policy if request.full_url == target else page, request.full_url)
+                with patch.object(source_policy, 'ISNA_EMPTY_ROBOTS_SHA256', digest), \
+                     patch.object(cloud_collect, 'build_opener') as opener, patch.object(cloud_discovery, 'public_host'):
+                    opener.return_value.open.side_effect = open_response
+                    if allowed:
+                        self.assertEqual(cloud_collect.scan(url, time.monotonic() + 5), [{'source_url': url, 'url': url}])
+                    else:
+                        with self.assertRaisesRegex(ValueError, 'Unreadable robots policy'):
+                            cloud_collect.scan(url, time.monotonic() + 5)
+                    self.assertEqual(opener.return_value.open.call_count, 3 if allowed else 2)
+
     def test_nbic_missing_policy_allows_page_but_denials_and_failures_stop(self):
         now = datetime(2026, 12, 2, tzinfo=timezone.utc)
         for code in (404, 410):
