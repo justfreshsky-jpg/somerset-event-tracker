@@ -9,7 +9,7 @@ from urllib.request import urlopen
 
 from health_status import api_client, entry, instant
 
-VIEWER = 'https://justfreshsky-jpg.github.io/somerset-event-tracker/'
+VIEWER = 'https://gatherings.live/'
 
 
 def already_updated(status, now, read):
