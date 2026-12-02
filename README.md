@@ -138,14 +138,20 @@ apply to new rows and retained snapshots alike; they are not legal designations.
 The existing owner-controlled, publicly readable intake now has a separate
 `organizer-approval-snapshot` contract. Its private producer supplies a full
 snapshot of the 25 already approved IDs through the existing prepend-row action.
-This is an owner-produced attestation using Studio's automated flag, not an
-independent Google execution proof. Event batches, unknown IDs, changed hosts and
-pending organizers cannot grant approval. Public state contains only IDs, state,
-dates and opaque evidence hashes; detailed reasoning stays private.
+Only the existing registered Apps Script daily checker trigger can produce a new
+`APPS_SCRIPT_REGISTERED_TRIGGER` attestation after private trigger/handler and
+health-receipt validation. Studio only transports the saved native snapshot,
+preserving its timestamps for at most 48 hours. Studio's `AUTOMATED` flag is rejected:
+its test control also reports that value. This remains an owner-produced attestation,
+not independent Google execution proof; no private trigger identifier is exported.
+Event batches, unknown IDs, changed hosts and pending organizers cannot grant
+approval. Public state contains only IDs, state, dates and opaque evidence hashes;
+detailed reasoning stays private.
 
 The existing write-capable discovery job synchronizes this metadata before each
-due publication, after the private 03:05 Eastern review opportunity. Its native
-02:00 source collector only loads the saved policy and retains its original date
+due publication, after the private 03:05 Eastern transport opportunity. The existing
+05:00 daily checker reviews one organizer for the following transport cycle. The
+native 02:00 source collector only loads saved policy and retains its original date
 guards. The metadata step never rewrites an automatic discovery receipt. No cron,
 permission or account is added. Source-push deployment remains separate from
 unattended evidence.
