@@ -86,6 +86,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertNotIn('phone', rows[0])
         self.assertIn('ODbL', q.SOURCES[1]['attribution'])
 
+    @patch.object(q, 'BATCH_SIZE', 50)
     def test_rotation_is_bounded_and_failed_profile_reads_are_not_renewed(self):
         urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 53)]
         def read(url):

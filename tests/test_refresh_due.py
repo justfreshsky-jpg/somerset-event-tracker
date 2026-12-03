@@ -77,7 +77,7 @@ class RecoveryTests(unittest.TestCase):
                     'GITHUB_TOKEN': 'test-double', 'GITHUB_OUTPUT': str(output)}):
                 with patch('refresh_due.in_refresh_window', return_value=True), patch('refresh_due.api_client', side_effect=OSError('offline')):
                     refresh_due.main()
-            self.assertEqual(output.read_text(), 'refresh=true\n')
+            self.assertTrue(output.read_text().endswith('refresh=true\n'))
 
     def test_later_native_schedule_recovers_failed_day_but_not_manual_rerun(self):
         from health_status import REPOSITORY
@@ -109,8 +109,7 @@ class SeasonalCandidateTests(unittest.TestCase):
         registered = re.findall(r"cron: '([^']+)'", source)
         self.assertEqual(len(registered), 6)
         self.assertEqual({normalize_schedule(value) for value in registered}, SCHEDULES)
-        for slot in ('0 06 * * *', '0 07 * * *', '0 6 * * *', '0 7 * * *'):
-            self.assertIn("github.event.schedule == '" + slot + "'", source)
+        self.assertIn("needs.due.outputs.discovery == 'true'", source)
 
     def test_padded_hours_keep_publication_window_and_reject_other_schedules(self):
         from refresh_due import in_refresh_window, normalize_schedule

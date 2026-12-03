@@ -334,3 +334,28 @@ in public state shards. The 05:00 review, following 03:05 transport and 02:00
 collector order can take two overnight cycles for a newly found organizer to
 reach publication. This timing and the ten-identity admission cap are real limits,
 not a claim that all US mosques or events are already covered.
+
+
+## Workspace clock and nationwide capacity
+
+The fixed ten-organizer ceiling is removed. Minimal approved profiles and event
+candidates have explicit byte/runtime safeguards; capacity failures are visible
+and cannot silently discard pending events or renew verification timestamps.
+The directory inventory is refreshed daily, with up to 500 permitted profiles
+rotating per pass. All currently approved event sources are included in daily
+collection; discovery of every US organizer is not a completeness claim.
+
+The optional FreshSky Workspace clock sends signed `repository_dispatch` claims.
+`SCHEDULE_OWNER=workspace` selects that clock and makes legacy GitHub cron events
+no-ops. Leave this variable unset until the private native trigger and its
+repository-only authorization are ready. `WORKSPACE_CLOCK_SECRET` must match the
+private checker secret. Neither credentials nor private review evidence belongs
+in this repository. Original provider event names remain visible in receipts;
+manual runs and retries never become unattended proof.
+
+Workspace publishes only minimal approved profiles through the existing public
+intake, using a complete manifest and ordered, hashed parts. Missing, changed or
+mixed parts retain the previous durable policy. Detailed organizer evidence stays
+in the restricted Workspace store. Activation requires both consumer and producer
+releases, private access checks and test delivery doubles. Two consecutive real
+overnight cycles are still required before describing the service as stable.

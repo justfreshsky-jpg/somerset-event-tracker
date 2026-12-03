@@ -19,13 +19,15 @@ from source_policy import robots_policy
 from zoneinfo import ZoneInfo
 
 import discovery as d
+from workspace_clock import AUTOMATIC_EVENTS
 from organizer_exclusions import excluded
 
 # Public facts only; owner remains the sole writer. No credential is needed.
 FEED = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRPuAHTRwO_zvODsnltrPy4d_d953hgJLfCtvazP8xi74Qa8YhZKbBAsGEGKpCoKqm2ZEjMgiQhxJuB/pub?gid=676504906&single=true&output=csv&range=A1:B8'
+APPROVAL_FEED = FEED.replace('range=A1:B8', 'range=A1:B1502')
 NATIVE_BASE = 'https://raw.githubusercontent.com/justfreshsky-jpg/somerset-event-tracker/health-status/'
 AGENT = 'FreshSkyEventTracker/1.0'
-LIMIT = 2_000_000
+LIMIT = 16_000_000
 UNKNOWN_TIME = 'Time unconfirmed — check organizer'
 US_TIMEZONES = {'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix',
                 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'}
@@ -104,7 +106,7 @@ def public_host(url):
 
 class SafeRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if req.full_url == FEED or req.full_url.startswith(FEED + '&cache=') or urlsplit(req.full_url).hostname.endswith('.googleusercontent.com'):
+        if any(req.full_url == feed or req.full_url.startswith(feed + '&cache=') for feed in (FEED, APPROVAL_FEED)) or urlsplit(req.full_url).hostname.endswith('.googleusercontent.com'):
             # Only the fixed public CSV export may follow Google's download host.
             host = urlsplit(newurl).hostname or ''
             if urlsplit(newurl).scheme != 'https' or not host.endswith('.googleusercontent.com'):
@@ -119,15 +121,15 @@ class SafeRedirect(HTTPRedirectHandler):
 
 
 @lru_cache(maxsize=250)
-def read(url):
-    if url != FEED:
+def read(url, limit=2_000_000):
+    if url not in (FEED, APPROVAL_FEED):
         d.validate_public_url(url)
     public_host(url)
     # Published Sheets can cache a fixed CSV URL after new rows arrive.
-    target = url + '&cache=' + str(int(datetime.now(timezone.utc).timestamp()) // 60) if url == FEED else url
+    target = url + '&cache=' + str(int(datetime.now(timezone.utc).timestamp()) // 60) if url in (FEED, APPROVAL_FEED) else url
     with build_opener(SafeRedirect()).open(Request(target, headers={'User-Agent': AGENT}), timeout=8) as response:
-        raw = response.read(LIMIT + 1)
-        if len(raw) > LIMIT:
+        raw = response.read(limit + 1)
+        if len(raw) > limit:
             raise ValueError('Public response too large')
         return raw.decode(response.headers.get_content_charset() or 'utf-8')
 
@@ -204,10 +206,10 @@ def intake(body, now):
         data = json.loads(payload)
         structured = data.get('version') == 2
         if structured:
-            if set(data) != {'version', 'events', 'gaps', 'candidates'} or data['events'] != [] or not isinstance(data['candidates'], list) or len(data['candidates']) > 80:
+            if set(data) != {'version', 'events', 'gaps', 'candidates'} or data['events'] != [] or not isinstance(data['candidates'], list) or len(data['candidates']) > 24000:
                 raise ValueError('Unexpected structured discovery batch')
             data = {'events': data['candidates'], 'gaps': data['gaps']}
-        if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > (80 if structured else 20)
+        if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > (24000 if structured else 20)
                 or not isinstance(data['gaps'], list) or len(data['gaps']) > 40):
             raise ValueError('Unexpected discovery batch')
         runs.append((started, data['events']))
@@ -229,7 +231,7 @@ def intake(body, now):
             key = (event.get('evidence_url') or event.get('url') or (str(event.get('event_host')) + str(event.get('event_path'))),
                    event.get('start'), event.get('title'))
             unique.setdefault(key, (event, started))
-    return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
+    return list(unique.values()), max(t for t, _ in runs), dict(gaps)
 
 
 def native_intake(now, fetch=read, env=None):
@@ -255,11 +257,12 @@ def native_intake(now, fetch=read, env=None):
                    or current['attempt'] != env.get('GITHUB_RUN_ATTEMPT')
                    or current['commit'] != env.get('GITHUB_SHA')):
         raise ValueError('Manual discovery does not match this main workflow run')
-    if (current['event'] != ('workflow_dispatch' if manual else 'schedule') or current['attempt'] != '1' or current['outcome'] != 'success'
+    if (current['event'] not in ({'workflow_dispatch'} if manual else AUTOMATIC_EVENTS) or current['attempt'] != '1' or current['outcome'] != 'success'
             or not instant(current['started_at']) <= instant(current['completed_at']) <= now
             or instant(current['started_at']).astimezone(ZoneInfo('America/New_York')).date().isoformat() != day):
         raise ValueError('Current original discovery missing')
-    raw = fetch(NATIVE_BASE + ('discovery-manual-batch.json' if manual else 'discovery-batch.json') + suffix)
+    batch_url = NATIVE_BASE + ('discovery-manual-batch.json' if manual else 'discovery-batch.json') + suffix
+    raw = fetch(batch_url, LIMIT) if fetch is read else fetch(batch_url)
     if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
         raise ValueError('Discovery batch mismatch')
     output = io.StringIO()
@@ -598,7 +601,7 @@ def load(now):
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
     clean, invalid, initial_unavailable = [], 0, set()
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now), observations))
     # map preserves input order even when organizer responses complete out of order.
     for candidates, rejected, unavailable in expanded:
@@ -619,7 +622,7 @@ def load(now):
             return rows, 'accepted'
         except Exception as error:
             return [], failure_reason(error)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, (entry['candidate'] for entry in pending)))
     rows = [row for batch, _ in results for row in batch]
     CANCELLED_EVENTS.extend(entry['candidate'] for entry, (_, reason) in zip(pending, results)

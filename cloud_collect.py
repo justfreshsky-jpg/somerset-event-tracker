@@ -20,10 +20,11 @@ from zoneinfo import ZoneInfo
 import discovery as d
 from health_status import api_client, entry, instant, merge_status, publish_files
 from refresh_due import normalize_schedule
+from workspace_clock import automatic, AUTOMATIC_EVENTS
 
 EASTERN = ZoneInfo('America/New_York')
-MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 2_000_000
-BUDGET_SECONDS = 180
+MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 8000, 24000, 16_000_000
+BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 6 * * *', '0 7 * * *'} else 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
 
@@ -32,6 +33,15 @@ def target(day):
     local = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=2)
     # Round-trip explicitly resolves the nonexistent spring-forward hour to 03:00.
     return local.astimezone(timezone.utc)
+
+
+def runtime_budget(now, env):
+    # Never let a late/spring-forward discovery consume publication's window.
+    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 6 * * *', '0 7 * * *'}:
+        return 180
+    local = now.astimezone(EASTERN)
+    stop = local.replace(hour=3, minute=20, second=0, microsecond=0).astimezone(timezone.utc)
+    return max(0, min(3600, int((stop-now).total_seconds())-15))
 
 
 def scheduled_day(now, schedule):
@@ -49,7 +59,7 @@ def scheduled_day(now, schedule):
 
 def eligible_day(now, env):
     schedule = normalize_schedule(env.get('SCHEDULE_EXPRESSION'))
-    if (env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1'
+    if (not automatic(env) or env.get('GITHUB_RUN_ATTEMPT') != '1'
             or (schedule in RECOVERY_SLOTS
                 and env.get('PUBLIC_RECOVERY_DUE') != 'true')):
         return None
@@ -182,7 +192,7 @@ def scan(seed, deadline):
                         if not chunk:
                             break
                         raw.extend(chunk)
-                        limit = 8_000_000 if allowed_host == 'nbic.org' else MAX_BYTES
+                        limit = 8_000_000 if allowed_host == 'nbic.org' else 2_000_000
                         if len(raw) > limit:
                             raise ValueError('Discovery page too large')
                     return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
@@ -270,10 +280,12 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
         except Exception as error:
             # Keep the approved seed as a lead so later verification may recover it.
             return [{'source_url': url, 'url': url}], source_gap(error, url)
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, source_urls))
     # Round robin prevents the first organizer consuming the bounded batch.
-    candidates = [rows[i] for i in range(3) for rows, _ in results if len(rows) > i][:MAX_CANDIDATES]
+    candidates = [rows[i] for i in range(3) for rows, _ in results if len(rows) > i]
+    if len(candidates) > MAX_CANDIDATES:
+        raise ValueError('Discovery candidate capacity exceeded')
     gaps = [gap for _, gap in results if gap]
     return {'batch': {'version': 2, 'events': [], 'candidates': candidates,
                       'gaps': gaps},
@@ -328,7 +340,7 @@ def proof(previous, run, env, now, result, *, manual=False):
                               or instant(latest_manual['started_at']) >= instant(current['started_at'])):
             raise ValueError('Manual discovery already recorded or superseded')
         scheduled = {key: entry(value) for key, value in previous.get('scheduled', {}).items()}
-        if any(value['event'] != 'schedule' or value['attempt'] != '1' for value in scheduled.values()):
+        if any(value['event'] not in AUTOMATIC_EVENTS or value['attempt'] != '1' for value in scheduled.values()):
             raise ValueError('Invalid original automatic evidence')
         status = {'schema': 1, 'stage': 'discovery', 'updated_at': now.isoformat().replace('+00:00', 'Z'),
                   'scheduled': scheduled, 'latest_manual': current}
@@ -354,7 +366,7 @@ def load_approval_state(now):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--collect':
         load_approval_state(datetime.now(timezone.utc))
-        Path(sys.argv[2]).write_text(json.dumps(collect(seeds(datetime.now(timezone.utc)))))
+        Path(sys.argv[2]).write_text(json.dumps(collect(seeds(datetime.now(timezone.utc)), budget=runtime_budget(datetime.now(timezone.utc), os.environ))))
         return
     from health_status import ApiError
     import base64
@@ -389,7 +401,7 @@ def main():
         output = Path(folder) / 'result.json'
         try:
             subprocess.run([sys.executable, str(Path(__file__).resolve()), '--collect', str(output)],
-                           check=True, timeout=BUDGET_SECONDS + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                           check=True, timeout=runtime_budget(now, env) + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = validate_result(json.loads(output.read_text()))
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
