@@ -70,6 +70,33 @@ class StatusTests(unittest.TestCase):
             self.assertEqual(result['scheduled'], {})
             self.assertEqual(result['latest_deployment']['event'], event)
 
+    def test_one_second_github_clock_inversion_preserves_original_evidence(self):
+        self.env.update(VERIFY_RESULT='failure', PUBLISH_RESULT='skipped')
+        original = self.merge()
+        self.run.update(run_attempt=2, created_at='2026-11-30T14:20:01Z',
+                        run_started_at='2026-11-30T14:20:00Z')
+        self.env.update(GITHUB_RUN_ATTEMPT='2', VERIFY_RESULT='success', PUBLISH_RESULT='success')
+        result = self.merge(original)
+        self.assertEqual(result['scheduled'], original['scheduled'])
+        self.assertEqual(result['latest_deployment']['started_at'], self.run['run_started_at'])
+        self.assertEqual(result['latest_deployment']['attempt'], '2')
+        # The shared discovery/publication validator also accepts native attempts.
+        self.run['run_attempt'] = 1
+        self.env['GITHUB_RUN_ATTEMPT'] = '1'
+        self.assertEqual(self.merge()['scheduled']['2026-11-30']['started_at'],
+                         self.run['run_started_at'])
+
+    def test_clock_tolerance_rejects_larger_inversions_and_future_timestamps(self):
+        for created, started in [
+            ('2026-11-30T14:20:02Z', '2026-11-30T14:20:00Z'),
+            ('2026-11-30T14:25:01Z', '2026-11-30T14:25:00Z'),
+            ('2026-11-30T14:25:00Z', '2026-11-30T14:25:01Z'),
+            ('invalid', '2026-11-30T14:20:00Z'),
+        ]:
+            with self.subTest(created=created, started=started), self.assertRaises(ValueError):
+                merge_status({}, dict(self.run, created_at=created, run_started_at=started),
+                             self.env, self.now)
+
     def test_status_whitelists_fields_and_prunes_to_seven_dates(self):
         first = self.merge()
         first['private'] = 'must not appear'

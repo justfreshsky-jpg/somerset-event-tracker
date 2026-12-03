@@ -56,7 +56,10 @@ def merge_status(previous, run, env, now):
             or run['path'] != '.github/workflows/pages.yml'):
         raise ValueError('Unexpected workflow identity')
     started, created = instant(run['run_started_at']), instant(run['created_at'])
-    if not created <= started <= now or now.tzinfo != timezone.utc:
+    # GitHub's attempt API can report creation one second after the start.
+    # Keep both original timestamps and reject future times or larger inversions.
+    if (now.tzinfo != timezone.utc or max(created, started) > now
+            or created - started > timedelta(seconds=1)):
         raise ValueError('Invalid workflow times')
     results = [env['VERIFY_RESULT'], env['PUBLISH_RESULT']]
     if any(result not in OUTCOMES for result in results):
