@@ -38,9 +38,9 @@ function node(tag, text, className) {
 function locationLines(event) {
   if(event.kind === 'online') return [t('Online')];
   const venue=String(event.venue || '').trim();
-  const split=venue.match(/^(.*?),\s*(\d[\s\S]*)$/);
-  const lines=venue ? (split ? [split[1],split[2]] : [venue]) : [];
-  const normalized=' '+venue.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ';
+  const street=venue.match(/(?:^|,\s*)(\d[\w-]*\s+.+)$/)?.[1] || '';
+  const lines=street ? [street] : [];
+  const normalized=' '+street.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ';
   const locality=[event.city,event.state].filter(Boolean).filter(part=>!normalized.includes(' '+part.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' '));
   if(locality.length) lines.push(locality.join(', '));
   return lines;
@@ -98,7 +98,15 @@ function render() {
     if(lines.length) {
       const location=node('div','','where event-location');
       location.append(node('span',t('Location'),'location-label'));
-      for(const line of lines) location.append(node('span',line,'location-line original'));
+      if(event.kind!=='online' && /^\d/.test(lines[0])) {
+        const address=node('a','','map-address original');
+        address.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lines.join(', '));
+        address.target='_blank';address.rel='noopener noreferrer';
+        address.setAttribute('aria-label',t('Open in Maps')+': '+lines.join(', '));
+        for(const line of lines) address.append(node('span',line,'location-line'));
+        address.append(node('span',t('Open in Maps')+' ↗','map-label'));
+        location.append(address);
+      } else for(const line of lines) location.append(node('span',line,'location-line original'));
       card.append(location);
     }
     if (language !== 'en' && event.translations?.[language]?.title) {
@@ -162,7 +170,6 @@ function updateFilters() {
     get('organizer').value = [...get('organizer').options].some(o => o.value === selected) ? selected : 'all';
     get('event-type').disabled = mode.value === 'jummah';
     get('audience').disabled=mode.value==='jummah'; if(mode.value==='jummah')get('audience').value='all';
-    get('organizer').disabled = mode.value === 'jummah';
   }
   render();
 }

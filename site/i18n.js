@@ -579,6 +579,9 @@ Object.assign(Urdu, {
 Object.assign(Turkish, {"Location":"Konum"});
 Object.assign(Arabic, {"Location":"الموقع"});
 Object.assign(Urdu, {"Location":"مقام"});
+Object.assign(Turkish, {"Choose area":"Bölge seçin","Open in Maps":"Haritada aç"});
+Object.assign(Arabic, {"Choose area":"اختر المنطقة","Open in Maps":"افتح في الخرائط"});
+Object.assign(Urdu, {"Choose area":"علاقہ منتخب کریں","Open in Maps":"نقشے میں کھولیں"});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);

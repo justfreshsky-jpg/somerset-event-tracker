@@ -72,3 +72,6 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 .event .event-location{display:grid;gap:3px;padding:12px 14px;background:#f6f6ef;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
 .location-label{font-size:1rem;font-weight:750;color:var(--ink)}
 .location-line{display:block;font-size:1rem;line-height:1.5;overflow-wrap:anywhere}
+
+.map-address{display:block;min-height:52px;padding-block:6px;color:var(--green);text-decoration:underline;text-underline-offset:4px;border-radius:4px;overflow-wrap:anywhere}
+.map-label{display:block;margin-top:6px;font-size:1rem;font-weight:700}
