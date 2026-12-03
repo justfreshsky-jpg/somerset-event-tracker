@@ -314,6 +314,19 @@ def validate_result(result):
     return result
 
 
+def recovery_allowed(previous, run, env):
+    if (normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in RECOVERY_SLOTS
+            or env.get('PUBLIC_RECOVERY_DUE') != 'true' or not automatic(env)
+            or env.get('GITHUB_RUN_ATTEMPT') != '1'):
+        return False
+    prior = entry(previous)
+    coverage = prior['coverage']
+    healthy = prior['outcome'] == 'success' and coverage and coverage['successful'] == coverage['required']
+    return (not healthy and prior['event'] in AUTOMATIC_EVENTS and prior['attempt'] == '1'
+            and prior['run_id'] != str(run['id'])
+            and instant(prior['started_at']) < instant(run['created_at']))
+
+
 def proof(previous, run, env, now, result, *, manual=False):
     day = eligible_day(instant(run['created_at']), env)
     if manual:
@@ -350,7 +363,7 @@ def proof(previous, run, env, now, result, *, manual=False):
                         'discovery-manual-batch.json': raw}
     cutoff = (now.astimezone(EASTERN).date() - timedelta(days=6)).isoformat()
     scheduled = {key: entry(value) for key, value in previous.get('scheduled', {}).items() if cutoff <= key <= day}
-    if day in scheduled:
+    if day in scheduled and not recovery_allowed(scheduled[day], run, env):
         raise ValueError('Automatic discovery already recorded')
     scheduled[day] = current
     status = {'schema': 1, 'stage': 'discovery', 'updated_at': now.isoformat().replace('+00:00', 'Z'), 'scheduled': scheduled}
@@ -394,7 +407,7 @@ def main():
     if manual and previous.get('latest_manual', {}).get('run_id') == env['GITHUB_RUN_ID']:
         print('This original manual discovery is already recorded.')
         return
-    if not manual and day in previous.get('scheduled', {}):
+    if not manual and day in previous.get('scheduled', {}) and not recovery_allowed(previous['scheduled'][day], run, env):
         print('Original automatic discovery is already recorded.')
         return
     load_approval_state(now)
