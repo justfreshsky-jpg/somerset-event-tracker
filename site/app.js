@@ -46,8 +46,40 @@ function locationLines(event) {
   return lines;
 }
 
-function displayTime(time,zone) {
-  return /\b(?:[ECMP][DS]?T|AK[DS]T|H[DS]T|UTC|GMT)\b/i.test(time) ? time : time + ' (' + zone + ')';
+function eventSchedule(event, dateLink) {
+  const schedule = node('div', '', 'when');
+  const date = node(dateLink ? 'a' : 'p', dateText(event.start), 'schedule-date');
+  if (dateLink) { date.href = dateLink; date.rel = 'noreferrer'; }
+  schedule.append(date);
+  if (event.end && event.end !== event.start) schedule.append(node('p', t('Until') + ' ' + dateText(event.end), 'schedule-end'));
+  const time = String(event.time || '').trim();
+  if (!time) return schedule;
+  const zone = new Intl.DateTimeFormat('en-US', {timeZone:event.tz, timeZoneName:'short'})
+    .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
+  const hasZone = /\b(?:[ECMP][DS]?T|AK[DS]T|H[DS]T|UTC|GMT)\b/i.test(time);
+  schedule.append(node('p', t('Time') + (hasZone ? '' : ' · ' + zone), 'schedule-label'));
+  for (const part of time.split(/\s*·\s*/)) {
+    const session = part.match(/^(First|Second|Third):\s*(.+)$/i);
+    if (session) schedule.append(node('h4', t({first:'First session',second:'Second session',third:'Third session'}[session[1].toLowerCase()]), 'schedule-session'));
+    for (const item of (session ? session[2] : part).split(/,\s*(?=(?:talk|khutbah|iqamah?|adhan)\b)/i)) {
+      const pair = item.match(/^(Talk|Khutbah|Iqamah?|(?:First )?Adhan)(?:\s+at\s+|:?\s+)(.+)$/i);
+      if (pair) {
+        const label = {talk:'Talk',khutbah:'Khutbah',iqama:'Iqamah',iqamah:'Iqamah',adhan:'Adhan','first adhan':'First adhan'}[pair[1].toLowerCase()];
+        const row = node('dl', '', 'schedule-row');
+        row.append(node('dt', t(label)));
+        const values = pair[2].split(/,\s*|\s+and\s+/);
+        // Split only explicit clock lists; never guess a missing AM/PM or alter source wording.
+        const times = values.every(value => /^\d{1,2}:\d{2}\s*[AP]M$/i.test(value)) ? values : [pair[2]];
+        for (const value of times) row.append(node('dd', value, 'schedule-value original'));
+        schedule.append(row);
+      } else {
+        const prayer = item.match(/^After (Fajr|Isha|Maghrib|Maghreb|Asr)(?: — confirm with organizer)?$/i);
+        const value = prayer ? t('After ' + ({fajr:'Fajr',isha:'Isha',maghrib:'Maghrib',maghreb:'Maghrib',asr:'Asr'}[prayer[1].toLowerCase()])) : t(item);
+        schedule.append(node('p', value, 'schedule-value original'));
+      }
+    }
+  }
+  return schedule;
 }
 
 function dateText(date) {
@@ -90,10 +122,7 @@ function render() {
     if (existing) { nextCards.set(key, existing); box.append(existing); continue; }
     const card = node('article', '', 'event');
     card.append(node('p', event.organizer, 'mosque-name original'));
-    const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
-    const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
-      .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
-    card.append(node('p', date + ' · ' + displayTime(event.time,zone), 'when'), node('h3', eventText(event, 'title'), 'original'));
+    card.append(node('h3', eventText(event, 'title'), 'original'), eventSchedule(event));
     const lines=locationLines(event);
     if(lines.length) {
       const location=node('div','','where event-location');
@@ -124,10 +153,7 @@ function render() {
       const dates = node('details');
       dates.append(node('summary', t('More dates') + ' (' + (event.occurrences.length - 1) + ')'));
       for (const occurrence of event.occurrences.slice(1)) {
-        const row = node('p'), occurrenceLink = node('a', dateText(occurrence.start) + ' · ' + occurrence.time);
-        occurrenceLink.href = occurrence.url; occurrenceLink.rel = 'noreferrer';
-        row.append(occurrenceLink);
-        dates.append(row);
+        dates.append(eventSchedule({...event, ...occurrence}, occurrence.url));
       }
       card.append(dates);
     }

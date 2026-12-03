@@ -582,6 +582,66 @@ Object.assign(Urdu, {"Location":"مقام"});
 Object.assign(Turkish, {"Choose area":"Bölge seçin","Open in Maps":"Haritada aç"});
 Object.assign(Arabic, {"Choose area":"اختر المنطقة","Open in Maps":"افتح في الخرائط"});
 Object.assign(Urdu, {"Choose area":"علاقہ منتخب کریں","Open in Maps":"نقشے میں کھولیں"});
+Object.assign(Turkish, {
+  "Language": "Dil",
+  "Muslim events": "Müslüman etkinlikleri",
+  "Time": "Saat",
+  "Until": "Bitiş:",
+  "First session": "1. seans",
+  "Second session": "2. seans",
+  "Third session": "3. seans",
+  "Talk": "Sohbet",
+  "Khutbah": "Hutbe",
+  "Iqamah": "Kamet",
+  "Adhan": "Ezan",
+  "First adhan": "İlk ezan",
+  "After Fajr": "Sabah namazından sonra",
+  "After Isha": "Yatsı namazından sonra",
+  "After Maghrib": "Akşam namazından sonra",
+  "After Asr": "İkindi namazından sonra",
+  "Confirm time with organizer": "Saati düzenleyenden teyit edin",
+  "Time unconfirmed — check organizer": "Saat kesin değil — düzenleyene danışın"
+});
+Object.assign(Arabic, {
+  "Language": "اللغة",
+  "Muslim events": "فعاليات المسلمين",
+  "Time": "الوقت",
+  "Until": "حتى",
+  "First session": "الجلسة الأولى",
+  "Second session": "الجلسة الثانية",
+  "Third session": "الجلسة الثالثة",
+  "Talk": "درس",
+  "Khutbah": "الخطبة",
+  "Iqamah": "الإقامة",
+  "Adhan": "الأذان",
+  "First adhan": "الأذان الأول",
+  "After Fajr": "بعد الفجر",
+  "After Isha": "بعد العشاء",
+  "After Maghrib": "بعد المغرب",
+  "After Asr": "بعد العصر",
+  "Confirm time with organizer": "تأكد من الوقت لدى المنظم",
+  "Time unconfirmed — check organizer": "الوقت غير مؤكد — راجع المنظم"
+});
+Object.assign(Urdu, {
+  "Language": "زبان",
+  "Muslim events": "مسلم تقریبات",
+  "Time": "وقت",
+  "Until": "اختتام:",
+  "First session": "پہلی نشست",
+  "Second session": "دوسری نشست",
+  "Third session": "تیسری نشست",
+  "Talk": "بیان",
+  "Khutbah": "خطبہ",
+  "Iqamah": "اقامت",
+  "Adhan": "اذان",
+  "First adhan": "پہلی اذان",
+  "After Fajr": "فجر کے بعد",
+  "After Isha": "عشاء کے بعد",
+  "After Maghrib": "مغرب کے بعد",
+  "After Asr": "عصر کے بعد",
+  "Confirm time with organizer": "منتظم سے وقت کی تصدیق کریں",
+  "Time unconfirmed — check organizer": "وقت غیر مصدقہ — منتظم سے پوچھیں"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);

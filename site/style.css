@@ -77,4 +77,18 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 .map-label{display:block;margin-top:6px;font-size:1rem;font-weight:700}
 
 /* Keep the brand readable and directionally stable in all four languages. */
-.brand-copy{display:flex;flex-direction:column;gap:3px;min-width:0}.brand-name{font-size:1.4rem;font-weight:800;line-height:1.2}.brand-description{font-size:.9rem;line-height:1.4;font-weight:600}.brand-mark{flex-shrink:0}
+.brand-name{font-size:1.4rem;font-weight:800;line-height:1.2}.brand-mark{flex-shrink:0}
+
+/* A short header and structured schedules keep the useful facts easy to scan. */
+.topbar{margin-bottom:16px}.hero{margin-bottom:18px}.hero-copy{padding:18px 22px}
+.hero h1{font-size:1.6rem;margin-bottom:8px}.hero .intro{font-size:1rem}
+.event .when{display:grid;align-self:stretch;gap:8px;padding:14px;margin-bottom:16px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+.when .schedule-date,.when .schedule-end,.when .schedule-label,.when .schedule-value{margin:0}
+.when .schedule-date{font-weight:750}.when .schedule-end{font-weight:500}
+.when .schedule-label{padding:0;background:none;color:#224d77;font-size:1rem;font-weight:600}
+.when .schedule-session{margin:6px 0 0;border-top:1px solid #b9ccdf;padding-top:10px;font-size:1rem;font-weight:800}
+.schedule-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px;margin:0;align-items:baseline}
+.schedule-row dt{font-weight:500}.schedule-row dd{grid-column:2;font-weight:750;text-align:end}
+.when>p.schedule-value{font-weight:750}.event details .when{margin-top:10px}
+@media(max-width:600px){.hero-copy{padding:16px 18px}.event .when{padding:12px}.schedule-row{gap:4px 8px}}
+.when>a.schedule-date{display:flex;align-items:center;min-height:48px}

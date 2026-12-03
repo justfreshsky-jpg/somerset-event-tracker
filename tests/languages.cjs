@@ -47,7 +47,7 @@ test('event titles and notes follow selection with safe original fallback',()=>{
 
 test('retry and independent scope wording are available in all four languages',()=>{
  const {context}=load('en');
- for(const message of ['Choose area','Open in Maps','Location','Find Muslim events','Near you · Across the U.S. · Online','Audience','Check each event’s link for full details and updates.','Or enter a ZIP or city, state','State','City or town','Choose a state','Choose a state first','Choose a city','Loading cities…','City list could not load. Try again or enter a ZIP.','Try again','ISNA & ICNA events are nationwide.','Online events are not limited by location.']) {
+ for(const message of ['Language','Muslim events','Time','Until','First session','Second session','Third session','Talk','Khutbah','Iqamah','Adhan','First adhan','After Fajr','After Isha','After Maghrib','After Asr','Confirm time with organizer','Time unconfirmed — check organizer','Choose area','Open in Maps','Location','Find Muslim events','Near you · Across the U.S. · Online','Audience','Check each event’s link for full details and updates.','Or enter a ZIP or city, state','State','City or town','Choose a state','Choose a state first','Choose a city','Loading cities…','City list could not load. Try again or enter a ZIP.','Try again','ISNA & ICNA events are nationwide.','Online events are not limited by location.']) {
   context.message=message;
   for(const lang of ['en','tr','ar','ur']) {
    vm.runInContext(`language='${lang}'`,context);
