@@ -53,3 +53,5 @@ summary,.correction{min-height:48px;padding-block:12px}
 .controls>#clear,.controls>.more-filters{grid-row:auto}
 
 #location-form button[type="submit"]{background:var(--green);color:white;border-color:var(--green);font-weight:700}
+
+geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;padding:12px;color:#163d35;background-color:#fff}

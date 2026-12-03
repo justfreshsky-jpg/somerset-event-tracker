@@ -286,7 +286,7 @@ get('retry-location').onclick=()=>{
   if(action==='lookup') get('location-form').requestSubmit();
   else if(action==='nearby') loadNearby(++locationRequest);
 };
-get('use-location').onclick=()=>{
+function requestDeviceLocation(acquire){
   const request=beginLocation('Finding your location…');
   get('use-location').disabled=true;
   let settled=false;
@@ -302,14 +302,14 @@ get('use-location').onclick=()=>{
   const failed=error=>{if(!settled && request===locationRequest){
     settled=true;clearTimeout(timeout);
     get('use-location').disabled=false;
-    locationMessage=error?.code===1 ? 'Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.'
+    locationMessage=error?.code===1 ? 'Location was not shared. Try again or enter a city or ZIP.'
       : error?.code===3 ? 'Location took too long. Try again or enter a city or ZIP.'
       : 'Location unavailable. Check device Location Services, or enter a city or ZIP.';
     renderLocationStatus();get('location-input').focus();
   }};
   if(!navigator.geolocation || globalThis.isSecureContext===false) return failed();
   try {
-    navigator.geolocation.getCurrentPosition(position=>{
+    acquire(position=>{
       if(settled || request!==locationRequest) return;
       const coords=[position?.coords?.latitude,position?.coords?.longitude];
       if(!Nearby.validCoords(coords)) return failed();
@@ -318,7 +318,19 @@ get('use-location').onclick=()=>{
       setCenter(coords,'',position.coords.accuracy>1609,request);
     },failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
   } catch { failed(); }
-};
+}
+get('use-location').onclick=()=>requestDeviceLocation((ok,fail,options)=>navigator.geolocation.getCurrentPosition(ok,fail,options));
+// Browser-owned consent offers denied-permission recovery in supporting browsers.
+// No autolocate/watch: location is requested only by the visitor's click.
+if ('HTMLGeolocationElement' in globalThis) {
+  const control=get('device-location');
+  let receive;
+  control.onclick=()=>requestDeviceLocation((ok,fail)=>{receive=()=>{
+    if(control.position) ok(control.position);
+    else if(control.error) fail(control.error);
+  };});
+  control.onlocation=()=>receive?.();
+}
 
 get('language').onchange = () => {
   language = ['en', 'tr', 'ar', 'ur'].includes(get('language').value) ? get('language').value : 'en';
