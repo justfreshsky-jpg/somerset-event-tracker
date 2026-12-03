@@ -6,10 +6,12 @@ import io
 import json
 import os
 from pathlib import Path
+import socket
+import ssl
 import time
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 import cloud_collect as c
@@ -236,10 +238,80 @@ class DiscoveryTests(unittest.TestCase):
         c.validate_result(result)
         self.assertEqual(result['coverage'], {'required': 40, 'successful': 39})
         self.assertEqual(len(result['batch']['candidates']), 80)
-        self.assertEqual(result['batch']['gaps'], ['access_blocked'])
+        self.assertEqual(result['batch']['gaps'], [c.source_gap(OSError(), urls[-1])])
         # Every organizer has a lead before any second lead; no starvation.
         self.assertEqual({x['source_url'] for x in result['batch']['candidates']}, set(urls))
         self.assertNotIn('Do not expose', json.dumps(result))
+
+    def test_source_failure_reasons_are_bounded_and_not_exception_text(self):
+        examples = [
+            (HTTPError('https://example.org/', 403, 'PRIVATE', {}, None), 'access_blocked'),
+            (HTTPError('https://example.org/', 500, 'PRIVATE', {}, None), 'http_error'),
+            (URLError(TimeoutError('PRIVATE')), 'timeout'),
+            (TimeoutError('Discovery deadline'), 'deadline'),
+            (OSError('PRIVATE'), 'network_unavailable'),
+            (ValueError('Unreadable robots policy'), 'robots_unreadable'),
+            (ValueError('Discovery page too large'), 'size_limit'),
+            (ValueError('ISNA public asset changed'), 'source_changed'),
+            (ValueError('Unexpected organizer redirect'), 'redirect_rejected'),
+            (RuntimeError('PRIVATE'), 'source_unavailable'),
+        ]
+        for error, code in examples:
+            with self.subTest(code=code):
+                def fail(*_): raise error
+                result = c.collect(['https://example.org/'], fail)
+                c.validate_result(result)
+                self.assertEqual(result['coverage'], {'required': 1, 'successful': 0})
+                self.assertRegex(result['batch']['gaps'][0], '^' + code + ':[0-9a-f]{16}$')
+                self.assertNotIn('PRIVATE', json.dumps(result))
+                self.assertEqual(len(result['batch']['candidates']), 1)
+        for gap in ['timeout:private-url', {'error': 'PRIVATE'}, 'PRIVATE']:
+            result = deepcopy(RESULT)
+            result['batch']['gaps'] = [gap]
+            with self.assertRaises(ValueError): c.validate_result(result)
+
+    def test_scan_retries_only_one_temporary_transport_failure(self):
+        url = 'https://example.org/events'
+        page = '<html><main>Official public calendar of programs and community announcements.</main></html>'
+        class Response(io.BytesIO):
+            headers = type('Headers', (), {'get_content_charset': lambda self: 'utf-8'})()
+            def __init__(self, value, address):
+                super().__init__(value.encode())
+                self.address = address
+            def geturl(self): return self.address
+        temporary = [TimeoutError('temporary'), URLError(ConnectionResetError()),
+                     URLError(socket.gaierror(socket.EAI_AGAIN, 'temporary'))]
+        permanent = [HTTPError(url, 403, '', {}, None), HTTPError(url, 429, '', {}, None),
+                     HTTPError(url, 503, '', {}, None), URLError(ssl.SSLError('certificate')),
+                     URLError(socket.gaierror(socket.EAI_NONAME, 'not found'))]
+        for error in temporary + permanent:
+            reads = []
+            def request(req, timeout):
+                self.assertEqual(timeout, 8)
+                if req.full_url.endswith('/robots.txt'):
+                    return Response('User-agent: *\nAllow: /', req.full_url)
+                reads.append(req.full_url)
+                if len(reads) == 1: raise error
+                return Response(page, req.full_url)
+            with self.subTest(error=type(error).__name__), patch('cloud_discovery.public_host'), \
+                 patch.object(c, 'build_opener') as opener, patch.object(c.time, 'sleep') as sleep:
+                opener.return_value.open.side_effect = request
+                if error in temporary:
+                    self.assertEqual(c.scan(url, time.monotonic() + 30), [{'source_url': url, 'url': url}])
+                    self.assertEqual(reads, [url, url])
+                    sleep.assert_called_once_with(1)
+                else:
+                    with self.assertRaises(type(error)): c.scan(url, time.monotonic() + 30)
+                    self.assertEqual(reads, [url])
+                    sleep.assert_not_called()
+
+        for budget, expected_attempts in [(30, 2), (.5, 1)]:
+            with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener, \
+                 patch.object(c.time, 'sleep') as sleep, patch.object(c.time, 'monotonic', return_value=0):
+                opener.return_value.open.side_effect = TimeoutError('temporary')
+                with self.assertRaises(TimeoutError): c.scan(url, budget)
+                self.assertEqual(opener.return_value.open.call_count, expected_attempts)
+                self.assertEqual(sleep.call_count, expected_attempts - 1)
 
     def test_readable_empty_scan_is_valid(self):
         result = c.collect(['https://example.org/'], lambda *_: [])
