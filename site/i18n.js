@@ -525,6 +525,36 @@ Object.assign(Urdu, {
   "ISNA & ICNA events are nationwide.": "ISNA اور ICNA کی تقریبات پورے امریکہ میں ہیں۔",
   "Online events are not limited by location.": "آن لائن تقریبات مقام تک محدود نہیں ہیں۔"
 });
+Object.assign(Turkish, {
+  "Or enter a ZIP or city, state": "Veya posta kodu ya da şehir, eyalet girin",
+  "State": "Eyalet",
+  "City or town": "Şehir veya kasaba",
+  "Choose a state": "Eyalet seçin",
+  "Choose a state first": "Önce eyalet seçin",
+  "Choose a city": "Şehir seçin",
+  "Loading cities…": "Şehirler yükleniyor…",
+  "City list could not load. Try again or enter a ZIP.": "Şehir listesi yüklenemedi. Yeniden deneyin veya posta kodu girin."
+});
+Object.assign(Arabic, {
+  "Or enter a ZIP or city, state": "أو أدخل الرمز البريدي أو المدينة والولاية",
+  "State": "الولاية",
+  "City or town": "المدينة أو البلدة",
+  "Choose a state": "اختر ولاية",
+  "Choose a state first": "اختر ولاية أولًا",
+  "Choose a city": "اختر مدينة",
+  "Loading cities…": "جارٍ تحميل المدن…",
+  "City list could not load. Try again or enter a ZIP.": "تعذر تحميل قائمة المدن. حاول مجددًا أو أدخل الرمز البريدي."
+});
+Object.assign(Urdu, {
+  "Or enter a ZIP or city, state": "یا ZIP یا شہر، ریاست درج کریں",
+  "State": "ریاست",
+  "City or town": "شہر یا قصبہ",
+  "Choose a state": "ریاست منتخب کریں",
+  "Choose a state first": "پہلے ریاست منتخب کریں",
+  "Choose a city": "شہر منتخب کریں",
+  "Loading cities…": "شہر لوڈ ہو رہے ہیں…",
+  "City list could not load. Try again or enter a ZIP.": "شہروں کی فہرست لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں یا ZIP درج کریں۔"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);

@@ -207,3 +207,41 @@ test('native location control retries consent and discards results after a manua
  control.onclick();p.get('area').value='central';p.get('area').onchange();control.onlocation();
  assert.equal(p.run('area.center'),null);
 });
+
+
+test('state/city selection uses bundled coordinates, clears old results and ignores late device location',async()=>{
+ let success,reads=0;
+ const data={cities:[['Somerset','NJ',40.5,-74.5],['New York','NY',40.7,-74]],zips:{}};
+ const p=page({geolocation:{getCurrentPosition(ok){success=ok;}}},url=>url==='location-data.json'?(reads++,Promise.resolve(json(data))):new Promise(()=>{}));
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+ assert.equal(p.get('location-city').disabled,true);
+ p.get('location-state').value='NJ';await p.get('location-state').onchange();
+ assert.deepEqual(p.get('location-city').options.map(o=>o.value),['','Somerset']);
+ p.get('location-city').value='Somerset';p.get('location-city').onchange();
+ success({coords:{latitude:0,longitude:0,accuracy:50}});
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);assert.equal(p.run('area.approximate'),true);
+ assert.match(p.get('location-status').textContent,/Somerset, NJ/);
+ await p.get('location-form').requestSubmit();assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
+ p.get('location-state').value='NY';await p.get('location-state').onchange();
+ assert.equal(p.run('area.center'),null);assert.equal(p.get('location-city').value,'');
+ assert.deepEqual(p.get('location-city').options.map(o=>o.value),['','New York']);assert.equal(reads,1);
+ p.get('area').value='central';p.get('area').onchange();
+ assert.equal(p.get('location-state').value,'');assert.equal(p.get('location-city').disabled,true);
+});
+test('city list failure retries and a state change during loading cannot show obsolete options',async()=>{
+ let resolve,reads=0;
+ const p=page({},url=>url==='location-data.json'?(++reads===1?Promise.reject(Error('offline')):new Promise(done=>{resolve=done;})):new Promise(()=>{}));
+ p.get('area').value='nearby';p.get('area').onchange();p.get('location-state').value='NJ';await p.get('location-state').onchange();
+ assert.equal(p.run('locationRetry'),'cities');assert.equal(p.get('location-city').disabled,true);
+ p.get('retry-location').onclick();p.get('location-state').value='NY';const later=p.get('location-state').onchange();
+ resolve(json({cities:[['Somerset','NJ',40.5,-74.5],['New York','NY',40.7,-74]],zips:{}}));await later;
+ assert.equal(reads,2);assert.deepEqual(p.get('location-city').options.map(o=>o.value),['','New York']);
+ assert.equal(p.run('locationRetry'),'');assert.equal(p.run('area.center'),null);
+});
+test('same-name cities are never silently assigned the wrong coordinates',async()=>{
+ const p=page();p.run("locationData={cities:[['Aaronsburg','PA',40,-80],['Aaronsburg','PA',41,-77]],zips:{}}");
+ p.get('area').value='nearby';p.get('area').onchange();p.get('location-state').value='PA';await p.get('location-state').onchange();
+ assert.equal(p.get('location-city').options.length,2);
+ p.get('location-city').value='Aaronsburg';p.get('location-city').onchange();
+ assert.equal(p.run('area.center'),null);assert.match(p.get('location-status').textContent,/Please use a ZIP/);
+});

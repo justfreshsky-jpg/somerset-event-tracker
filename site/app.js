@@ -24,7 +24,7 @@ for (const tab of tabs) {
 let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
 let renderedPrograms = '', renderedCards = new Map();
 const area = {value:'central', center:null, label:'', approximate:false};
-let locationData, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false, nearbyRevision=0;
+let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false, nearbyRevision=0;
 const loadedStates=new Set();
 
 function node(tag, text, className) {
@@ -263,17 +263,53 @@ get('area').onchange=()=>{
   locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
   get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();renderLocationStatus();
-  if(area.value==='nearby') get('location-input').focus();else get('location-input').value='';
+  if(area.value==='nearby') get('location-state').focus();else {get('location-input').value='';get('location-state').value='';renderCityChoices();}
 };
 function beginLocation(message) {
   const request=++locationRequest;area.center=null;area.label='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
   locationMessage=message;updateFilters();renderLocationStatus();return request;
 }
+for (const [code,name] of Object.entries(Nearby.states).sort((a,b)=>a[1].localeCompare(b[1],'en'))) {
+  const option=node('option',name);option.value=code;get('location-state').append(option);
+}
+async function loadLocationData() {
+  if(locationData) return locationData;
+  if(!locationDataLoading) locationDataLoading=jsonFile('location-data.json',4000000)
+    .then(data=>{locationData=data;return data;}).finally(()=>{locationDataLoading=null;});
+  return locationDataLoading;
+}
+function renderCityChoices() {
+  const state=get('location-state').value,city=get('location-city'),selected=city.value;
+  const names=locationData ? [...new Set(locationData.cities.filter(row=>row[1]===state).map(row=>row[0]))].sort((a,b)=>a.localeCompare(b,'en')) : [];
+  const placeholder=node('option',t(!state ? 'Choose a state first' : 'Choose a city'));placeholder.value='';
+  city.replaceChildren(placeholder);
+  for(const name of names) {const option=node('option',name);option.value=name;city.append(option);}
+  city.value=names.includes(selected)?selected:'';city.disabled=!names.length;
+}
+get('location-state').onchange=async()=>{
+  const request=beginLocation(locationData ? 'Choose a city' : 'Loading cities…');get('location-input').value='';get('location-city').value='';renderCityChoices();
+  if(!get('location-state').value) {locationMessage='';renderLocationStatus();return;}
+  try {await loadLocationData();if(request===locationRequest) {renderCityChoices();locationMessage='Choose a city';renderLocationStatus();}}
+  catch {if(request===locationRequest){locationMessage='City list could not load. Try again or enter a ZIP.';locationRetry='cities';renderLocationStatus();}}
+};
+get('location-city').onchange=()=>{
+  const request=beginLocation('Choose a city');
+  const city=get('location-city').value,state=get('location-state').value;
+  get('location-input').value='';
+  if(!city || !locationData) return;
+  const matches=Nearby.lookup(locationData,city+', '+state);
+  if(matches.length!==1) {locationMessage='More than one place matches. Please use a ZIP.';renderLocationStatus();get('location-input').focus();return;}
+  setCenter(matches[0].coords,matches[0].label,true,request);
+};
+renderCityChoices();
 get('location-form').onsubmit=async event=>{
-  event.preventDefault();const request=beginLocation('Finding your area…');
+  event.preventDefault();
+  if(!get('location-input').value.trim() && get('location-city').value) {get('location-city').onchange();return;}
+  const request=beginLocation('Finding your area…');
+  get('location-state').value='';renderCityChoices();
   try {
-    locationData ||= await jsonFile('location-data.json',4000000);
+    await loadLocationData();
     const matches=Nearby.lookup(locationData,get('location-input').value);
     if(request!==locationRequest) return;
     if(matches.length!==1) {locationMessage=matches.length ? 'More than one place matches. Please use a ZIP.' : 'Location not found. Use a five-digit ZIP or city, state abbreviation.';renderLocationStatus();return;}
@@ -283,10 +319,12 @@ get('location-form').onsubmit=async event=>{
 get('retry-location').onclick=()=>{
   const action=locationRetry;locationRetry='';renderLocationStatus();
   get('location-input').focus();
-  if(action==='lookup') get('location-form').requestSubmit();
+  if(action==='cities') {get('location-state').focus();get('location-state').onchange();}
+  else if(action==='lookup') get('location-form').requestSubmit();
   else if(action==='nearby') loadNearby(++locationRequest);
 };
 function requestDeviceLocation(acquire){
+  get('location-state').value='';renderCityChoices();
   const request=beginLocation('Finding your location…');
   get('use-location').disabled=true;
   let settled=false;
@@ -337,7 +375,7 @@ if ('HTMLGeolocationElement' in globalThis) {
 get('language').onchange = () => {
   language = ['en', 'tr', 'ar', 'ur'].includes(get('language').value) ? get('language').value : 'en';
   try { localStorage.setItem('tracker-language', language); } catch {}
-  applyLanguage();
+  applyLanguage();renderCityChoices();renderLocationStatus();
   if (catalog) { renderSources(); updateFilters(); }
   else if (loadFailed) renderLoadError();
 };
