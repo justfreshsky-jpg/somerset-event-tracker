@@ -251,7 +251,10 @@ test('simple cards keep source links and organized addresses without duplicate z
  p.run(`const RealDate=Date;Date=class extends RealDate {constructor(...args){super(...(args.length?args:['2099-12-02T14:00:00Z']));}static now(){return RealDate.parse('2099-12-02T14:00:00Z');}};catalog={events:[{id:'fixture',title:'Unity Banquet',organizer:'ISNA events',venue:'Hilton, 3050 Bristol St.',city:'Costa Mesa',state:'CA',kind:'national',tz:'America/New_York',source_id:'fixture',url:'https://example.org/event',start:'2099-12-05',end:'2099-12-05',time:'5:30 - 8PM EST',checked:'2099-12-01T13:00:00Z',expires_at:'2099-12-08T13:00:00Z',note:'Check registration and fees.'}],sources:[]};mode.value='national';render();`);
  const card=p.get('events').children.find(node=>node.tagName==='article');assert.ok(card);
  assert.match(card.children.find(node=>node.className==='when').textContent,/5:30 - 8PM EST$/);
- assert.deepEqual(card.children.find(node=>node.className==='where event-location').children.map(node=>node.textContent),['Location','Hilton','3050 Bristol St.','Costa Mesa, CA']);
+ const address=card.children.find(node=>node.className==='where event-location').children.find(node=>node.tagName==='a');
+ assert.deepEqual(address.children.map(node=>node.textContent),['3050 Bristol St.','Costa Mesa, CA','Open in Maps ↗']);
+ const destination=new URL(address.href);assert.equal(destination.origin,'https://www.google.com');assert.equal(destination.searchParams.get('api'),'1');
+ assert.equal(destination.searchParams.get('query'),'3050 Bristol St., Costa Mesa, CA');assert.equal(address.rel,'noopener noreferrer');
  assert.deepEqual(card.children.filter(node=>node.tagName==='a').map(node=>node.href),['https://example.org/event']);
  const text=card.children.map(node=>node.textContent).join(' ');
  assert.doesNotMatch(text,/Published date|registration|Checked|correction|\(EST\)/);
@@ -263,10 +266,11 @@ test('simple cards keep source links and organized addresses without duplicate z
 test('address lines retain source wording without repeating city/state or showing physical addresses online',()=>{
  const p=page();
  for(const [event,expected] of [
-  [{venue:'Hilton, 3050 Bristol St. Costa Mesa, CA 92626',city:'Costa Mesa',state:'CA'},['Hilton','3050 Bristol St. Costa Mesa, CA 92626']],
-  [{venue:'DIWAN, 379 Princeton-Hightstown Road, Building 2',city:'East Windsor',state:'NJ'},['DIWAN','379 Princeton-Hightstown Road, Building 2','East Windsor, NJ']],
+  [{venue:'Hilton, 3050 Bristol St. Costa Mesa, CA 92626',city:'Costa Mesa',state:'CA'},['3050 Bristol St. Costa Mesa, CA 92626']],
+  [{venue:'DIWAN, 379 Princeton-Hightstown Road, Building 2',city:'East Windsor',state:'NJ'},['379 Princeton-Hightstown Road, Building 2','East Windsor, NJ']],
   [{venue:'685 Parkway Avenue',city:'Ewing',state:'NJ'},['685 Parkway Avenue','Ewing, NJ']],
   [{venue:'',city:'Ewing',state:'NJ'},['Ewing, NJ']],
+  [{venue:'New Brunswick Islamic Center',city:'North Brunswick',state:'NJ'},['North Brunswick, NJ']],
   [{kind:'online',venue:'Unused physical address',city:'Ewing',state:'NJ'},['Online']]
  ]){p.context.addressFixture=event;assert.deepEqual(Array.from(p.run('locationLines(addressFixture)')),expected);}
  const html=fs.readFileSync('site/index.html','utf8');
