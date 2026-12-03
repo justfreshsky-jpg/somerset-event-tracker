@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from source_policy import robots_policy
@@ -133,8 +133,9 @@ def readable_page(body):
 
 
 def scan(seed, deadline):
-    """Two content reads per seed, robots on every redirect, no cross-organizer fetch."""
+    """Two content URLs per seed, robots on every redirect, no cross-organizer fetch."""
     from cloud_discovery import AGENT, public_host
+    from public_sources import _temporary_transport
     rules = {}
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
     def get(url, robots=False, redirects=0):
@@ -162,25 +163,34 @@ def scan(seed, deadline):
         class Redirect(HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
                 return None  # Handle the bounded redirect below before its network read.
-        try:
-            response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8)
-        except HTTPError as error:
-            if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
-                return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
-            raise
-        with response:
-            raw = bytearray()
-            while True:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('Discovery deadline')
-                chunk = response.read(16384)
-                if not chunk:
-                    break
-                raw.extend(chunk)
-                limit = 8_000_000 if allowed_host == 'nbic.org' else MAX_BYTES
-                if len(raw) > limit:
-                    raise ValueError('Discovery page too large')
-            return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
+        for attempt in range(2):
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Discovery deadline')
+            try:
+                response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8)
+                with response:
+                    raw = bytearray()
+                    while True:
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError('Discovery deadline')
+                        chunk = response.read(16384)
+                        if not chunk:
+                            break
+                        raw.extend(chunk)
+                        limit = 8_000_000 if allowed_host == 'nbic.org' else MAX_BYTES
+                        if len(raw) > limit:
+                            raise ValueError('Discovery page too large')
+                    return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
+            except HTTPError as error:
+                if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
+                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
+                raise
+            except (URLError, TimeoutError, ConnectionResetError) as error:
+                # Match the publisher's existing safe GET recovery. A retry uses
+                # the same URL, policy, size limit and overall discovery budget.
+                if attempt or not _temporary_transport(error) or time.monotonic() + 1 >= deadline:
+                    raise
+                time.sleep(1)
     body, actual = get(seed)
     if actual == 'https://isna.net/upcoming-events':
         from isna_source import fetch_isna
@@ -219,29 +229,61 @@ def scan(seed, deadline):
             if urlsplit(u).hostname == urlsplit(actual).hostname]
 
 
+GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
+                       'network_unavailable', 'robots_unreadable', 'size_limit',
+                       'redirect_rejected', 'source_changed', 'unreadable_source',
+                       'source_unavailable'})
+
+
+def source_gap(error, seed):
+    """Retain only an allowlisted reason and opaque source key, never error text."""
+    reason = error.reason if isinstance(error, URLError) else error
+    if isinstance(error, HTTPError):
+        code = 'access_blocked' if error.code in {401, 403, 429} else 'http_error'
+    elif isinstance(reason, TimeoutError):
+        code = 'deadline' if str(reason) == 'Discovery deadline' else 'timeout'
+    elif isinstance(error, (URLError, OSError)):
+        code = 'network_unavailable'
+    elif isinstance(error, ValueError):
+        code = {'Access blocked': 'access_blocked',
+                'Unreadable robots policy': 'robots_unreadable',
+                'Discovery page too large': 'size_limit',
+                'Unexpected organizer redirect': 'redirect_rejected',
+                'Too many organizer redirects': 'redirect_rejected',
+                'Unreadable source': 'unreadable_source'}.get(str(error),
+                    'source_changed' if str(error).startswith('ISNA ') else 'unreadable_source')
+    else:
+        code = 'source_unavailable'
+    return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
+
+
 def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
     deadline = time.monotonic() + budget
     def check(url):
         try:
-            return scan_fn(url, deadline), True
-        except Exception:
+            return scan_fn(url, deadline), None
+        except Exception as error:
             # Keep the approved seed as a lead so later verification may recover it.
-            return [{'source_url': url, 'url': url}], False
+            return [{'source_url': url, 'url': url}], source_gap(error, url)
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(check, source_urls))
     # Round robin prevents the first organizer consuming the bounded batch.
     candidates = [rows[i] for i in range(3) for rows, _ in results if len(rows) > i][:MAX_CANDIDATES]
-    failed = sum(not ok for _, ok in results)
+    gaps = [gap for _, gap in results if gap]
     return {'batch': {'version': 2, 'events': [], 'candidates': candidates,
-                      'gaps': ['access_blocked'] * failed},
-            'coverage': {'required': len(source_urls), 'successful': len(source_urls) - failed}}
+                      'gaps': gaps},
+            'coverage': {'required': len(source_urls), 'successful': len(source_urls) - len(gaps)}}
 
 
 def validate_result(result):
     batch, coverage = result['batch'], result['coverage']
     if (set(batch) != {'version', 'events', 'candidates', 'gaps'} or batch['version'] != 2
             or batch['events'] != [] or not isinstance(batch['candidates'], list)
-            or len(batch['candidates']) > MAX_CANDIDATES or len(batch['gaps']) > MAX_SEEDS
+            or len(batch['candidates']) > MAX_CANDIDATES or not isinstance(batch['gaps'], list)
+            or len(batch['gaps']) > MAX_SEEDS
+            or any(not isinstance(gap, str) or not re.fullmatch(
+                '(?:' + '|'.join(sorted(GAP_CODES)) + r')(?:\:[0-9a-f]{16})?', gap)
+                for gap in batch['gaps'])
             or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS * 2
             or not coverage['required']):
         raise ValueError('Invalid discovery result')
@@ -343,8 +385,9 @@ def main():
             subprocess.run([sys.executable, str(Path(__file__).resolve()), '--collect', str(output)],
                            check=True, timeout=BUDGET_SECONDS + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = validate_result(json.loads(output.read_text()))
-        except (subprocess.SubprocessError, OSError, ValueError):
-            result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': ['access_blocked']},
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
+            result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
     result = include_identity_roles(result, now)
     publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result, manual=manual),

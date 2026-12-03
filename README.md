@@ -93,6 +93,17 @@ within the two-content-read bound, with robots and host checks on both reads. It
 executes no JavaScript. A fully parsed index with no current events is a healthy
 empty scan; missing or changed literal fields remain a source failure.
 
+Discovery now shares the publisher's temporary-transport classification: a timeout,
+connection reset or temporary DNS failure may retry the same GET once after one
+second, within the existing overall deadline. HTTP errors (including 429), TLS
+failures, access policy failures and changed content are never retried. The two
+distinct content URLs, per-read size limits and process deadline stay bounded.
+Failed source scans retain only a finite error code and an opaque source hash in
+the existing batch gaps. Raw exceptions and response bodies are never exported.
+The December 3 ISNA scan passed a later read-only check; its earlier manual failure
+cannot be diagnosed exactly because that older collector discarded its exception.
+This recovery change does not turn that failed scan into successful coverage.
+
 For publication, the due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
 outside 03:30–04:34 Eastern. A candidate skips publication only after original
 native automatic completion, complete required coverage and matching served bytes.
