@@ -23,7 +23,7 @@ function page(navigator={},fetch=()=>new Promise(()=>{}),native=false) {
  }
  const get=id=>{if(!elements.has(id))elements.set(id,element('div',id));return elements.get(id);};
  document.getElementById=get;document.createElement=element;document.body=get('body');
- for(const id of ['period','event-type','organizer','town','audience'])get(id).value='all';
+ for(const id of ['period','event-type','organizer','audience'])get(id).value='all';
  const context=vm.createContext({document,window:{addEventListener:(name,fn)=>listeners.set(name,fn)},navigator,fetch,
   setTimeout:(callback,delay)=>{timers.set(++timerId,{callback,delay});return timerId;},clearTimeout:id=>timers.delete(id),
   ...(native?{HTMLGeolocationElement:function(){}}:{}),
@@ -148,7 +148,7 @@ test('catalog retry recovers after timeout without duplicating an in-flight read
  Object.defineProperty(p.get('retry-catalog'),'disabled',{set(value){if(value && p.document.activeElement===this)p.document.activeElement=p.document.body;}});
  p.get('retry-catalog').focus();const retry=p.get('retry-catalog').onclick();p.get('retry-catalog').onclick();await retry;
  assert.equal(requests,2);assert.equal(p.get('retry-catalog').hidden,true);assert.equal(p.get('freshness').hidden,true);
- assert.equal(p.focused(),'search');assert.equal(p.get('result-count').textContent,'0 programs');
+ assert.equal(p.focused(),'period');assert.equal(p.get('result-count').textContent,'0 programs');
 });
 test('location lookup retry reuses manual input and failed shard retry preserves center',async()=>{
  let attempts=0;
@@ -169,7 +169,7 @@ test('national and online tabs do not claim that their results use the radius',(
   assert.equal(p.get('retry-location').hidden,['national','online'].includes(mode));
  }
 });
-test('expiry lifecycle preserves unchanged card identity, open details and keyboard focus',()=>{
+test('expiry lifecycle preserves unchanged card identity and keyboard focus',()=>{
  const p=page();
  p.run(`const NativeDate=Date;let clock=Date.parse('2026-12-02T14:00:00Z');
  Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}};
@@ -177,12 +177,12 @@ test('expiry lifecycle preserves unchanged card identity, open details and keybo
  catalog={events:[{...fixture,id:'one',expires_at:'2026-12-02T14:01:00Z'}, {...fixture,id:'two',title:'Study circle',expires_at:'2026-12-02T15:00:00Z'}],sources:[]};render();`);
  const cards=()=>p.get('events').children.filter(node=>node.tagName==='article');
  assert.equal(cards().length,2);
- const retained=cards()[1],details=retained.children.find(node=>node.tagName==='details'),link=retained.children.find(node=>node.tagName==='a');
- details.open=true;link.focus();p.dispatch('interval');assert.equal(cards()[1],retained);
+ const retained=cards()[1],link=retained.children.find(node=>node.tagName==='a');
+ link.focus();p.dispatch('interval');assert.equal(cards()[1],retained);
  p.run("clock=Date.parse('2026-12-02T14:02:00Z')");
  p.document.visibilityState='hidden';p.dispatch('interval');assert.equal(cards().length,2);
  p.document.visibilityState='visible';p.dispatch('visibilitychange');assert.equal(cards().length,1);
- assert.equal(cards()[0],retained);assert.equal(details.open,true);assert.equal(p.document.activeElement,link);
+ assert.equal(cards()[0],retained);assert.equal(p.document.activeElement,link);
  p.run("clock=Date.parse('2026-12-02T15:01:00Z')");p.dispatch('focus');
  assert.equal(cards().length,0);assert.equal(p.document.activeElement,p.get('events'));assert.equal(p.get('result-count').textContent,'0 programs');
 });
@@ -244,4 +244,18 @@ test('same-name cities are never silently assigned the wrong coordinates',async(
  assert.equal(p.get('location-city').options.length,2);
  p.get('location-city').value='Aaronsburg';p.get('location-city').onchange();
  assert.equal(p.run('area.center'),null);assert.match(p.get('location-status').textContent,/Please use a ZIP/);
+});
+
+test('simple cards keep source links and short locations without duplicate zones or boilerplate',()=>{
+ const p=page();
+ p.run(`const RealDate=Date;Date=class extends RealDate {constructor(...args){super(...(args.length?args:['2099-12-02T14:00:00Z']));}static now(){return RealDate.parse('2099-12-02T14:00:00Z');}};catalog={events:[{id:'fixture',title:'Unity Banquet',organizer:'ISNA events',venue:'Hilton, 3050 Bristol St.',city:'Costa Mesa',state:'CA',kind:'national',tz:'America/New_York',source_id:'fixture',url:'https://example.org/event',start:'2099-12-05',end:'2099-12-05',time:'5:30 - 8PM EST',checked:'2099-12-01T13:00:00Z',expires_at:'2099-12-08T13:00:00Z',note:'Check registration and fees.'}],sources:[]};mode.value='national';render();`);
+ const card=p.get('events').children.find(node=>node.tagName==='article');assert.ok(card);
+ assert.match(card.children.find(node=>node.className==='when').textContent,/5:30 - 8PM EST$/);
+ assert.equal(card.children.find(node=>node.className==='where original').textContent,'Costa Mesa, CA');
+ assert.deepEqual(card.children.filter(node=>node.tagName==='a').map(node=>node.href),['https://example.org/event']);
+ const text=card.children.map(node=>node.textContent).join(' ');
+ assert.doesNotMatch(text,/Published date|registration|Checked|Hilton|correction|\(EST\)/);
+ assert.equal(p.run("displayTime('5 PM','EST')"),'5 PM (EST)');
+ p.get('period').value='7';p.get('audience').value='Families';p.get('clear').onclick();
+ assert.equal(p.get('period').value,'all');assert.equal(p.get('audience').value,'all');assert.equal(p.focused(),'period');
 });

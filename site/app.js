@@ -40,12 +40,16 @@ function checkedText(stamp) {
   return t('Checked ') + new Date(stamp).toLocaleString(locale(), {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 }
 
+function displayTime(time,zone) {
+  return /\b(?:[ECMP][DS]?T|AK[DS]T|H[DS]T|UTC|GMT)\b/i.test(time) ? time : time + ' (' + zone + ')';
+}
+
 function dateText(date) {
   return new Date(date + 'T12:00:00Z').toLocaleDateString(locale(), {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 }
 
 function matchingPrograms(now = new Date()) {
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, query: get('search').value, days: get('period').value, language, town:get('town').value, audience:get('audience').value, area:area.value, center:area.center});
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, area:area.value, center:area.center});
   return Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -75,9 +79,7 @@ function render() {
   let day = '';
   for (const event of events.slice(0, shown)) {
     if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
-    const source = catalog.sources.find(item => item.id === event.source_id);
-    const verification = {last_success: event.checked || source?.last_success};
-    const key = language + JSON.stringify([event, verification.last_success]);
+    const key = language + JSON.stringify(event);
     const existing = renderedCards.get(key);
     if (existing) { nextCards.set(key, existing); box.append(existing); continue; }
     const card = node('article', '', 'event');
@@ -85,36 +87,19 @@ function render() {
     const date = dateText(event.start) + (event.end !== event.start ? ' – ' + dateText(event.end) : '');
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
-    card.append(node('p', date + ' · ' + event.time + ' (' + zone + ')', 'when'), node('h3', eventText(event, 'title'), 'original'));
-    const where = event.kind === 'online' ? t('Online') : [event.venue, event.city, event.state].filter(Boolean).join(' · ');
-    if(event.kind!=='jummah')card.append(node('p', t(Tracker.scheduleKind(event)), 'schedule-label'));
-    card.append(node('p', where, 'where original'));
-    card.append(node('small', t('Check registration and fees.'), 'where'));
-    if (event.note) {
-      const details = node('details');
-      details.append(node('summary', t('Before you go')), node('p', eventText(event, 'note'), 'where original'));
-      card.append(details);
-    }
-    if (language !== 'en') {
-      const translated = event.translations?.[language];
-      card.append(node('small', translated?.title && (!event.note || translated.note)
-        ? t('Auto-translated. Check the original.')
-        : t('Some translations are unavailable. Original text is shown.'), 'where'));
-      if (translated) {
-        const original = node('details');
-        original.append(node('summary', t('Show original text')), node('p', event.title, 'original'));
-        if (event.note) original.append(node('p', event.note, 'original'));
-        card.append(original);
-      }
+    card.append(node('p', date + ' · ' + displayTime(event.time,zone), 'when'), node('h3', eventText(event, 'title'), 'original'));
+    const where = event.kind === 'online' ? t('Online') : [event.city, event.state].filter(Boolean).join(', ');
+    if(where) card.append(node('p', where, 'where original'));
+    if (language !== 'en' && event.translations?.[language]?.title) {
+      const original = node('details');
+      original.append(node('summary', t('Show original text')), node('p', event.title, 'original'));
+      card.append(original);
     }
     if (event.status === 'rescheduled') card.append(node('p', t('Rescheduled — confirm the updated details.'), 'caution'));
-    if (event.kind === 'jummah') card.append(node('p', t('For this Friday only. Check the organizer for changes.'), 'where'));
-    card.append(node('small', checkedText(verification.last_success), 'verified'));
     const link = node('a', t('Event details'));
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
-    const correction=node('a',t('Report a correction'),'correction'); correction.href=Tracker.correctionUrl(event); card.append(correction);
 
     if (event.occurrences.length > 1) {
       const dates = node('details');
@@ -122,7 +107,7 @@ function render() {
       for (const occurrence of event.occurrences.slice(1)) {
         const row = node('p'), occurrenceLink = node('a', dateText(occurrence.start) + ' · ' + occurrence.time);
         occurrenceLink.href = occurrence.url; occurrenceLink.rel = 'noreferrer';
-        row.append(occurrenceLink, node('small', ' · ' + checkedText(occurrence.checked)));
+        row.append(occurrenceLink);
         dates.append(row);
       }
       card.append(dates);
@@ -132,7 +117,7 @@ function render() {
   }
   if (!events.length) {
     const empty = node('div', '', 'empty');
-    empty.append(node('h3', get('search').value.trim() || ['period','town','audience','event-type','organizer'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
+    empty.append(node('h3', ['period','audience','event-type','organizer'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
     if (mode.value !== 'all') {
       const more = node('button', t('Clear filters'));
@@ -169,7 +154,7 @@ function renderSources() {
 function updateFilters() {
   shown = 12;
   if (catalog) {
-    const selected = get('organizer').value, selectedTown = get('town').value;
+    const selected = get('organizer').value;
     const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, area:area.value, center:area.center});
     get('organizer').replaceChildren(node('option', t('All organizers')));
     get('organizer').firstChild.value = 'all';
@@ -177,25 +162,17 @@ function updateFilters() {
       const option = node('option', label); option.value = label; get('organizer').append(option);
     }
     get('organizer').value = [...get('organizer').options].some(o => o.value === selected) ? selected : 'all';
-    get('town').replaceChildren(node('option', t('All towns')));
-    get('town').firstChild.value='all';
-    for(const label of [...new Set(scoped.map(event=>event.city).filter(Boolean))].sort()) {
-      const option=node('option',label);option.value=label;get('town').append(option);
-    }
-    get('town').value=[...get('town').options].some(option=>option.value===selectedTown)?selectedTown:'all';
     get('event-type').disabled = mode.value === 'jummah';
     get('audience').disabled=mode.value==='jummah'; if(mode.value==='jummah')get('audience').value='all';
-    get('town').disabled=['national','online'].includes(mode.value);if(get('town').disabled)get('town').value='all';
     get('organizer').disabled = mode.value === 'jummah';
   }
   render();
 }
-function clearFilters() { get('search').value = ''; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all'; get('town').value='all'; get('audience').value='all'; updateFilters(); get('search').focus(); }
+function clearFilters() { get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all';  get('audience').value='all'; updateFilters(); get('period').focus(); }
 
-get('town').onchange=updateFilters; get('audience').onchange=updateFilters;
+get('audience').onchange=updateFilters;
 get('event-type').onchange = updateFilters;
 get('organizer').onchange = updateFilters;
-get('search').oninput = updateFilters;
 get('period').onchange = updateFilters;
 get('clear').onclick = clearFilters;
 get('show-more').onclick = () => { shown += 12; render(); if(get('show-more').hidden) box.focus(); };
@@ -257,12 +234,12 @@ async function loadNearby(request) {
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;
   Object.assign(area,{center:coords,label,approximate});locationMessage='';
-  get('town').value='all';updateFilters();renderLocationStatus();loadNearby(request);
+  updateFilters();renderLocationStatus();loadNearby(request);
 }
 get('area').onchange=()=>{
   locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
-  get('location-controls').hidden=area.value!=='nearby';get('town').value='all';updateFilters();renderLocationStatus();
+  get('location-controls').hidden=area.value!=='nearby';updateFilters();renderLocationStatus();
   if(area.value==='nearby') get('location-state').focus();else {get('location-input').value='';get('location-state').value='';renderCityChoices();}
 };
 function beginLocation(message) {
@@ -415,7 +392,7 @@ async function loadCatalog() {
   } finally {
     catalogLoading = false; retry.disabled = false;
     if (retryHadFocus && (document.activeElement === retry || document.activeElement === document.body))
-      (loadFailed ? retry : get('search')).focus();
+      (loadFailed ? retry : get('period')).focus();
   }
 }
 get('retry-catalog').onclick = loadCatalog;
