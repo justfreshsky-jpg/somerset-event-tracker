@@ -7,12 +7,15 @@ The existing GitHub Pages publisher remains the sole calendar publisher.
 
 ## Activation gates
 
-This configuration is prepared, not yet deployed. Keep the existing redirect
-working until every migration check below passes.
+This configuration is deployed on the dedicated `freshsky-public-links` Spark
+project. Tests on its Google HTTPS address pass for all four paths below,
+including exact query preservation. The project has no linked billing account.
+The legacy custom-domain certificates and DNS switch are still pending. Keep the
+existing redirect working until every migration check below passes.
 
 1. Use the FreshSky owner and a dedicated Firebase **Spark** project with no
    billing account. Do not add Analytics, Gemini, databases, functions or timers.
-   Accept Firebase terms only after the owner's explicit confirmation.
+   The owner explicitly approved the Firebase terms before project creation.
 2. Publish this configuration through the Hosting REST API. Create a version,
    finalize that same version and release it once. No files need to be uploaded.
 3. On its Google-provided HTTPS address, verify a 301 to UmmahNear for `/`,
