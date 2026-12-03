@@ -61,6 +61,11 @@ def seeds(now):
     from public_sources import SOURCES
     result = []
     for profile in [p for p in REGISTRY['mosques'] + ORGANIZERS if approved(p, now)]:
+        if profile.get('_directory_profile'):
+            # The private reviewer checks these same-host source links. Prefer
+            # the event index while retaining one daily seed per identity.
+            result.append(d.canonical_url(profile['source_urls'][-1]))
+            continue
         choices = [s['url'] for s in SOURCES if s['id'] in profile['source_ids']
                    and urlsplit(s['url']).hostname.removeprefix('www.') == profile['official_host']
                    and not re.search(r'\.(pdf|ics)$', urlsplit(s['url']).path, re.I)]
@@ -342,7 +347,8 @@ def proof(previous, run, env, now, result, *, manual=False):
 
 def load_approval_state(now):
     import organizer_approvals as approvals
-    approvals.apply(json.loads(approvals.LOCAL.read_text()), approvals.profiles(), now)
+    saved = approvals.apply(json.loads(approvals.LOCAL.read_text()), approvals.profiles(), now)
+    approvals.install_new_profiles(saved, now)
 
 
 def main():

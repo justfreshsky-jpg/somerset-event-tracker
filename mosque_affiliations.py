@@ -41,7 +41,7 @@ def approved(profile, now=None):
     try:
         if not isinstance(profile['reviewed_at'], str) or not isinstance(profile['expires_at'], str):
             return False
-        reviewed = datetime.fromisoformat(profile['reviewed_at'])
+        reviewed = datetime.fromisoformat(profile['reviewed_at'].replace('Z', '+00:00'))
         reviewed = reviewed.replace(tzinfo=timezone.utc) if reviewed.tzinfo is None else reviewed.astimezone(timezone.utc)
         expiry = datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00'))
         return (profile['approval_state'] == 'approved' and not profile.get('_approval_hold') and expiry.tzinfo is not None
@@ -88,7 +88,7 @@ def read_approved_source(source_id, now, fetcher):
 
 
 def approved_roster(roster, now):
-    identities = {p['id'] for p in REGISTRY['mosques'] if approved(p, now)}
+    identities = {key for p in REGISTRY['mosques'] if approved(p, now) for key in [p['id'], *p.get('source_ids', [])]}
     return [mosque for mosque in roster if mosque['id'] in identities]
 
 
@@ -109,6 +109,13 @@ def evidence(event, now=None):
 
 def apply(catalog, now=None):
     now = now or datetime.now(timezone.utc)
+    from geography import relevant
+    # The private consumer receives only the minimal local identity contract,
+    # including expired/held grants needed to clear previously cached local rows.
+    catalog['community_organizers'] = [
+        {'id': p['id'], 'official_host': p['official_host'], 'source_ids': []}
+        for p in REGISTRY['mosques'] if p.get('_directory_profile')
+        and relevant({'kind': 'local', 'state': p['state'], 'city': p['city']})]
     catalog['organizer_holds'] = [
         {'organizer_id': p['id'], 'source_ids': list(p['source_ids']), 'official_host': p['official_host']}
         for p in REGISTRY['mosques'] + ORGANIZERS

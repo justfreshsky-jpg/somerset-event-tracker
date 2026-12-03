@@ -281,3 +281,56 @@ before runtime, storage or provider quotas threaten the existing daily update.
 UI language choices are English, Turkish, Arabic and Urdu; original source links
 remain authoritative. National coverage must be described as partial until sources
 are actually onboarded and observed updating automatically.
+
+## Automatic discovery of additional mosque sources
+
+The separate `directory-discover` job shares the existing overnight clock events
+and uses the same native original-run guard. It adds no timer and cannot block
+publication from existing sources. It reads Prayers Connect's advertised US
+sitemap and East Coast Muslim's explicitly licensed open download daily, then
+rotates through at most 50 Prayers Connect identity pages with four workers.
+Collection is killed after 195 seconds within the five-minute job. The first
+live read on December 3 found 3,379 US mosque profile links plus 793 open East
+Coast directory records; those overlap and are not a unique mosque census.
+Directory links are discovery leads, not approved events or affiliation proof.
+
+Prayers Connect explicitly permits search indexing in its
+[robots policy](https://prayersconnect.com/robots.txt). Only directory links and
+short identity/address/official-website facts are retained; no descriptions,
+religious tags, contacts, photographs, prayer times or personal information are
+exported. East Coast Muslim's separately attributed layer is under
+[ODbL](https://eastcoastmuslim.com/open-data/), including OpenStreetMap contributors.
+The state shards carry attribution and the original directory links. Zabihah's
+[API terms](https://www.zabihah.com/developers/terms) prohibit systematic bulk
+extraction; this job does not crawl or copy that directory.
+
+`directory-candidates.json`, its SHA-256 marker, `directory-payload.json` and
+bounded `directories/us-XX-N.json` shards are committed atomically on the existing
+status branch. The payload's exact byte digest is bound to the original native
+run receipt. It contains the inventory manifest and the current identity batch.
+Native schedules and authorized manual runs remain distinct. Initial reviewed
+configuration can contain real reads with empty schedule/manual receipts; it is
+never automatic proof. A failed index read preserves prior data and timestamps
+and records incomplete coverage. Failed profile reads are omitted from the new
+batch. Two successful index roles do not imply every optional profile was readable.
+
+The existing private Workspace reviewer consumes a pinned, hash-verified native
+batch, stores affiliation reasoning privately and exports a version-2 minimal
+approval snapshot. This consumer accepts only explicit dated grants, never a
+directory tag or a candidate's own claim. The 25 existing identities retain
+their original contract. At most ten additional identities, including retained
+holds, fit the current collector capacity; reaching that limit pauses admission rather than
+overloading existing daily checks. Previously held identities, including legacy
+hosts and subdomains, cannot bypass their hold through a new directory identifier.
+Omission from a complete new snapshot creates a sticky hold; unavailable transport
+cannot renew or clear it. Identity/address/source changes require separate review.
+
+Approved additions join the existing daily official-source collector and strict
+JSON-LD event verifier. Explicit official event coordinates, or an exact official
+street address matching a privately reviewed venue, enable the 20-mile state
+catalog. Unknown coordinates remain excluded from nearby results. The compatible
+NUI catalog still contains Central Jersey and ISNA/ICNA; other states appear only
+in public state shards. The 05:00 review, following 03:05 transport and 02:00
+collector order can take two overnight cycles for a newly found organizer to
+reach publication. This timing and the ten-identity admission cap are real limits,
+not a claim that all US mosques or events are already covered.

@@ -1,0 +1,153 @@
+import copy
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import directory_discovery as q
+
+NOW = datetime(2026, 12, 3, 7, 1, tzinfo=timezone.utc)
+URL = 'https://prayersconnect.com/mosques/84000001-example-mosque-edison-new-jersey-united-states'
+
+
+def html(**changes):
+    value = dict(id=84000001, kind='mosque', country='United States', hidden=False, name='Example Mosque',
+                 address='1 Main Street, Edison, NJ 08817', city='Edison', state='New Jersey', latitude=40.52,
+                 longitude=-74.38, timezone='America/New_York', website='https://example.org/',
+                 denomination='sunni', imam_email='private-contact@example.org', description='Not exported')
+    value.update(changes)
+    return ('<script id="__NEXT_DATA__" type="application/json">' + json.dumps({'props': {'pageProps': {'mosque': value}}}) + '</script>').encode()
+
+
+def sitemap(urls):
+    return ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join('<url><loc>' + u + '</loc></url>' for u in urls) + '</urlset>').encode()
+
+
+def archive():
+    value = {'type': 'FeatureCollection', 'features': [{'properties': {'url': 'https://eastcoastmuslim.com/masjids/example/',
+        'name': 'Example Mosque', 'street': '1 Main Street', 'city': 'Edison', 'state': 'NJ', 'lat': 40.52,
+        'lng': -74.38, 'website': 'https://example.org/', 'time_zone': 'America/New_York', 'phone': 'not-exported'}}]}
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as file:
+        file.writestr('masjids.geojson', json.dumps(value))
+    return output.getvalue()
+
+
+def identity(event='schedule'):
+    env = dict(GITHUB_REPOSITORY='justfreshsky-jpg/somerset-event-tracker', GITHUB_REF='refs/heads/main',
+               GITHUB_RUN_ID='1234', GITHUB_RUN_ATTEMPT='1', GITHUB_EVENT_NAME=event, GITHUB_SHA='a' * 40,
+               SCHEDULE_EXPRESSION='0 07 * * *')
+    run = dict(id=1234, run_attempt=1, event=event, head_sha='a' * 40, head_branch='main',
+               path='.github/workflows/pages.yml', run_started_at='2026-12-03T07:00:01Z', created_at='2026-12-03T07:00:00Z')
+    return env, run
+
+
+class DirectoryTests(unittest.TestCase):
+    def result(self):
+        def get(url):
+            return sitemap([URL]) if url == q.SITEMAP else archive() if url == q.DOWNLOAD else html()
+        return q.collect(0, NOW, get)
+
+    def test_index_discovers_all_us_mosque_links_without_events_or_foreign_urls(self):
+        rows = q.prayers_index(sitemap([URL, URL, URL + '/events/12', URL.replace('united-states', 'canada'),
+                                       'https://other.org/mosques/84000001-example-new-jersey-united-states']), NOW)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['state'], 'NJ')
+        self.assertEqual(rows[0]['name'], '')
+        with self.assertRaises(ValueError):
+            q.prayers_index(b'<!DOCTYPE x><urlset/>', NOW)
+
+    def test_profile_exports_only_short_identity_facts_and_never_affiliation_or_contacts(self):
+        row = q.prayers_profile(html(), URL, NOW)
+        self.assertEqual(set(row), q.FIELDS)
+        self.assertEqual(row['coords'], [40.52, -74.38])
+        self.assertEqual(row['official_url'], 'https://example.org/')
+        self.assertNotIn('sunni', json.dumps(row))
+        self.assertNotIn('private-contact', json.dumps(row))
+        self.assertEqual(q.prayers_profile(html(kind='islamic-center'), URL, NOW)['name'], 'Example Mosque')
+        for change in [dict(country='Canada'), dict(hidden=True), dict(id=9999), dict(kind='school')]:
+            with self.assertRaises(ValueError):
+                q.prayers_profile(html(**change), URL, NOW)
+
+    def test_unsafe_or_shared_host_links_are_not_official_identities(self):
+        for url in ['https://localhost/a', 'https://127.0.0.1/a', 'https://example.org/?token=private',
+                    'https://facebook.com/community', 'javascript:alert(1)', 'https://user:password@example.org/']:
+            self.assertIsNone(q.website(url))
+        self.assertIsNone(q.coordinates(float('nan'), -74))
+        self.assertIsNone(q.coordinates(0, 0))
+
+    def test_open_download_preserves_attribution_and_omits_contact_data(self):
+        rows = q.east_coast_index(archive(), NOW)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(set(rows[0]), q.FIELDS)
+        self.assertNotIn('phone', rows[0])
+        self.assertIn('ODbL', q.SOURCES[1]['attribution'])
+
+    def test_rotation_is_bounded_and_failed_profile_reads_are_not_renewed(self):
+        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 53)]
+        def read(url):
+            if url == q.SITEMAP:
+                return sitemap(urls)
+            if url == q.DOWNLOAD:
+                return archive()
+            if '84000002-' in url:
+                raise TimeoutError('not logged')
+            return html(id=int(url.split('/mosques/')[1].split('-')[0]))
+        result = q.collect(0, NOW, read)
+        self.assertEqual(result['profile_checks'], {'required': 50, 'successful': 49})
+        self.assertEqual(result['cursor'], 50)
+        self.assertEqual(len(result['rows']), 53)
+        again = q.collect(50, NOW, read)
+        self.assertEqual(again['cursor'], 48)
+        self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
+
+    def test_native_hashes_bind_payload_and_manual_never_fills_schedule(self):
+        env, run = identity()
+        value, files = q.manifest({}, self.result(), run, env, NOW)
+        receipt = value['scheduled']['2026-12-03']
+        self.assertEqual(receipt['receipt_sha256'], hashlib.sha256(files['directory-payload.json'].encode()).hexdigest())
+        self.assertEqual(files[q.MARKER], hashlib.sha256(files[q.FILE].encode()).hexdigest() + '\n')
+        self.assertEqual(json.loads(files['directory-payload.json'])['batch'], value['batch'])
+        self.assertEqual(len(value['inventory']['shards']), 1)
+        env, run = identity('workflow_dispatch')
+        manual, _ = q.manifest({}, self.result(), run, env, NOW)
+        self.assertEqual(manual['scheduled'], {})
+        self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
+
+    def test_initial_real_read_configuration_never_makes_an_automatic_or_manual_receipt(self):
+        result = self.result(); result['cursor'] = 50
+        initial, files = q.bootstrap(result, NOW)
+        self.assertEqual(initial['scheduled'], {})
+        self.assertIsNone(initial['latest_manual'])
+        self.assertEqual(initial['cursor'], 0)
+        self.assertEqual(initial['inventory']['sources'][0]['count'], 1)
+        self.assertEqual(files[q.MARKER], hashlib.sha256(files[q.FILE].encode()).hexdigest() + '\n')
+
+    def test_failed_read_preserves_prior_data_and_times_but_records_incomplete_scan(self):
+        env, run = identity('workflow_dispatch')
+        previous, _ = q.manifest({}, self.result(), run, env, NOW)
+        env, run = identity()
+        failed, files = q.manifest(previous, None, run, env, NOW)
+        self.assertEqual(failed['inventory'], previous['inventory'])
+        self.assertEqual(failed['batch'], previous['batch'])
+        self.assertEqual(failed['scheduled']['2026-12-03']['coverage'], {'required': 2, 'successful': 0})
+        self.assertFalse(any(name.startswith('directories/') for name in files))
+
+    def test_unexpected_private_fields_reruns_and_wrong_clocks_cannot_publish(self):
+        env, run = identity()
+        result = self.result()
+        result['batch'][0]['private_reason'] = 'do not export'
+        with self.assertRaises(ValueError):
+            q.manifest({}, result, run, env, NOW)
+        for changed_env, changed_run in [(dict(env, GITHUB_RUN_ATTEMPT='2'), dict(run, run_attempt=2)),
+                                         (dict(env, SCHEDULE_EXPRESSION='30 08 * * *'), run),
+                                         (dict(env, GITHUB_EVENT_NAME='push'), dict(run, event='push'))]:
+            with self.assertRaises(ValueError):
+                q.manifest({}, self.result(), changed_run, changed_env, NOW)
+
+
+if __name__ == '__main__':
+    unittest.main()

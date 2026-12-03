@@ -310,7 +310,7 @@ def structured_candidates(item, fetch=read_page, now=None):
         online = place.get('@type') == 'VirtualLocation'
         if not online and not isinstance(address, dict):
             continue
-        venue = 'Online' if online else str(place.get('name') or address.get('streetAddress') or '')
+        venue = 'Online' if online else str(address.get('streetAddress') or place.get('name') or '')
         records.append(dict(source_url=source, identity_url=source, evidence_url=url, url=url,
             organizer=profile['name'], title=title, start=start.date().isoformat(), end=end.date().isoformat(),
             time=start.strftime('%I:%M %p').lstrip('0'), tz=timezone_name,
@@ -431,6 +431,36 @@ def structured_evidence(body, item, cancelled=False):
     return plain(str(event['name'])) + ' ' + description
 
 
+def official_coordinates(body, item, profile):
+    """Use an official Event's geo, or the exact reviewed mosque street address."""
+    from listing_sources import structured_events
+    from directory_discovery import coordinates
+    if item['kind'] == 'online':
+        return None
+    matches = [e for e in structured_events(body) if folded(str(e.get('name', ''))) == folded(item['title'])
+               and (not e.get('url') or clean_url(e['url']) == item['evidence_url'])]
+    if len(matches) != 1:
+        return None
+    location = matches[0].get('location', {})
+    address = location.get('address', {})
+    geo = location.get('geo', {})
+    if isinstance(geo, dict):
+        try:
+            point = coordinates(float(geo['latitude']), float(geo['longitude']))
+            if point is not None:
+                return point
+        except (KeyError, TypeError, ValueError):
+            pass
+    if not profile.get('_directory_profile') or not isinstance(address, dict):
+        return None
+    street = folded(str(address.get('streetAddress', '')))
+    reviewed = folded(profile['address'])
+    if (len(street) >= 5 and re.match(r'\d', street) and (reviewed == street or reviewed.startswith(street + ' '))
+            and folded(item['city']) == folded(profile['city']) and item['state'] == profile['state']):
+        return list(profile['coords'])
+    return None
+
+
 def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
@@ -485,7 +515,8 @@ def verify(item, now, fetch=read_page):
     if prayer:
         event['time'] = prayer.group(0) + ' — confirm with organizer'
     event.update(id=hashlib.sha256((item['evidence_url'] + item['start'] + item['title']).encode()).hexdigest()[:24],
-                 registry_id='cloud-' + key, coords=None, status='scheduled', verified_at=now.isoformat())
+                 registry_id='cloud-' + key, coords=official_coordinates(body, item, profile) if scoped is not None else None,
+                 status='scheduled', verified_at=now.isoformat())
     source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
                   identity_url=event['identity_url'], reviewed_at=now.isoformat())
     return d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)

@@ -22,6 +22,26 @@ concurrency:
   group: public-calendar-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 jobs:
+  directory-discover:
+    needs: due
+    # One bounded directory pass on the existing clock; no additional timer.
+    # Keep expansion independent so an unavailable directory cannot stop known events.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && (github.event.schedule == '0 06 * * *' || github.event.schedule == '0 07 * * *' || needs.due.outputs.refresh == 'true')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Discover additional mosque sources within the free daily budget
+        run: python3 directory_discovery.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SCHEDULE_EXPRESSION: ${{ github.event.schedule }}
+          PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
   discover:
     needs: due
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.due.outputs.refresh == 'true' || (github.event_name == 'schedule' && (github.event.schedule == '0 06 * * *' || github.event.schedule == '0 07 * * *' || github.event.schedule == '0 6 * * *' || github.event.schedule == '0 7 * * *')))

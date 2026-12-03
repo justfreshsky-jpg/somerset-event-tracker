@@ -1,0 +1,373 @@
+"""Daily public directory links and bounded identity leads; never organizer approval."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+import hashlib
+import io
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener
+import xml.etree.ElementTree as ET
+import zipfile
+from zoneinfo import ZoneInfo
+
+import discovery as d
+from health_status import ApiError, api_client, entry, merge_status, publish_files
+from source_policy import RejectRedirect, robots_policy
+
+FILE = 'directory-candidates.json'
+MARKER = 'directory-candidates.sha256'
+SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
+DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
+AGENT = 'FreshSkyEventTracker/1.0 (+https://gatherings.live/)'
+MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 50, 180
+STATES = dict(zip(
+    'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
+    'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'.split('|')))
+FIELDS = {'candidate_id', 'directory_url', 'name', 'address', 'city', 'state', 'coords', 'official_url', 'tz', 'checked_at'}
+SOURCES = [
+    {'id': 'prayers-connect', 'url': SITEMAP, 'attribution': 'Prayers Connect: public directory links and short identity facts.',
+     'reuse': 'https://prayersconnect.com/robots.txt'},
+    {'id': 'east-coast-muslim', 'url': DOWNLOAD,
+     'attribution': 'East Coast Muslim (eastcoastmuslim.com), ODbL; includes data from OpenStreetMap contributors.',
+     'reuse': 'https://eastcoastmuslim.com/open-data/'},
+]
+
+
+def stamp(now):
+    return now.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+def candidate_id(url):
+    return 'directory-' + hashlib.sha256(url.encode()).hexdigest()[:20]
+
+
+def short(value, limit):
+    value = re.sub(r'\s+', ' ', str(value or '')).strip()
+    return d.text(value, limit, empty=True)
+
+
+def website(value):
+    if not value:
+        return None
+    value = str(value).strip()
+    # This is a candidate URL, not a successful HTTPS read or an approval.
+    if value.startswith('http://'):
+        value = 'https://' + value[7:]
+    try:
+        value = d.canonical_url(value)
+        host = urlsplit(value).hostname.removeprefix('www.')
+        if any(host == h or host.endswith('.' + h) for h in
+               ('facebook.com', 'instagram.com', 'google.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com')):
+            return None
+        return value
+    except (ValueError, AttributeError):
+        return None
+
+
+def coordinates(lat, lng):
+    if (type(lat) not in (int, float) or type(lng) not in (int, float)
+            or not math.isfinite(lat) or not math.isfinite(lng)
+            or not 17 <= lat <= 72 or not -180 <= lng <= -64):
+        return None
+    return [lat, lng]
+
+
+def state_code(value):
+    return value if value in STATES else next((k for k, v in STATES.items() if value == v), '')
+
+
+def row(url, now, **facts):
+    result = dict(candidate_id=candidate_id(url), directory_url=url, name='', address='', city='', state='',
+                  coords=None, official_url=None, tz=None, checked_at=stamp(now))
+    result.update(facts)
+    return result
+
+
+def prayers_index(raw, now):
+    if len(raw) > MAX_BYTES or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+        raise ValueError('Invalid directory sitemap')
+    root = ET.fromstring(raw)
+    if root.tag.rsplit('}', 1)[-1] != 'urlset':
+        raise ValueError('Unexpected directory sitemap')
+    rows = {}
+    for node in root.iter():
+        if node.tag.rsplit('}', 1)[-1] != 'loc' or not node.text:
+            continue
+        url = node.text.strip()
+        if not re.fullmatch(r'https://prayersconnect\.com/mosques/[0-9]+-[a-z0-9-]+', url):
+            continue  # Event pages and other countries are not mosque identities.
+        if not url.endswith('-united-states'):
+            continue
+        state = next((k for k, v in STATES.items()
+                      if url.endswith('-' + v.lower().replace(' ', '-') + '-united-states')), '')
+        rows[url] = row(url, now, state=state)
+    if not 1 <= len(rows) <= MAX_ROWS:
+        raise ValueError('Directory inventory empty or oversized')
+    return list(rows.values())
+
+
+def prayers_profile(raw, url, now):
+    if len(raw) > MAX_BYTES:
+        raise ValueError('Directory profile too large')
+    match = re.search(r'<script[^>]*\bid=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>', raw.decode('utf-8'), re.S)
+    if not match:
+        raise ValueError('Directory profile unreadable')
+    value = json.loads(match[1])['props']['pageProps']['mosque']
+    identifier = re.search(r'/mosques/([0-9]+)-', url)
+    if (not identifier or str(value.get('id')) != identifier[1] or value.get('country') != 'United States'
+            or value.get('hidden') is True or str(value.get('kind', '')).lower() not in ('mosque', 'islamic-center', 'islamic_center')):
+        raise ValueError('Directory identity mismatch')
+    tz = value.get('timezone')
+    try:
+        ZoneInfo(tz)
+    except (TypeError, ValueError, KeyError):
+        tz = None
+    # No descriptions, affiliation tags, contacts, people, prayer times, or photos.
+    return row(url, now, name=short(value.get('name'), 160), address=short(value.get('address'), 240),
+               city=short(value.get('city'), 100), state=state_code(value.get('state')),
+               coords=coordinates(value.get('latitude'), value.get('longitude')),
+               official_url=website(value.get('website')), tz=tz)
+
+
+def east_coast_index(raw, now):
+    if len(raw) > MAX_BYTES:
+        raise ValueError('Directory download too large')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        info = archive.getinfo('masjids.geojson')
+        if info.file_size > MAX_BYTES or info.compress_size == 0 or info.file_size / info.compress_size > 100:
+            raise ValueError('Invalid directory archive')
+        data = json.loads(archive.read(info))
+    if data.get('type') != 'FeatureCollection' or not 0 < len(data.get('features', [])) <= MAX_ROWS:
+        raise ValueError('Unexpected directory download')
+    rows = []
+    for feature in data['features']:
+        value = feature['properties']
+        url = d.canonical_url(value['url'])
+        if urlsplit(url).hostname != 'eastcoastmuslim.com' or state_code(value.get('state')) == '':
+            continue
+        rows.append(row(url, now, name=short(value.get('name'), 160), address=short(value.get('street'), 240),
+            city=short(value.get('city'), 100), state=state_code(value.get('state')),
+            coords=coordinates(value.get('lat'), value.get('lng')), official_url=website(value.get('website')),
+            tz=value.get('time_zone') if value.get('time_zone') in ('America/New_York', 'America/Chicago') else None))
+    if not rows:
+        raise ValueError('Directory contains no usable US identities')
+    return rows
+
+
+def reader(deadline):
+    from cloud_discovery import public_host
+    policies = {}
+    opener = build_opener(RejectRedirect())
+    def fetch(url, *, policy=False):
+        # Exact reviewed providers only; their links never authorize arbitrary fetches.
+        host = urlsplit(url).hostname
+        if host not in {'prayersconnect.com', 'eastcoastmuslim.com'} or urlsplit(url).scheme != 'https':
+            raise ValueError('Unexpected directory host')
+        public_host(url)
+        origin = 'https://' + host
+        if not policy:
+            if origin not in policies:
+                policies[origin] = robots_policy(fetch(origin + '/robots.txt', policy=True).decode('utf-8'), origin + '/robots.txt')
+            if not policies[origin].can_fetch(AGENT, url):
+                raise ValueError('Directory access not allowed')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Directory budget exceeded')
+        with opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=min(8, remaining)) as response:
+            raw = response.read((128_000 if policy else MAX_BYTES) + 1)
+        if len(raw) > (128_000 if policy else MAX_BYTES):
+            raise ValueError('Directory response too large')
+        return raw
+    # Populate policy serially, before the bounded profile worker pool.
+    for source in SOURCES:
+        origin = 'https://' + urlsplit(source['url']).hostname
+        policies[origin] = robots_policy(fetch(origin + '/robots.txt', policy=True).decode('utf-8'), origin + '/robots.txt')
+    return fetch
+
+
+def collect(cursor, now, fetch=None):
+    fetch = fetch or reader(time.monotonic() + BUDGET)
+    indexes = []
+    for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
+        raw = fetch(source['url'])
+        rows = parser(raw, now)
+        indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
+    priorities = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
+    rows = sorted((r for _, values in indexes for r in values), key=lambda r:
+                  (priorities.index(r['state']) if r['state'] in priorities else len(priorities), r['state'], r['directory_url']))
+    if len(rows) > MAX_ROWS:
+        raise ValueError('Directory capacity exceeded')
+    # Profile reviews use the explicit Prayers Connect identity fields. The open
+    # East Coast layer remains a separately attributed inventory/corroboration.
+    queue = [r for r in rows if urlsplit(r['directory_url']).hostname == 'prayersconnect.com']
+    start = cursor % len(queue)
+    selected = [queue[(start + i) % len(queue)] for i in range(min(BATCH_SIZE, len(queue)))]
+    def enrich(value):
+        try:
+            return (prayers_profile(fetch(value['directory_url']), value['directory_url'], now)
+                    if urlsplit(value['directory_url']).hostname == 'prayersconnect.com' else value)
+        except Exception:
+            return None  # Failed profile reads never receive a successful checked_at.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        batch = [r for r in pool.map(enrich, selected) if r is not None]
+    return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
+            'profile_checks': {'required': len(selected), 'successful': len(batch)},
+            'cursor': (start + len(selected)) % len(queue)}
+
+
+def validate_candidate(value):
+    if not isinstance(value, dict) or set(value) != FIELDS:
+        raise ValueError('Unexpected directory fields')
+    url = value['directory_url']
+    d.validate_public_url(url)
+    if urlsplit(url).hostname not in {'prayersconnect.com', 'eastcoastmuslim.com'} or value['candidate_id'] != candidate_id(url):
+        raise ValueError('Unexpected directory identity')
+    for key, limit in [('name', 160), ('address', 240), ('city', 100)]:
+        d.text(value[key], limit, empty=True)
+    if value['state'] not in d.STATES | {''} or value['official_url'] != website(value['official_url']):
+        raise ValueError('Invalid directory identity')
+    if value['coords'] is not None and (not isinstance(value['coords'], list) or len(value['coords']) != 2 or coordinates(*value['coords']) != value['coords']):
+        raise ValueError('Invalid directory coordinates')
+    if value['tz'] is not None:
+        ZoneInfo(value['tz'])
+    d.instant(value['checked_at'])
+    return value
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n'
+
+
+def inventory_files(result, now):
+    if not 0 < len(result['rows']) <= MAX_ROWS or len(result['batch']) > BATCH_SIZE:
+        raise ValueError('Directory capacity exceeded')
+    shards, grouped, files = [], {}, {}
+    for value in result['rows']:
+        value = validate_candidate(value)
+        if d.instant(value['checked_at']) > now:
+            raise ValueError('Future directory observation')
+        grouped.setdefault(value['state'] or 'unknown', []).append(value)
+    for state, values in sorted(grouped.items()):
+        for offset in range(0, len(values), 100):
+            path = f'directories/us-{state}-{offset // 100}.json'
+            body = encoded({'version': 1, 'candidates': values[offset:offset+100], 'attribution': SOURCES})
+            if len(body.encode()) > 100_000:
+                raise ValueError('Directory shard capacity exceeded')
+            files[path] = body
+            shards.append({'path': path, 'sha256': hashlib.sha256(body.encode()).hexdigest(), 'count': len(values[offset:offset+100])})
+    for source, expected in zip(result['sources'], SOURCES):
+        if (set(source) != set(expected) | {'count', 'sha256'} or any(source[k] != v for k, v in expected.items())
+                or type(source['count']) is not int or not 0 < source['count'] <= MAX_ROWS
+                or not re.fullmatch(r'[0-9a-f]{64}', source['sha256'])):
+            raise ValueError('Invalid directory source evidence')
+    if len(result['sources']) != len(SOURCES):
+        raise ValueError('Missing directory source evidence')
+    inventory = {'checked_at': stamp(now), 'sources': result['sources'], 'shards': shards}
+    candidates = [validate_candidate(v) for v in result['batch']]
+    if any(d.instant(v['checked_at']) > now for v in candidates):
+        raise ValueError('Future directory profile observation')
+    batch = {'checked_at': stamp(now), 'candidates': candidates}
+    return inventory, batch, files
+
+
+def finish_files(value, files):
+    raw = encoded(value)
+    if len(raw.encode()) > 80_000:
+        raise ValueError('Directory manifest capacity exceeded')
+    payload = encoded({'inventory': value['inventory'], 'batch': value['batch']})
+    files.update({FILE: raw, MARKER: hashlib.sha256(raw.encode()).hexdigest() + '\n', 'directory-payload.json': payload})
+    return value, files
+
+
+def bootstrap(result, observed_at):
+    """Prepare reviewed configuration from real reads; creates no automatic/manual run receipt."""
+    inventory, batch, files = inventory_files(result, observed_at)
+    return finish_files({'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(observed_at),
+        'inventory': inventory, 'batch': batch, 'cursor': 0, 'scheduled': {}, 'latest_manual': None,
+        'profile_checks': result['profile_checks']}, files)
+
+
+def manifest(previous, result, run, env, now):
+    from cloud_collect import EASTERN, proof
+    proof({}, run, env, now, {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
+                            'coverage': {'required': 1, 'successful': 0}}, manual=env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch')
+    if previous and (previous.get('schema') != 1 or previous.get('stage') != 'directory-discovery'):
+        raise ValueError('Unexpected directory state')
+    inventory, batch, cursor, files = (previous.get('inventory'), previous.get('batch'), previous.get('cursor', 0), {})
+    if result is not None:
+        inventory, batch, files = inventory_files(result, now)
+        cursor = result['cursor']
+    payload = encoded({'inventory': inventory, 'batch': batch})
+    digest = hashlib.sha256(payload.encode()).hexdigest()
+    verified = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success', PUBLISH_RECEIPT=digest,
+                    PUBLISH_COVERAGE='2/2' if result is not None else '0/2')
+    current = merge_status({}, run, verified, now)['latest_deployment']
+    day = d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
+    scheduled = {key: entry(v) for key, v in previous.get('scheduled', {}).items() if 0 <= (now.astimezone(EASTERN).date() - datetime.fromisoformat(key).date()).days < 7}
+    latest_manual = entry(previous['latest_manual']) if previous.get('latest_manual') else None
+    if env['GITHUB_EVENT_NAME'] == 'schedule':
+        if day in scheduled:
+            raise ValueError('Directory scan already recorded')
+        scheduled[day] = current
+    elif env['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+        latest_manual = current
+    else:
+        raise ValueError('Directory scan requires original native or owner manual run')
+    value = {'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(now), 'inventory': inventory,
+             'batch': batch, 'cursor': cursor, 'scheduled': scheduled, 'latest_manual': latest_manual,
+             'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0}}
+    return finish_files(value, files)
+
+
+def main():
+    if len(sys.argv) == 4 and sys.argv[1] == '--collect':
+        Path(sys.argv[2]).write_text(encoded(collect(int(sys.argv[3]), datetime.now(timezone.utc))))
+        return
+    from cloud_collect import eligible_day, proof
+    import base64
+    env, now = os.environ, datetime.now(timezone.utc)
+    day, manual = eligible_day(now, env), env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    if not day and not manual:
+        print('Directory discovery not due.')
+        return
+    api = api_client(env['GITHUB_TOKEN'])
+    run = api('GET', '/actions/runs/' + env['GITHUB_RUN_ID'] + '/attempts/1')
+    proof({}, run, env, now, {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
+                            'coverage': {'required': 1, 'successful': 0}}, manual=manual)
+    try:
+        previous = json.loads(base64.b64decode(api('GET', '/contents/' + FILE + '?ref=health-status')['content']))
+    except ApiError as error:
+        if error.status != 404:
+            raise
+        previous = {}
+    if (not manual and day in previous.get('scheduled', {})
+            or manual and (previous.get('latest_manual') or {}).get('run_id') == env['GITHUB_RUN_ID']):
+        print('Directory scan already recorded.')
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        output = Path(folder) / 'directory.json'
+        try:
+            subprocess.run([sys.executable, __file__, '--collect', str(output), str(previous.get('cursor', 0))],
+                           check=True, timeout=BUDGET + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            result = json.loads(output.read_text())
+        except (subprocess.SubprocessError, OSError, ValueError):
+            result = None
+    publish_files(api, FILE, lambda current: manifest(current, result, run, env, datetime.now(timezone.utc)),
+                  'Record public directory discovery')
+    print('Directory scan receipt saved; unreviewed identities remain unpublished.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Directory discovery failed; inspect stage status.', file=sys.stderr)
+        sys.exit(1)

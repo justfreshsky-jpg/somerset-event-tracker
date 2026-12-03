@@ -37,6 +37,10 @@ def export(site):
             'sha256': hashlib.sha256(outputs[name]).hexdigest(),
             'bounds': [min(p[0] for p in coords), min(p[1] for p in coords), max(p[0] for p in coords), max(p[1] for p in coords)]})
     public = {**catalog, 'events': [e for e in catalog['events'] if relevant(e)]}
+    from mosque_affiliations import REGISTRY, ORGANIZERS
+    compatible_ids = {p['id'] for p in REGISTRY['mosques'] + ORGANIZERS if not p.get('_directory_profile')}
+    compatible_ids.update(p['id'] for p in catalog.get('community_organizers', []))
+    public['organizer_holds'] = [h for h in catalog.get('organizer_holds', []) if h['organizer_id'] in compatible_ids]
     from refresh import coverage
     coverage(public, [])
     outputs['events.json'] = encoded(public)
