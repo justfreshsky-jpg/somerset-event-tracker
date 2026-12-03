@@ -323,6 +323,8 @@ def proof(previous, run, env, now, result, *, manual=False):
         raise ValueError('Not original automatic discovery')
     validate_result(result)
     raw = json.dumps(result['batch'], sort_keys=True, separators=(',', ':')) + '\n'
+    if len(raw.encode()) > MAX_BYTES:
+        raise ValueError('Discovery transport capacity exceeded')
     coverage = result['coverage']
     verified_env = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success',
                         PUBLISH_RECEIPT=hashlib.sha256(raw.encode()).hexdigest(),

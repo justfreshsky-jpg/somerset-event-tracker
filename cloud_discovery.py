@@ -210,7 +210,7 @@ def intake(body, now):
                 raise ValueError('Unexpected structured discovery batch')
             data = {'events': data['candidates'], 'gaps': data['gaps']}
         if (set(data) != {'events', 'gaps'} or not isinstance(data['events'], list) or len(data['events']) > (24000 if structured else 20)
-                or not isinstance(data['gaps'], list) or len(data['gaps']) > 40):
+                or not isinstance(data['gaps'], list) or len(data['gaps']) > (8000 if structured else 40)):
             raise ValueError('Unexpected discovery batch')
         runs.append((started, data['events']))
         # Raw AI prose is not published or stored as an organizer fact.
