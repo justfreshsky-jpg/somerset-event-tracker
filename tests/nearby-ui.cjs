@@ -198,6 +198,7 @@ test('body-read timeout ignores a late response after catalog retry succeeds',as
 
 test('native location control retries consent and discards results after a manual area change',()=>{
  const p=page({geolocation:{}},undefined,true),control=p.get('device-location');
+ assert.equal(control.hidden,false);assert.equal(p.get('use-location').hidden,true);
  p.get('area').value='nearby';p.get('area').onchange();control.onclick();
  control.error={code:1};control.onlocation();
  assert.match(p.get('location-status').textContent,/Location was not shared/);
