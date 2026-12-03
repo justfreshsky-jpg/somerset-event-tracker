@@ -81,7 +81,7 @@ const Turkish = {
   "The catalog could not load. Please try again shortly.": "Etkinlik listesi yüklenemedi. Lütfen biraz sonra tekrar deneyin.",
   "Event information is temporarily unavailable. Please check your organizer directly.": "Etkinlik bilgilerine geçici olarak ulaşılamıyor. Lütfen doğrudan düzenleyenden kontrol edin.",
   "Selected mosque and community events in Central Jersey. No radius needed.": "Central Jersey’de seçilmiş cami ve topluluk etkinlikleri. Mesafe sınırı uygulanmaz.",
-  "Community calendar": "Topluluk takvimi",
+  "Muslim Community Calendar": "Müslüman Topluluğu Takvimi",
   "Find your next community gathering.": "Bir sonraki buluşmanızı keşfedin.",
   "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "Central Jersey ve çevresindeki cami programlarını, aile etkinliklerini ve topluluk buluşmalarını keşfedin.",
   "Explore upcoming events": "Yaklaşan etkinlikleri keşfedin",
@@ -178,7 +178,7 @@ const Arabic = {
   "The catalog could not load. Please try again shortly.": "تعذر تحميل قائمة الفعاليات. يرجى المحاولة مجددًا بعد قليل.",
   "Event information is temporarily unavailable. Please check your organizer directly.": "معلومات الفعاليات غير متاحة مؤقتًا. يرجى مراجعة الجهة المنظمة مباشرة.",
   "Selected mosque and community events in Central Jersey. No radius needed.": "فعاليات مختارة من المساجد والمجتمع في وسط نيوجيرسي. لا يُطبق حد للمسافة.",
-  "Community calendar": "تقويم المجتمع",
+  "Muslim Community Calendar": "تقويم المجتمع المسلم",
   "Find your next community gathering.": "اكتشفوا لقاءكم المجتمعي القادم.",
   "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "اكتشفوا برامج المساجد والأنشطة العائلية واللقاءات المجتمعية في وسط نيوجيرسي وخارجها.",
   "Explore upcoming events": "تصفح الفعاليات القادمة",
@@ -274,7 +274,7 @@ const Urdu = {
   "The catalog could not load. Please try again shortly.": "تقریبات کی فہرست لوڈ نہیں ہو سکی۔ کچھ دیر بعد دوبارہ کوشش کریں۔",
   "Event information is temporarily unavailable. Please check your organizer directly.": "تقریبات کی معلومات عارضی طور پر دستیاب نہیں۔ براہِ راست منتظم سے رجوع کریں۔",
   "Selected mosque and community events in Central Jersey. No radius needed.": "سینٹرل جرسی کی مساجد اور برادری کی منتخب تقریبات۔ فاصلے کی کوئی حد مقرر نہیں۔",
-  "Community calendar": "برادری کا کیلنڈر",
+  "Muslim Community Calendar": "مسلم برادری کا کیلنڈر",
   "Find your next community gathering.": "اپنی اگلی اجتماعی تقریب تلاش کریں۔",
   "Discover mosque programs, family activities and community gatherings in Central Jersey and beyond.": "سینٹرل جرسی اور دیگر علاقوں میں مساجد کے پروگرام، خاندانی سرگرمیاں اور اجتماعی تقریبات تلاش کریں۔",
   "Explore upcoming events": "آنے والی تقریبات دیکھیں",
@@ -490,20 +490,20 @@ Object.assign(Urdu, {
   "No verified listings available here yet": "یہاں ابھی تصدیق شدہ تقریبات دستیاب نہیں"
 });
 Object.assign(Turkish, {
-  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "İzin sorulmuyor mu? Tarayıcınızın bu siteye ait ayarlarında Konum iznini açın veya şehir ya da posta kodu girin.",
-  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "Konum izni engellenmiş. Tarayıcınızın bu siteye ait ayarlarında Konum iznini açın veya şehir ya da posta kodu girin.",
+  "Choose whether to share your location, or enter a city or ZIP.": "Konumunuzu paylaşmayı seçin veya şehir ya da posta kodu girin.",
+  "Location was not shared. Try again or enter a city or ZIP.": "Konum paylaşılmadı. Tekrar deneyin veya şehir ya da posta kodu girin.",
   "Location took too long. Try again or enter a city or ZIP.": "Konum alınması çok uzun sürdü. Yeniden deneyin veya şehir ya da posta kodu girin.",
   "Location unavailable. Check device Location Services, or enter a city or ZIP.": "Konum alınamadı. Cihazınızın Konum Servislerini kontrol edin veya şehir ya da posta kodu girin."
 });
 Object.assign(Arabic, {
-  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "لم يظهر طلب الإذن؟ اسمح بالموقع لهذا الموقع في إعدادات المتصفح، أو أدخل المدينة أو الرمز البريدي.",
-  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "إذن الموقع محظور. اسمح بالموقع لهذا الموقع في إعدادات المتصفح، أو أدخل المدينة أو الرمز البريدي.",
+  "Choose whether to share your location, or enter a city or ZIP.": "اختر مشاركة موقعك أو أدخل المدينة أو الرمز البريدي.",
+  "Location was not shared. Try again or enter a city or ZIP.": "لم تتم مشاركة الموقع. حاول مجددًا أو أدخل المدينة أو الرمز البريدي.",
   "Location took too long. Try again or enter a city or ZIP.": "استغرق تحديد الموقع وقتًا طويلًا. حاول مجددًا أو أدخل المدينة أو الرمز البريدي.",
   "Location unavailable. Check device Location Services, or enter a city or ZIP.": "الموقع غير متاح. تحقق من خدمات الموقع في جهازك، أو أدخل المدينة أو الرمز البريدي."
 });
 Object.assign(Urdu, {
-  "No prompt? Allow Location in your browser settings for this site, or enter a city or ZIP.": "اجازت نہیں پوچھی گئی؟ براؤزر کی اس سائٹ کی ترتیبات میں مقام کی اجازت دیں، یا شہر یا ZIP درج کریں۔",
-  "Location is blocked. Allow Location in your browser settings for this site, or enter a city or ZIP.": "مقام کی اجازت بند ہے۔ براؤزر کی اس سائٹ کی ترتیبات میں مقام کی اجازت دیں، یا شہر یا ZIP درج کریں۔",
+  "Choose whether to share your location, or enter a city or ZIP.": "اپنا مقام شیئر کرنے کا انتخاب کریں یا شہر یا ZIP درج کریں۔",
+  "Location was not shared. Try again or enter a city or ZIP.": "مقام شیئر نہیں ہوا۔ دوبارہ کوشش کریں یا شہر یا ZIP درج کریں۔",
   "Location took too long. Try again or enter a city or ZIP.": "مقام معلوم کرنے میں زیادہ وقت لگا۔ دوبارہ کوشش کریں یا شہر یا ZIP درج کریں۔",
   "Location unavailable. Check device Location Services, or enter a city or ZIP.": "مقام دستیاب نہیں۔ اپنے آلے کی لوکیشن سروسز دیکھیں، یا شہر یا ZIP درج کریں۔"
 });
@@ -533,7 +533,7 @@ const originalText = new Map();
 function applyLanguage() {
   document.documentElement.lang = language;
   document.documentElement.dir = ['ar', 'ur'].includes(language) ? 'rtl' : 'ltr';
-  document.title = t('Central Jersey Islamic events');
+  document.title = t('Muslim Community Calendar');
   document.querySelectorAll('[data-i18n]').forEach(element => {
     if (!originalText.has(element)) originalText.set(element, element.textContent);
     element.textContent = t(originalText.get(element));

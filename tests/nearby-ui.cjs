@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
-function page(navigator={},fetch=()=>new Promise(()=>{})) {
+function page(navigator={},fetch=()=>new Promise(()=>{}),native=false) {
  const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
  const document={visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
  function element(tag='div',id='') {
@@ -26,6 +26,7 @@ function page(navigator={},fetch=()=>new Promise(()=>{})) {
  for(const id of ['period','event-type','organizer','town','audience'])get(id).value='all';
  const context=vm.createContext({document,window:{addEventListener:(name,fn)=>listeners.set(name,fn)},navigator,fetch,
   setTimeout:(callback,delay)=>{timers.set(++timerId,{callback,delay});return timerId;},clearTimeout:id=>timers.delete(id),
+  ...(native?{HTMLGeolocationElement:function(){}}:{}),
   setInterval:callback=>listeners.set('interval',callback),AbortController,crypto:webcrypto,TextDecoder,
   Nearby:require('../site/location.js'),Tracker:require('../site/filters.js'),t:s=>s,language:'en',locale:()=> 'en-US',
   eventText:(event,key)=>event[key],applyLanguage(){},localStorage:{setItem(){throw Error('Location must not be persisted');}}});
@@ -39,7 +40,7 @@ const flush = () => new Promise(resolve=>setImmediate(resolve));
 test('denied geolocation gives manual fallback without location storage',()=>{
  const p=page({geolocation:{getCurrentPosition(ok,fail){fail({code:1});}}});
  p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
- assert.match(p.get('location-status').textContent,/Location is blocked/);assert.equal(p.focused(),'location-input');
+ assert.match(p.get('location-status').textContent,/Location was not shared/);assert.equal(p.focused(),'location-input');
  assert.equal(p.run('area.center'),null);
 });
 test('late location response cannot replace a later location choice or Central Jersey reset',()=>{
@@ -193,4 +194,15 @@ test('body-read timeout ignores a late response after catalog retry succeeds',as
  await p.get('retry-catalog').onclick();assert.equal(p.get('result-count').textContent,'0 programs');
  finishBody(new TextEncoder().encode('{"version":1}').buffer);await flush();
  assert.equal(p.run('catalog.version'),2);assert.equal(p.get('retry-catalog').hidden,true);assert.equal(p.run('loadFailed'),false);
+});
+
+test('native location control retries consent and discards results after a manual area change',()=>{
+ const p=page({geolocation:{}},undefined,true),control=p.get('device-location');
+ p.get('area').value='nearby';p.get('area').onchange();control.onclick();
+ control.error={code:1};control.onlocation();
+ assert.match(p.get('location-status').textContent,/Location was not shared/);
+ control.onclick();control.error=null;control.position={coords:{latitude:40,longitude:-74,accuracy:50}};control.onlocation();
+ assert.deepEqual(Array.from(p.run('area.center')),[40,-74]);
+ control.onclick();p.get('area').value='central';p.get('area').onchange();control.onlocation();
+ assert.equal(p.run('area.center'),null);
 });
