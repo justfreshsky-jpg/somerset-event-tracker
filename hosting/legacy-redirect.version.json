@@ -1,0 +1,11 @@
+{
+  "config": {
+    "redirects": [
+      {
+        "glob": "/:path*",
+        "statusCode": 301,
+        "location": "https://ummahnear.com/:path"
+      }
+    ]
+  }
+}
