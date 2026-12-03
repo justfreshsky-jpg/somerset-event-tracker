@@ -12,7 +12,7 @@ function fixture() {
     workflow_run: {id: 42, head_sha: context.sha, head_branch: 'main'}};
   const f = {calls: [], outputs: [], tokens: 0, clock: 0,
     lists: [{total_count: 1, artifacts: [artifact]}],
-    creation: {id: 'deployment-1', page_url: 'https://gatherings.live/'},
+    creation: {id: 'deployment-1', page_url: 'https://ummahnear.com/'},
     statuses: [{status: 'succeed'}], artifact};
   const next = list => list.length > 1 ? list.shift() : list[0];
   f.args = {context, artifactId: '87', attempt: '1', now: () => f.clock,
@@ -42,7 +42,22 @@ test('binds uploaded ID to this run, attempt, main commit and polls one deployme
   assert.equal(f.posts()[0].args.oidc_token, 'fixture-secret');
   assert.equal(f.calls[0].args.run_id, 42);
   assert.ok(f.calls.every(call => call.args.request.retries === 0 && call.args.request.timeout === 10000));
-  assert.deepEqual(f.outputs, [['page_url', 'https://gatherings.live/']]);
+  assert.deepEqual(f.outputs, [['page_url', 'https://ummahnear.com/']]);
+});
+
+test('accepts canonical UmmahNear Pages responses and always emits HTTPS', async () => {
+  for (const page_url of ['ummahnear.com', 'ummahnear.com/', 'https://ummahnear.com', 'https://ummahnear.com/']) {
+    const f = fixture(); f.creation.page_url = page_url;
+    await deploy(f.args);
+    assert.deepEqual(f.outputs, [['page_url', 'https://ummahnear.com/']]);
+    assert.equal(f.posts().length, 1);
+  }
+  for (const page_url of ['https://gatherings.live/', 'https://ummahnear.com.evil.example/', 'http://ummahnear.com/']) {
+    const f = fixture(); f.creation.page_url = page_url;
+    await assert.rejects(deploy(f.args), /Invalid Pages creation response/);
+    assert.equal(f.posts().length, 1);
+    assert.deepEqual(f.outputs, []);
+  }
 });
 
 test('rejects malformed input identity before token or requests', async () => {
@@ -86,7 +101,7 @@ test('missing artifact waits finitely without POST; malformed list fails closed'
 
 test('ambiguous or malformed creation never repeats POST or leaks API errors', async () => {
   for (const creation of [new Error('fixture-secret request body'), null, {},
-    {id: '../other', page_url: 'https://gatherings.live/'},
+    {id: '../other', page_url: 'https://ummahnear.com/'},
     {id: 'deployment-1', page_url: 'https://unrelated.example/'}]) {
     const f = fixture(); f.creation = creation;
     await assert.rejects(deploy(f.args), error => /reconcile the deployment before any retry/.test(error.message) &&
