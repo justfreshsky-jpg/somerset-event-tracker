@@ -10,8 +10,11 @@ The existing GitHub Pages publisher remains the sole calendar publisher.
 This configuration is deployed on the dedicated `freshsky-public-links` Spark
 project. Tests on its Google HTTPS address pass for all four paths below,
 including exact query preservation. The project has no linked billing account.
-The legacy custom-domain certificates and DNS switch are still pending. Keep the
-existing redirect working until every migration check below passes.
+Both legacy hostnames pass certificate-validated HTTPS tests directly at Google's
+origin. Namecheap BasicDNS now has the Google hosting records, ownership proofs,
+and free email forwarding. Public DNS propagation and independent email delivery
+are still pending; Firebase currently reports a host mismatch against cached old
+addresses. Keep Cloudflare's existing redirect until every check below passes.
 
 1. Use the FreshSky owner and a dedicated Firebase **Spark** project with no
    billing account. Do not add Analytics, Gemini, databases, functions or timers.
