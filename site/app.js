@@ -324,6 +324,8 @@ get('use-location').onclick=()=>requestDeviceLocation((ok,fail,options)=>navigat
 // No autolocate/watch: location is requested only by the visitor's click.
 if ('HTMLGeolocationElement' in globalThis) {
   const control=get('device-location');
+  control.hidden=false;
+  get('use-location').hidden=true;
   let receive;
   control.onclick=()=>requestDeviceLocation((ok,fail)=>{receive=()=>{
     if(control.position) ok(control.position);

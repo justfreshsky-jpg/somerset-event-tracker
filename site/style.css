@@ -35,7 +35,8 @@ label{display:grid;gap:6px;font-size:.95rem;font-weight:650}label input,label se
 .area-controls{grid-column:1/-1;padding:18px;border:1px solid var(--line,#b9c9c0);border-radius:14px;background:#f2f7f3}
 .area-controls label{display:grid;gap:6px;font-weight:700}
 .area-controls select{width:100%}
-#location-controls{margin-top:14px}
+#location-controls{margin-top:14px;min-width:0}
+#device-location,#use-location{display:block;margin-block:12px;max-width:100%}
 #location-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-bottom:12px}
 #location-input{width:100%;min-width:0}
 #location-help,#location-status,#location-permission-help{font-size:1rem;line-height:1.5;margin:10px 0 0}
