@@ -35,9 +35,15 @@ function node(tag, text, className) {
   return item;
 }
 
-function checkedText(stamp) {
-  if (!stamp) return t('No successful check yet');
-  return t('Checked ') + new Date(stamp).toLocaleString(locale(), {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+function locationLines(event) {
+  if(event.kind === 'online') return [t('Online')];
+  const venue=String(event.venue || '').trim();
+  const split=venue.match(/^(.*?),\s*(\d[\s\S]*)$/);
+  const lines=venue ? (split ? [split[1],split[2]] : [venue]) : [];
+  const normalized=' '+venue.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ';
+  const locality=[event.city,event.state].filter(Boolean).filter(part=>!normalized.includes(' '+part.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' '));
+  if(locality.length) lines.push(locality.join(', '));
+  return lines;
 }
 
 function displayTime(time,zone) {
@@ -88,8 +94,13 @@ function render() {
     const zone = new Intl.DateTimeFormat('en-US', {timeZone: event.tz, timeZoneName: 'short'})
       .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
     card.append(node('p', date + ' · ' + displayTime(event.time,zone), 'when'), node('h3', eventText(event, 'title'), 'original'));
-    const where = event.kind === 'online' ? t('Online') : [event.city, event.state].filter(Boolean).join(', ');
-    if(where) card.append(node('p', where, 'where original'));
+    const lines=locationLines(event);
+    if(lines.length) {
+      const location=node('div','','where event-location');
+      location.append(node('span',t('Location'),'location-label'));
+      for(const line of lines) location.append(node('span',line,'location-line original'));
+      card.append(location);
+    }
     if (language !== 'en' && event.translations?.[language]?.title) {
       const original = node('details');
       original.append(node('summary', t('Show original text')), node('p', event.title, 'original'));
@@ -137,19 +148,6 @@ function recheckExpiry() {
 document.addEventListener('visibilitychange', recheckExpiry);
 window.addEventListener('focus', recheckExpiry);
 setInterval(recheckExpiry, 60000);
-
-function renderSources() {
-  const sources = get('sources');
-  sources.replaceChildren();
-  for (const source of catalog.sources) {
-    const entry = node('div', '', 'source'), link = node('a', source.name);
-    link.href = source.url;
-    link.rel = 'noreferrer';
-    entry.append(link, node('p', [source.state, checkedText(source.last_success)].filter(Boolean).join(' · ')));
-    sources.append(entry);
-  }
-  get('freshness').hidden = true;
-}
 
 function updateFilters() {
   shown = 12;
@@ -353,7 +351,7 @@ get('language').onchange = () => {
   language = ['en', 'tr', 'ar', 'ur'].includes(get('language').value) ? get('language').value : 'en';
   try { localStorage.setItem('tracker-language', language); } catch {}
   applyLanguage();renderCityChoices();renderLocationStatus();
-  if (catalog) { renderSources(); updateFilters(); }
+  if (catalog) updateFilters();
   else if (loadFailed) renderLoadError();
 };
 
@@ -382,7 +380,7 @@ async function loadCatalog() {
       const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
     }
     applyLanguage();
-    renderSources();
+    get('freshness').hidden = true;
     updateFilters();
     retry.hidden = true;
     if(area.center) loadNearby(locationRequest);

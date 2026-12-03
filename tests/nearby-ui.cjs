@@ -246,16 +246,29 @@ test('same-name cities are never silently assigned the wrong coordinates',async(
  assert.equal(p.run('area.center'),null);assert.match(p.get('location-status').textContent,/Please use a ZIP/);
 });
 
-test('simple cards keep source links and short locations without duplicate zones or boilerplate',()=>{
+test('simple cards keep source links and organized addresses without duplicate zones or boilerplate',()=>{
  const p=page();
  p.run(`const RealDate=Date;Date=class extends RealDate {constructor(...args){super(...(args.length?args:['2099-12-02T14:00:00Z']));}static now(){return RealDate.parse('2099-12-02T14:00:00Z');}};catalog={events:[{id:'fixture',title:'Unity Banquet',organizer:'ISNA events',venue:'Hilton, 3050 Bristol St.',city:'Costa Mesa',state:'CA',kind:'national',tz:'America/New_York',source_id:'fixture',url:'https://example.org/event',start:'2099-12-05',end:'2099-12-05',time:'5:30 - 8PM EST',checked:'2099-12-01T13:00:00Z',expires_at:'2099-12-08T13:00:00Z',note:'Check registration and fees.'}],sources:[]};mode.value='national';render();`);
  const card=p.get('events').children.find(node=>node.tagName==='article');assert.ok(card);
  assert.match(card.children.find(node=>node.className==='when').textContent,/5:30 - 8PM EST$/);
- assert.equal(card.children.find(node=>node.className==='where original').textContent,'Costa Mesa, CA');
+ assert.deepEqual(card.children.find(node=>node.className==='where event-location').children.map(node=>node.textContent),['Location','Hilton','3050 Bristol St.','Costa Mesa, CA']);
  assert.deepEqual(card.children.filter(node=>node.tagName==='a').map(node=>node.href),['https://example.org/event']);
  const text=card.children.map(node=>node.textContent).join(' ');
- assert.doesNotMatch(text,/Published date|registration|Checked|Hilton|correction|\(EST\)/);
+ assert.doesNotMatch(text,/Published date|registration|Checked|correction|\(EST\)/);
  assert.equal(p.run("displayTime('5 PM','EST')"),'5 PM (EST)');
  p.get('period').value='7';p.get('audience').value='Families';p.get('clear').onclick();
  assert.equal(p.get('period').value,'all');assert.equal(p.get('audience').value,'all');assert.equal(p.focused(),'period');
+});
+
+test('address lines retain source wording without repeating city/state or showing physical addresses online',()=>{
+ const p=page();
+ for(const [event,expected] of [
+  [{venue:'Hilton, 3050 Bristol St. Costa Mesa, CA 92626',city:'Costa Mesa',state:'CA'},['Hilton','3050 Bristol St. Costa Mesa, CA 92626']],
+  [{venue:'DIWAN, 379 Princeton-Hightstown Road, Building 2',city:'East Windsor',state:'NJ'},['DIWAN','379 Princeton-Hightstown Road, Building 2','East Windsor, NJ']],
+  [{venue:'685 Parkway Avenue',city:'Ewing',state:'NJ'},['685 Parkway Avenue','Ewing, NJ']],
+  [{venue:'',city:'Ewing',state:'NJ'},['Ewing, NJ']],
+  [{kind:'online',venue:'Unused physical address',city:'Ewing',state:'NJ'},['Online']]
+ ]){p.context.addressFixture=event;assert.deepEqual(Array.from(p.run('locationLines(addressFixture)')),expected);}
+ const html=fs.readFileSync('site/index.html','utf8');
+ assert.doesNotMatch(html,/id="sources"|<footer>|Organizers and coverage|More public events and mosque directories|Free · No account · No tracking|Suggest an event or correction/);
 });

@@ -576,6 +576,9 @@ Object.assign(Urdu, {
   "Check each event’s link for full details and updates.": "مکمل تفصیلات اور تازہ معلومات کے لیے ہر تقریب کا لنک دیکھیں۔",
   "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "مقامی مساجد کی برادریاں، امریکہ بھر میں ISNA اور ICNA کے اجتماعات اور آن لائن پروگرام۔ کوریج بڑھ رہی ہے۔"
 });
+Object.assign(Turkish, {"Location":"Konum"});
+Object.assign(Arabic, {"Location":"الموقع"});
+Object.assign(Urdu, {"Location":"مقام"});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
