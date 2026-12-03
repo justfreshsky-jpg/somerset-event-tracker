@@ -555,6 +555,27 @@ Object.assign(Urdu, {
   "Loading cities…": "شہر لوڈ ہو رہے ہیں…",
   "City list could not load. Try again or enter a ZIP.": "شہروں کی فہرست لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں یا ZIP درج کریں۔"
 });
+Object.assign(Turkish, {
+  "Find Muslim events": "Müslüman topluluk etkinliklerini bulun",
+  "Near you · Across the U.S. · Online": "Yakınınızda · ABD genelinde · Çevrim içi",
+  "Audience": "Hedef kitle",
+  "Check each event’s link for full details and updates.": "Ayrıntılar ve güncellemeler için her etkinliğin bağlantısını kontrol edin.",
+  "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "Yerel cami toplulukları, ABD genelindeki ISNA ve ICNA buluşmaları ve çevrim içi programlar. Kapsam genişliyor."
+});
+Object.assign(Arabic, {
+  "Find Muslim events": "اعثر على فعاليات المجتمع المسلم",
+  "Near you · Across the U.S. · Online": "بالقرب منك · في أنحاء الولايات المتحدة · عبر الإنترنت",
+  "Audience": "الفئة المستهدفة",
+  "Check each event’s link for full details and updates.": "راجع رابط كل فعالية للاطلاع على التفاصيل والتحديثات.",
+  "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "مجتمعات المساجد المحلية ولقاءات ISNA وICNA في أنحاء الولايات المتحدة وبرامج عبر الإنترنت. التغطية تتوسع."
+});
+Object.assign(Urdu, {
+  "Find Muslim events": "مسلم برادری کی تقریبات تلاش کریں",
+  "Near you · Across the U.S. · Online": "آپ کے قریب · امریکہ بھر میں · آن لائن",
+  "Audience": "شرکاء",
+  "Check each event’s link for full details and updates.": "مکمل تفصیلات اور تازہ معلومات کے لیے ہر تقریب کا لنک دیکھیں۔",
+  "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "مقامی مساجد کی برادریاں، امریکہ بھر میں ISNA اور ICNA کے اجتماعات اور آن لائن پروگرام۔ کوریج بڑھ رہی ہے۔"
+});
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);

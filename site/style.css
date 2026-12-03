@@ -60,3 +60,11 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 .location-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .location-pickers label{min-width:0}
 @media(max-width:600px){.location-pickers{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep the four public filters visible, with a simple mobile reading order. */
+.controls>.filter-grid{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+.controls>#clear{grid-column:1/-1;justify-self:start}
+.filter-help{grid-column:1/-1;margin:0;font-size:1rem}
+.hero .intro{margin-bottom:0}
+@media(max-width:850px){.controls>.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.controls>.filter-grid{grid-template-columns:minmax(0,1fr)}.controls>#clear{width:100%}}
