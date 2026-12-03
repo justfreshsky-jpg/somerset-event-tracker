@@ -173,12 +173,12 @@ class DiscoveryTests(unittest.TestCase):
                     self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_EVENT_NAME='workflow_dispatch')))
                     self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_RUN_ATTEMPT='2')))
 
-    def test_recovery_never_overwrites_an_existing_daily_receipt(self):
+    def test_recovery_never_overwrites_a_healthy_daily_receipt(self):
         recovery_run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')
         recovery_env = dict(ENV, GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='5 9 * * *', PUBLIC_RECOVERY_DUE='true')
         recovered, _ = c.proof({}, recovery_run, recovery_env, datetime(2026, 12, 2, 9, 10, tzinfo=UTC), RESULT)
         self.assertEqual(recovered['scheduled']['2026-12-02']['run_id'], '322')
-        for successful in (25, 20, 0):
+        for successful in (25,):
             original, _ = c.proof({}, RUN, ENV, NOW, dict(RESULT, coverage={'required':25, 'successful':successful}))
             with self.assertRaisesRegex(ValueError, 'already recorded'):
                 c.proof(original, recovery_run, recovery_env, datetime(2026, 12, 2, 9, 10, tzinfo=UTC), RESULT)

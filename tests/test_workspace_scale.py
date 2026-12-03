@@ -82,3 +82,17 @@ class WorkspaceScaleTests(unittest.TestCase):
         self.assertEqual(collector.runtime_budget(datetime(2027,3,14,7,0,tzinfo=timezone.utc),env),1185)
         self.assertEqual(collector.runtime_budget(datetime(2026,12,4,7,0,tzinfo=timezone.utc),env),3600)
         self.assertEqual(collector.runtime_budget(datetime(2026,12,4,8,25,tzinfo=timezone.utc),env),0)
+
+    def test_conditional_recovery_can_replace_partial_original_but_not_healthy_or_manual(self):
+        from test_cloud_collect import ENV, RUN
+        now = datetime(2026,12,2,9,7,tzinfo=timezone.utc)
+        prior_result={'batch':{'version':2,'events':[],'candidates':[],'gaps':['deadline']},'coverage':{'required':2,'successful':1}}
+        prior,_=collector.proof({},RUN,ENV,datetime(2026,12,2,7,3,tzinfo=timezone.utc),prior_result)
+        env=dict(ENV,GITHUB_RUN_ID='777',SCHEDULE_EXPRESSION='5 9 * * *',PUBLIC_RECOVERY_DUE='true')
+        run=dict(RUN,id=777,created_at='2026-12-02T09:05:00Z',run_started_at='2026-12-02T09:05:00Z')
+        fixed={'batch':{'version':2,'events':[],'candidates':[],'gaps':[]},'coverage':{'required':2,'successful':2}}
+        recovered,_=collector.proof(prior,run,env,now,fixed)
+        self.assertEqual(recovered['scheduled']['2026-12-02']['run_id'],'777')
+        self.assertFalse(collector.recovery_allowed(recovered['scheduled']['2026-12-02'],dict(run,id=778),dict(env,GITHUB_RUN_ID='778')))
+        for extra in [dict(GITHUB_EVENT_NAME='workflow_dispatch'),dict(GITHUB_RUN_ATTEMPT='2'),dict(PUBLIC_RECOVERY_DUE='false')]:
+            self.assertFalse(collector.recovery_allowed(prior['scheduled']['2026-12-02'],run,dict(env,**extra)))
