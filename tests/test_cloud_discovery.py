@@ -103,6 +103,44 @@ class CloudTests(ReviewedFixtures, unittest.TestCase):
         result = c.verify(online, NOW, lambda url: body if url == item['evidence_url'] else BODY)
         self.assertEqual(result[0]['venue'], 'Online — check organizer')
 
+    def test_only_exact_official_structured_cancellation_can_suppress_other_copies(self):
+        facts = {'@type': 'Event', 'name': EVENT['title'], 'url': EVENT['url'],
+                 'startDate': '2026-12-04T19:00:00-05:00', 'endDate': '2026-12-04T20:00:00-05:00',
+                 'eventStatus': 'https://schema.org/EventCancelled',
+                 'location': {'@type': 'Place', 'name': 'Example Hall', 'address': {
+                     'addressLocality': 'Edison', 'addressRegion': 'NJ', 'addressCountry': 'US'}}}
+        def body(data):
+            return '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+        with self.assertRaises(c.VerifiedCancellation) as caught:
+            c.verify(EVENT, NOW, lambda url: body(facts) if url == EVENT['url'] else BODY)
+        self.assertEqual(c.failure_reason(caught.exception), 'verified_cancellation')
+        for changes in [dict(eventStatus='https://schema.org/EventPostponed'),
+                        dict(eventStatus='https://schema.org/EventRescheduled'),
+                        dict(eventStatus='https://schema.org/EventScheduled', description='Cancelled elsewhere'),
+                        dict(url='https://example.org/other'), dict(url=None), dict(name='Other event'),
+                        dict(startDate='2026-12-05T19:00:00-05:00'), dict(startDate='2026-12-04T19:00:00'),
+                        dict(startDate='2026-12-04T19:00:00-08:00'), dict(startDate='2026-12-04T20:00:00-05:00'),
+                        dict(location={'@type': 'Place', 'name': 'Different Hall'})]:
+            with self.subTest(changes=changes):
+                self.assertFalse(c.confirmed_cancellation(body(dict(facts, **changes)), EVENT))
+        self.assertFalse(c.confirmed_cancellation('This event was cancelled', EVENT))
+        self.assertFalse(c.confirmed_cancellation(body(facts) + 'Family Night has been rescheduled.', EVENT))
+        self.assertFalse(c.confirmed_cancellation(body([facts, dict(facts, eventStatus='https://schema.org/EventScheduled')]), EVENT))
+        third_party = dict(EVENT, evidence_url='https://tickets.example.org/event')
+        self.assertFalse(c.confirmed_cancellation(body(dict(facts, url=third_party['evidence_url'])), third_party))
+        self.assertFalse(c.confirmed_cancellation(body(facts), dict(EVENT, source_url=EVENT['url'])))
+        import discovery_state as state
+        original_verify = c.verify
+        with patch.object(c, 'native_intake', return_value=([(EVENT, NOW)], NOW, {})), \
+             patch.object(state, 'load', return_value=[]), patch.object(state, 'save') as save, \
+             patch.object(c, 'verify', side_effect=lambda item, now: original_verify(
+                 item, now, lambda url: body(facts) if url == EVENT['url'] else BODY)):
+            self.assertEqual(c.load(NOW), [])
+        self.assertEqual(c.CANCELLED_EVENTS, [EVENT])
+        self.assertEqual(c.REPORT['reasons'], {'verified_cancellation': 1})
+        save.assert_called_once_with([])
+        c.CANCELLED_EVENTS.clear()
+
     def test_parallel_url_expansion_preserves_order_and_unavailable_evidence(self):
         import discovery_state as state
         leads = [{'source_url': 'https://example.org/', 'url': 'https://example.org/' + name}

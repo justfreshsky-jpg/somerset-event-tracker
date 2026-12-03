@@ -148,16 +148,17 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), original)
             self.assertFalse(output.with_suffix(".tmp").exists())
 
-    def test_complete_refresh_can_publish_without_live_catalog(self):
+    def test_complete_sources_cannot_publish_without_live_cancellation_history(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "events.json"
             with patch("refresh.OUTPUT", output), patch("refresh.previous_catalogs", return_value=([], False)), \
                     patch("organizer_approvals.install_remote"), \
-                    patch("public_sources.SOURCES", [dict(SOURCE, id="nbic")]), patch("public_sources.fetch_events", return_value=[EVENT]), patch("mosque_coverage.review", return_value={"mosques_reviewed":37}):
-                main()
-            result = json.loads(output.read_text())
-            self.assertEqual(result["events"][0]["title"], EVENT["title"])
-            self.assertEqual(result["sources"][0]["status"], "ok")
+                    patch("public_sources.SOURCES", [dict(SOURCE, id="nbic")]), \
+                    patch("public_sources.fetch_events", return_value=[EVENT]) as fetch:
+                with self.assertRaisesRegex(RuntimeError, 'Live cancellation history unavailable'):
+                    main()
+                fetch.assert_not_called()
+            self.assertFalse(output.exists())
 
     def test_live_catalog_requires_usable_schema_not_just_json(self):
         valid = self.build([EVENT])

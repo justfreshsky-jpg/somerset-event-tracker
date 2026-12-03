@@ -20,7 +20,8 @@ CANDIDATE_FIELDS = {'organizer', *d.URL_FIELDS, 'title', 'start', 'end', 'time',
 RETRY_REASONS = {'source_unavailable', 'access_blocked', 'identity_unconfirmed',
                  'evidence_missing', 'date_unconfirmed', 'venue_unconfirmed',
                  'time_unconfirmed', 'cancellation_review', 'affiliation_review'}
-RESOLVED_REASONS = {'accepted', 'dedicated_adapter', 'invalid_candidate', 'expired', 'outside_horizon'}
+RESOLVED_REASONS = {'accepted', 'dedicated_adapter', 'invalid_candidate', 'expired', 'outside_horizon',
+                    'verified_cancellation'}
 ENTRY_FIELDS = {'candidate', 'first_seen', 'last_seen', 'last_attempt', 'attempts', 'reason'}
 
 

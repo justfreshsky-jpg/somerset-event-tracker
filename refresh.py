@@ -182,8 +182,68 @@ def previous_catalogs(path=OUTPUT, live_url=LIVE_CATALOG):
     return catalogs, live_available
 
 
+def cancellation_key(event, source):
+    """Exact official event identity; no titles or links enter the retained marker."""
+    try:
+        source_url = discovery.canonical_url(event.get('source_url') or source['url'])
+        url = discovery.canonical_url(event.get('evidence_url') or event.get('url') or source['url'])
+    except ValueError:
+        return None
+    host = urlsplit(source_url).hostname.removeprefix('www.')
+    if (urlsplit(url).hostname.removeprefix('www.') != host or urlsplit(url).path in ('', '/')
+            or url == source_url):
+        return None
+    values = (host, url, event['start'], event.get('end') or event['start'],
+              ' '.join(re.findall(r'\w+', event['title'].casefold())))
+    return hashlib.sha256('\n'.join(values).encode()).hexdigest()
+
+
+def retained_cancellations(catalogs, now):
+    markers = {}
+    for catalog in catalogs:
+        if not isinstance(catalog, dict):
+            continue
+        records = catalog.get('cancellations', [])
+        if not isinstance(records, list) or len(records) > 1000:
+            raise ValueError('Invalid cancellation history')
+        for record in records:
+            if (not isinstance(record, dict) or set(record) != {'key', 'verified_at', 'expires_at'}
+                    or not isinstance(record['key'], str) or not re.fullmatch(r'[0-9a-f]{64}', record['key'])):
+                raise ValueError('Invalid cancellation record')
+            verified, expires = discovery.instant(record['verified_at']), discovery.instant(record['expires_at'])
+            if not verified < expires <= verified + timedelta(days=366) or verified > now:
+                raise ValueError('Invalid cancellation times')
+            if now < expires:
+                old = markers.get(record['key'])
+                if old is None or discovery.instant(old['verified_at']) < verified:
+                    markers[record['key']] = dict(record)
+                if len(markers) > 1000:
+                    raise ValueError('Cancellation history capacity requires review')
+    return markers
+
+
+def remember_cancellation(markers, event, source, now):
+    from cloud_discovery import reviewed_identity
+    source_url = event.get('source_url') if source['id'] == discovery.SOURCE['id'] else source['url']
+    event = dict(event, source_url=source_url)
+    if not reviewed_identity(dict(event, source_url=source_url), now):
+        return
+    key = cancellation_key(event, source)
+    if key is None:
+        return
+    end = date.fromisoformat(event.get('end') or event['start'])
+    expires = datetime.combine(end + timedelta(days=1), datetime.min.time(),
+                               ZoneInfo(event.get('tz') or source['tz'])).astimezone(timezone.utc)
+    if not now < expires <= now + timedelta(days=366):
+        return
+    markers[key] = dict(key=key, verified_at=now.isoformat(), expires_at=expires.isoformat())
+    if len(markers) > 1000:
+        raise ValueError('Cancellation history capacity requires review')
+
+
 def build_catalog(sources, fetcher, catalogs, now):
     checked = now.astimezone(timezone.utc).isoformat()
+    cancellations = retained_cancellations(catalogs, now)
     previous = {}
     for catalog in catalogs:
         try:
@@ -209,11 +269,17 @@ def build_catalog(sources, fetcher, catalogs, now):
             rows = fetcher(source["id"], now)
             if not isinstance(rows, list):
                 raise ValueError("Adapter did not return a verified snapshot")
+            if source['id'] != discovery.SOURCE['id']:
+                for row in rows:
+                    if row.get('status') == 'cancelled':
+                        remember_cancellation(cancellations, row, source, now)
             events = [item for row in rows if (item := normalize(row, source, checked))]
             record.update(last_success=checked, status="ok")
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
-                from cloud_discovery import UNAVAILABLE_URLS, REPORT
+                from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT
+                for row in CANCELLED_EVENTS:
+                    remember_cancellation(cancellations, row, source, now)
                 retained = [normalize(row, source, row['checked'])
                             for row in previous.get(source['id'], {}).get('events', [])
                             if discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS
@@ -255,6 +321,12 @@ def build_catalog(sources, fetcher, catalogs, now):
         record["event_count"] = len(unique)
         result["sources"].append(record)
         result["events"].extend(unique.values())
+    by_source = {source['id']: source for source in result['sources']}
+    if len(cancellations) > 1000:
+        raise ValueError('Cancellation history capacity requires review')
+    result['events'] = [event for event in result['events']
+                        if cancellation_key(event, by_source[event['source_id']]) not in cancellations]
+    result['cancellations'] = sorted(cancellations.values(), key=lambda record: record['key'])
     result['events'] = deduplicate_sources(result['events'], result['sources'])
     for source in result['sources']:
         retained = [e for e in result['events'] if e['source_id'] == source['id']]
@@ -331,13 +403,13 @@ def main():
     now = datetime.now(timezone.utc)
     approvals.install_remote(now)
     previous, live_available = previous_catalogs()
+    if not live_available:
+        raise RuntimeError('Live cancellation history unavailable; preserving the published catalog.')
     from mosque_affiliations import publication_sources, read_approved_source, approved_roster
     sources = publication_sources(SOURCES, now)
     catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_events), previous, now)
     from cloud_discovery import REPORT
     catalog['discovery'] = dict(REPORT)
-    if not live_available and any(source["status"] != "ok" for source in catalog["sources"]):
-        raise RuntimeError("Live catalog and an organizer check are unavailable; preserving the published catalog.")
     from mosque_affiliations import apply
     apply(catalog, now)
     for source in catalog['sources']:
