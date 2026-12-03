@@ -118,9 +118,11 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
 
     def test_initial_real_read_configuration_never_makes_an_automatic_or_manual_receipt(self):
-        initial, files = q.bootstrap(self.result(), NOW)
+        result = self.result(); result['cursor'] = 50
+        initial, files = q.bootstrap(result, NOW)
         self.assertEqual(initial['scheduled'], {})
         self.assertIsNone(initial['latest_manual'])
+        self.assertEqual(initial['cursor'], 0)
         self.assertEqual(initial['inventory']['sources'][0]['count'], 1)
         self.assertEqual(files[q.MARKER], hashlib.sha256(files[q.FILE].encode()).hexdigest() + '\n')
 

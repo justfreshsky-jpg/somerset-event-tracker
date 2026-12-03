@@ -291,7 +291,7 @@ def bootstrap(result, observed_at):
     """Prepare reviewed configuration from real reads; creates no automatic/manual run receipt."""
     inventory, batch, files = inventory_files(result, observed_at)
     return finish_files({'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(observed_at),
-        'inventory': inventory, 'batch': batch, 'cursor': result['cursor'], 'scheduled': {}, 'latest_manual': None,
+        'inventory': inventory, 'batch': batch, 'cursor': 0, 'scheduled': {}, 'latest_manual': None,
         'profile_checks': result['profile_checks']}, files)
 
 

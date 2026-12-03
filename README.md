@@ -318,8 +318,8 @@ The existing private Workspace reviewer consumes a pinned, hash-verified native
 batch, stores affiliation reasoning privately and exports a version-2 minimal
 approval snapshot. This consumer accepts only explicit dated grants, never a
 directory tag or a candidate's own claim. The 25 existing identities retain
-their original contract. At most ten additional active identities fit the current
-reviewed collector capacity; reaching that limit pauses admission rather than
+their original contract. At most ten additional identities, including retained
+holds, fit the current collector capacity; reaching that limit pauses admission rather than
 overloading existing daily checks. Previously held identities, including legacy
 hosts and subdomains, cannot bypass their hold through a new directory identifier.
 Omission from a complete new snapshot creates a sticky hold; unavailable transport
