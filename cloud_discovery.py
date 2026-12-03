@@ -5,6 +5,7 @@ import html
 import io
 import ipaddress
 import json
+import os
 import re
 import socket
 from collections import Counter
@@ -231,21 +232,36 @@ def intake(body, now):
     return list(unique.values())[:80], max(t for t, _ in runs), dict(gaps)
 
 
-def native_intake(now, fetch=read):
-    """An old CSV cannot hide a missing current automatic discovery run."""
-    from health_status import entry, instant
-    status = json.loads(fetch(NATIVE_BASE + 'discovery.json'))
+def native_intake(now, fetch=read, env=None):
+    """Automatic publishers ignore manual batches; manual reads bind to this exact run."""
+    from health_status import entry, instant, REPOSITORY
+    env = os.environ if env is None else env
+    manual = env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    suffix = ''
+    if manual:
+        run_id = env.get('GITHUB_RUN_ID')
+        if not isinstance(run_id, str) or not re.fullmatch(r'[1-9][0-9]{0,19}', run_id):
+            raise ValueError('Invalid manual workflow run ID')
+        # The manual publisher reads immediately after collection; branch URLs
+        # may otherwise serve a cached receipt from an earlier run.
+        suffix = '?run=' + run_id
+    status = json.loads(fetch(NATIVE_BASE + 'discovery.json' + suffix))
     day = now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
     if status.get('schema') != 1 or status.get('stage') != 'discovery':
-        raise ValueError('Unexpected automatic discovery status')
-    current = entry(status.get('scheduled', {}).get(day, {}))
-    if (current['event'] != 'schedule' or current['attempt'] != '1' or current['outcome'] != 'success'
+        raise ValueError('Unexpected discovery status')
+    current = entry(status.get('latest_manual', {}) if manual else status.get('scheduled', {}).get(day, {}))
+    if manual and (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main'
+                   or current['run_id'] != env.get('GITHUB_RUN_ID')
+                   or current['attempt'] != env.get('GITHUB_RUN_ATTEMPT')
+                   or current['commit'] != env.get('GITHUB_SHA')):
+        raise ValueError('Manual discovery does not match this main workflow run')
+    if (current['event'] != ('workflow_dispatch' if manual else 'schedule') or current['attempt'] != '1' or current['outcome'] != 'success'
             or not instant(current['started_at']) <= instant(current['completed_at']) <= now
             or instant(current['started_at']).astimezone(ZoneInfo('America/New_York')).date().isoformat() != day):
-        raise ValueError('Current automatic discovery missing')
-    raw = fetch(NATIVE_BASE + 'discovery-batch.json')
+        raise ValueError('Current original discovery missing')
+    raw = fetch(NATIVE_BASE + ('discovery-manual-batch.json' if manual else 'discovery-batch.json') + suffix)
     if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
-        raise ValueError('Automatic discovery batch mismatch')
+        raise ValueError('Discovery batch mismatch')
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(['run_started_at', 'public_event_batch_json'])
