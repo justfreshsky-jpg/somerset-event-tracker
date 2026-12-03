@@ -51,7 +51,7 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     {artifact_id: id, pages_build_version: context.sha, oidc_token: token},
     'Pages creation was not confirmed; reconcile the deployment before any retry.');
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(String(deployment?.id ?? '')) ||
-      !['https://gatherings.live/', 'https://gatherings.live', 'gatherings.live', 'gatherings.live/'].includes(deployment?.page_url)) {
+      !['https://ummahnear.com/', 'https://ummahnear.com', 'ummahnear.com', 'ummahnear.com/'].includes(deployment?.page_url)) {
     throw new Error('Invalid Pages creation response; reconcile the deployment before any retry.');
   }
   const deadline = now() + 600000;
@@ -59,7 +59,7 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     const result = await request('GET /repos/{owner}/{repo}/pages/deployments/{deployment_id}',
       {deployment_id: deployment.id}, 'Pages status unavailable; reconcile the deployment before any retry.', true);
     if (result?.status === 'succeed') {
-      core.setOutput('page_url', 'https://gatherings.live/');
+      core.setOutput('page_url', 'https://ummahnear.com/');
       return;
     }
     if (['deployment_failed', 'deployment_perms_error', 'deployment_content_failed',
