@@ -11,10 +11,12 @@ class CatalogTests(unittest.TestCase):
     def test_export_preserves_private_scope_and_hashes_national_shards(self):
         with tempfile.TemporaryDirectory() as folder:
             site=Path(folder)
+            cancellation={'key':'a'*64,'verified_at':'2026-12-01T12:00:00Z','expires_at':'2026-12-03T05:00:00Z'}
             rows=[dict(id='nj',source_id='s',organizer='Source',state='NJ',city='Somerset',kind='local',coords=[40.5,-74.5],title='A',start='2026-12-02'),dict(id='ca',source_id='s',organizer='Source',state='CA',city='Los Angeles',kind='local',coords=[34,-118],title='B',start='2026-12-02')]
-            (site/'events.json').write_text(json.dumps(dict(version=2,generated_at='2026-12-01T12:00:00Z',sources=[dict(id='s',status='ok',url='https://example.org')],events=rows)))
+            (site/'events.json').write_text(json.dumps(dict(version=2,generated_at='2026-12-01T12:00:00Z',sources=[dict(id='s',status='ok',url='https://example.org')],events=rows,cancellations=[cancellation])))
             index=export(site)
             self.assertEqual([r['id'] for r in json.loads((site/'events.json').read_text())['events']],['nj'])
+            self.assertEqual(json.loads((site/'events.json').read_text())['cancellations'],[cancellation])
             self.assertEqual(len(index['states']),2)
             for state in index['states']:
                 self.assertEqual(hashlib.sha256((site/state['url']).read_bytes()).hexdigest(),state['sha256'])

@@ -154,6 +154,17 @@ verification timestamp. Recognized empty calendars replace old snapshots; access
 errors retain only still-valid records. Cancellation and reschedule ambiguity cannot
 be overridden by stale JSON-LD. Unknown venue coordinates are null, not guessed.
 
+Clear official cancellations suppress matching copies across direct sources and
+discovery, including later outage fallbacks. Discovery requires one exact official
+`EventCancelled` object with matching title, dates, time and venue; conflicting
+reschedule wording stays pending. An explicit cancellation from an approved direct
+adapter is also accepted. The catalog retains at most 1,000 opaque cancellation
+keys (official host, event URL, dates and normalized title), verification times and
+end-of-event expiries. No event text or links are stored in those markers. The
+publisher requires a valid read of the live catalog to preserve that history;
+when unavailable it leaves the published catalog intact. Local fixture builds
+remain network-free. Cancellation does not make incomplete source coverage healthy.
+
 An organizer's presence is not approval: the public registry contains explicit
 approval state and dated expiry, with 90-day maximum review validity. Detailed
 review evidence remains outside the public checkout. Existing uncertain cases are

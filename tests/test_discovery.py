@@ -46,6 +46,68 @@ class DiscoveryTests(unittest.TestCase):
             withdrawn = build_catalog([d.SOURCE], lambda *_: [], [before], NOW + timedelta(hours=1))
             self.assertEqual(withdrawn['events'], [])
 
+    def test_verified_cancellation_suppresses_failed_direct_copy_and_survives_later_outage(self):
+        import cloud_discovery as cloud
+        event = dict(EVENT, url=EVENT['evidence_url'])
+        old = build_catalog([DIRECT], lambda *_: [event], [], NOW)
+        def unavailable(*_):
+            raise OSError('fixture unavailable')
+        def fetch(source, now):
+            return [] if source == d.SOURCE['id'] else unavailable()
+        with patch.object(cloud, 'reviewed_identity', return_value={'id': 'example'}), \
+             patch.object(cloud, 'CANCELLED_EVENTS', [event]), \
+             patch.object(cloud, 'REPORT', {'native_coverage': {'required': 2, 'successful': 1}}):
+            cancelled = build_catalog([DIRECT, d.SOURCE], fetch, [old], NOW + timedelta(hours=1))
+        self.assertEqual(cancelled['events'], [])
+        self.assertEqual([s['status'] for s in cancelled['sources']], ['error', 'partial'])
+        self.assertEqual(len(cancelled['cancellations']), 1)
+        self.assertEqual(set(cancelled['cancellations'][0]), {'key', 'verified_at', 'expires_at'})
+        # An older checked-in snapshot must not resurrect the event if the next
+        # discovery read fails, even though its original source timestamp ties.
+        with patch.object(cloud, 'CANCELLED_EVENTS', []):
+            later = build_catalog([DIRECT, d.SOURCE], unavailable, [old, cancelled], NOW + timedelta(days=1))
+        self.assertEqual(later['events'], [])
+        self.assertEqual(later['cancellations'], cancelled['cancellations'])
+        expired = build_catalog([DIRECT], unavailable, [old, later], NOW + timedelta(days=8))
+        self.assertEqual(expired['cancellations'], [])
+
+    def test_direct_cancellation_suppresses_discovery_copy_without_affecting_other_dates(self):
+        import cloud_discovery as cloud
+        event = dict(EVENT, url=EVENT['evidence_url'])
+        other = dict(event, id='different-day', start='2026-12-05', end='2026-12-05')
+        other_title = dict(event, id='different-title', title='A different program')
+        def fetch(source, now):
+            return [dict(event, status='cancelled')] if source == DIRECT['id'] else rows([event, other, other_title])
+        with patch.object(cloud, 'reviewed_identity', return_value={'id': 'example'}), \
+             patch.object(cloud, 'CANCELLED_EVENTS', []):
+            result = build_catalog([DIRECT, d.SOURCE], fetch, [], NOW)
+        self.assertEqual([(e['title'], e['start']) for e in result['events']],
+                         [('A different program', '2026-12-04'), ('Family Night', '2026-12-05')])
+        self.assertEqual(len(result['cancellations']), 1)
+        for changes in ({'url': 'https://tickets.example.org/event/42', 'evidence_url': 'https://tickets.example.org/event/42'},
+                        {'status': 'postponed'}):
+            with self.subTest(changes=changes), patch.object(cloud, 'reviewed_identity', return_value={'id': 'example'}):
+                rejected_row = dict(event, status='cancelled')
+                rejected_row.update(changes)
+                rejected = build_catalog([DIRECT], lambda *_: [rejected_row], [], NOW)
+                self.assertEqual(rejected['cancellations'], [])
+        with patch.object(cloud, 'reviewed_identity', return_value=None):
+            unapproved = build_catalog([DIRECT], lambda *_: [dict(event, status='cancelled')], [], NOW)
+        self.assertEqual(unapproved['cancellations'], [])
+
+    def test_cancellation_capacity_fails_closed_instead_of_publishing_invalid_history(self):
+        import cloud_discovery as cloud
+        history = {'cancellations': [{'key': f'{i:064x}', 'verified_at': VERIFIED,
+                                     'expires_at': (NOW + timedelta(days=1)).isoformat()}
+                                    for i in range(1000)]}
+        event = dict(EVENT, url=EVENT['evidence_url'], status='cancelled')
+        with patch.object(cloud, 'reviewed_identity', return_value={'id': 'example'}), \
+             self.assertRaisesRegex(ValueError, 'capacity'):
+            build_catalog([DIRECT], lambda *_: [event], [history], NOW)
+        second = {'cancellations': [dict(history['cancellations'][0], key='f'*64)]}
+        with self.assertRaisesRegex(ValueError, 'capacity'):
+            build_catalog([], lambda *_: [], [history, second], NOW)
+
     def test_preserves_identity_evidence_and_real_verification(self):
         event, = rows()
         built = build_catalog([d.SOURCE], lambda *_: [event], [], NOW)

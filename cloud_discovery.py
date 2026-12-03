@@ -34,6 +34,52 @@ FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'tit
 PART_FIELDS = (FIELDS - set(d.URL_FIELDS)) | {'website_host', 'identity_path', 'event_host', 'event_path'}
 REPORT = {}
 UNAVAILABLE_URLS = set()
+CANCELLED_EVENTS = []
+
+
+class VerifiedCancellation(ValueError):
+    """An exact official event explicitly cancelled, not ambiguous status text."""
+
+
+def confirmed_cancellation(body, item):
+    from listing_sources import structured_events
+    if (item['evidence_url'] == item['source_url']
+            or urlsplit(item['evidence_url']).hostname != urlsplit(item['source_url']).hostname):
+        return False
+    if (item['time'] == UNKNOWN_TIME
+            or re.search(r'\b(postponed|rescheduled)\b', plain(body), re.I)):
+        return False
+    try:
+        events = structured_events(body)
+    except (ValueError, TypeError):
+        return False
+    matches = []
+    for event in events:
+        try:
+            if clean_url(event.get('url', '')) != item['evidence_url']:
+                continue
+            if folded(str(event.get('name', ''))) != folded(item['title']):
+                return False
+            dates = []
+            for field in ('startDate', 'endDate'):
+                value = datetime.fromisoformat(event.get(field, event['startDate']).replace('Z', '+00:00'))
+                if not value.tzinfo:
+                    return False
+                local = value.astimezone(ZoneInfo(item['tz']))
+                if value.utcoffset() and value.utcoffset() != local.utcoffset():
+                    return False
+                dates.append(local.date().isoformat())
+            if dates != [item['start'], item['end']]:
+                return False  # Conflicting dates stay pending.
+            matches.append(event.get('eventStatus'))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return False
+    if matches != ['https://schema.org/EventCancelled']:
+        return False
+    try:
+        return structured_evidence(body, item, cancelled=True) is not None
+    except (ValueError, TypeError, KeyError):
+        return False
 
 
 def clean_url(value):
@@ -291,7 +337,7 @@ def normalize_candidate(item):
     return item
 
 
-def structured_evidence(body, item):
+def structured_evidence(body, item, cancelled=False):
     """Read the matching Event object, never unrelated JSON or another card."""
     from listing_sources import structured_events
     try:
@@ -306,7 +352,8 @@ def structured_evidence(body, item):
         if folded(str(event.get('name', ''))) != folded(item['title']):
             conflict = conflict or event_url == item['evidence_url']
             continue
-        if event.get('eventStatus', '').rsplit('/', 1)[-1] in ('EventCancelled', 'EventPostponed', 'EventRescheduled'):
+        status = event.get('eventStatus', '').rsplit('/', 1)[-1]
+        if status in ('EventCancelled', 'EventPostponed', 'EventRescheduled') and not (cancelled and status == 'EventCancelled'):
             raise ValueError('Possible cancellation or reschedule needs review')
         dates = []
         for key in ('startDate', 'endDate'):
@@ -334,11 +381,12 @@ def structured_evidence(body, item):
     if len(matches) != 1:
         raise ValueError('Conflicting structured event evidence')
     event, dates = matches[0]
-    if event.get('eventStatus', '').rsplit('/', 1)[-1] != 'EventScheduled':
+    if event.get('eventStatus', '').rsplit('/', 1)[-1] != ('EventCancelled' if cancelled else 'EventScheduled'):
         raise ValueError('Possible cancellation or reschedule needs review')
     description = plain(str(event.get('description', '')))
     status_text = plain(body) if len(events) == 1 else description
-    if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', description + ' ' + status_text, re.I):
+    conflicts = r'\b(postponed|rescheduled)\b' if cancelled else r'\b(cancelled|canceled|postponed|rescheduled)\b'
+    if re.search(conflicts, description + ' ' + status_text, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
     place = event.get('location', {})
     if not isinstance(place, dict):
@@ -403,6 +451,8 @@ def verify(item, now, fetch=read_page):
         if item['evidence_url'] not in approved_links:
             raise ValueError('Official website does not link to announcement')
     body = fetch(item['evidence_url'])
+    if confirmed_cancellation(body, item):
+        raise VerifiedCancellation('Official event explicitly cancelled')
     scoped = structured_evidence(body, item)
     evidence = plain(body)
     # Visible cancellation wording must not be overridden by stale JSON-LD.
@@ -450,6 +500,8 @@ def verify_text(item, evidence):
 
 
 def failure_reason(error):
+    if isinstance(error, VerifiedCancellation):
+        return 'verified_cancellation'
     if isinstance(error, HTTPError):
         return 'access_blocked' if error.code in (401, 403, 429) else 'source_unavailable'
     if not isinstance(error, ValueError):
@@ -494,6 +546,7 @@ def load(now):
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
     UNAVAILABLE_URLS.clear()
+    CANCELLED_EVENTS.clear()
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
@@ -522,6 +575,8 @@ def load(now):
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(check, (entry['candidate'] for entry in pending)))
     rows = [row for batch, _ in results for row in batch]
+    CANCELLED_EVENTS.extend(entry['candidate'] for entry, (_, reason) in zip(pending, results)
+                            if reason == 'verified_cancellation')
     transient = {'source_unavailable', 'access_blocked'}
     unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
     resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
