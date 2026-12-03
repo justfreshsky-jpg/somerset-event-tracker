@@ -9,9 +9,11 @@ No private records, credentials or account context belong in this repository.
 ## Public address
 
 The primary public address is https://ummahnear.com/. The existing GitHub Pages
-publisher and overnight workflow remain unchanged. Cloudflare Free redirects
-`gatherings.live` and `www.gatherings.live` to the corresponding HTTPS path and
-query on UmmahNear; keep those redirects for older links and public-feed consumers.
+publisher and overnight workflow remain unchanged. Namecheap BasicDNS points
+`gatherings.live` and `www.gatherings.live` to a dedicated Google Firebase Spark
+redirect that preserves the HTTPS path and query on UmmahNear. Cloudflare's old
+redirect remains temporarily available for cached DNS during migration; remove it
+only after the [continuity checks](hosting/README.md) pass.
 The private planner is not hosted on or exposed through either public domain.
 
 ## Source checks and publication
