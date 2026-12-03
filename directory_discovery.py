@@ -294,7 +294,9 @@ def inventory_files(result, now):
 
 def finish_files(value, files):
     raw = encoded(value)
-    if len(raw.encode()) > 80_000:
+    # Match the existing Workspace reader's bounded one-megabyte contract.
+    # The former 50-profile limit cannot hold the approved 500-profile batch.
+    if len(raw.encode()) > 1_000_000:
         raise ValueError('Directory manifest capacity exceeded')
     payload = encoded({'inventory': value['inventory'], 'batch': value['batch']})
     files.update({FILE: raw, MARKER: hashlib.sha256(raw.encode()).hexdigest() + '\n', 'directory-payload.json': payload})

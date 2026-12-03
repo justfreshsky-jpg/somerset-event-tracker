@@ -118,6 +118,25 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(manual['scheduled'], {})
         self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
 
+    def test_full_daily_batch_fits_existing_workspace_manifest_contract(self):
+        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 501)]
+        def read(url):
+            if url == q.SITEMAP:
+                return sitemap(urls)
+            if url == q.DOWNLOAD:
+                return archive()
+            return html(id=int(url.split('/mosques/')[1].split('-')[0]))
+        result = q.collect(0, NOW, read)
+        env, run = identity()
+        value, files = q.manifest({}, result, run, env, NOW)
+        self.assertEqual(len(value['batch']['candidates']), 500)
+        self.assertGreater(len(files[q.FILE].encode()), 80_000)
+        self.assertLessEqual(len(files[q.FILE].encode()), 1_000_000)
+        self.assertEqual(value['scheduled']['2026-12-03']['receipt_sha256'],
+                         hashlib.sha256(files['directory-payload.json'].encode()).hexdigest())
+        with self.assertRaises(ValueError):
+            q.finish_files({'inventory': {}, 'batch': 'x' * 1_000_000}, {})
+
     def test_initial_real_read_configuration_never_makes_an_automatic_or_manual_receipt(self):
         result = self.result(); result['cursor'] = 50
         initial, files = q.bootstrap(result, NOW)
