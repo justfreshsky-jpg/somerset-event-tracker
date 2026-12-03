@@ -40,8 +40,11 @@ class DiscoveryTests(unittest.TestCase):
             ('2026-12-02T08:30:00+00:00', '0 7 * * *', None),
             ('2026-12-02T07:15:00+00:00', '30 8 * * *', None),
         ]:
-            with self.subTest(instant=instant, schedule=schedule):
-                self.assertEqual(c.scheduled_day(datetime.fromisoformat(instant), schedule), expected)
+            parts = schedule.split()
+            padded = ' '.join([parts[0], parts[1].zfill(2), *parts[2:]])
+            for expression in (schedule, padded):
+                with self.subTest(instant=instant, schedule=expression):
+                    self.assertEqual(c.scheduled_day(datetime.fromisoformat(instant), expression), expected)
 
     def test_recovery_slot_matches_dst_and_requires_public_due(self):
         for stamp, schedule, expected in [
@@ -54,11 +57,15 @@ class DiscoveryTests(unittest.TestCase):
             ('2026-12-02T09:35:00+00:00', '5 9 * * *', None),
         ]:
             now = datetime.fromisoformat(stamp)
-            env = dict(ENV, SCHEDULE_EXPRESSION=schedule, PUBLIC_RECOVERY_DUE='true')
-            self.assertEqual(c.eligible_day(now, env), expected)
-            self.assertIsNone(c.eligible_day(now, dict(env, PUBLIC_RECOVERY_DUE='false')))
-            self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_EVENT_NAME='workflow_dispatch')))
-            self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_RUN_ATTEMPT='2')))
+            parts = schedule.split()
+            padded = ' '.join([parts[0], parts[1].zfill(2), *parts[2:]])
+            for expression in (schedule, padded):
+                with self.subTest(stamp=stamp, schedule=expression):
+                    env = dict(ENV, SCHEDULE_EXPRESSION=expression, PUBLIC_RECOVERY_DUE='true')
+                    self.assertEqual(c.eligible_day(now, env), expected)
+                    self.assertIsNone(c.eligible_day(now, dict(env, PUBLIC_RECOVERY_DUE='false')))
+                    self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_EVENT_NAME='workflow_dispatch')))
+                    self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_RUN_ATTEMPT='2')))
 
     def test_recovery_never_overwrites_an_existing_daily_receipt(self):
         recovery_run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')

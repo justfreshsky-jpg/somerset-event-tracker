@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import discovery as d
 from health_status import api_client, entry, instant, merge_status, publish_files
+from refresh_due import normalize_schedule
 
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 40, 80, 2_000_000
@@ -34,6 +35,7 @@ def target(day):
 
 
 def scheduled_day(now, schedule):
+    schedule = normalize_schedule(schedule)
     if schedule not in {'0 6 * * *', '0 7 * * *'} | RECOVERY_SLOTS:
         return None
     day = now.astimezone(EASTERN).date()
@@ -46,11 +48,12 @@ def scheduled_day(now, schedule):
 
 
 def eligible_day(now, env):
+    schedule = normalize_schedule(env.get('SCHEDULE_EXPRESSION'))
     if (env.get('GITHUB_EVENT_NAME') != 'schedule' or env.get('GITHUB_RUN_ATTEMPT') != '1'
-            or (env.get('SCHEDULE_EXPRESSION') in RECOVERY_SLOTS
+            or (schedule in RECOVERY_SLOTS
                 and env.get('PUBLIC_RECOVERY_DUE') != 'true')):
         return None
-    return scheduled_day(now, env.get('SCHEDULE_EXPRESSION'))
+    return scheduled_day(now, schedule)
 
 
 def seeds(now):

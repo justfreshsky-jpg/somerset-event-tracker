@@ -31,6 +31,16 @@ public recovery 04:05, private import approximately 04:40, destination verificat
 Provider timers are approximate. Actual cloud configuration must be verified
 separately; source tests alone do not establish unattended cloud execution.
 
+After missing native runs, the December 3 repair changes only the hour spelling
+of the six UTC cron entries (for example, `6` to `06`) under the active owner's
+linked commit identity. This follows GitHub's documented cron-change repair for
+[an enabled schedule that stopped running](https://docs.github.com/en/actions/how-tos/troubleshoot-workflows#scheduled-workflow-stopped-running).
+It preserves every time and the existing workflow identity. Both runtime gates
+accept only the six approved slots in either spelling. Actor/registration trouble
+is a repair hypothesis, not an established root cause; the previous re-enable and
+cron edit did not establish recovery. A successful source-push deployment cannot
+prove this repair worked. The next native scheduled receipts remain required.
+
 The existing public workflow uses six UTC candidates: two for discovery and four
 for publication across both DST seasons. Discovery's native original clock event
 owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
