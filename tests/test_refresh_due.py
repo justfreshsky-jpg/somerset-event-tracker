@@ -101,6 +101,38 @@ if __name__ == '__main__':
     unittest.main()
 
 class SeasonalCandidateTests(unittest.TestCase):
+    def test_padded_registration_preserves_all_six_slots_and_discovery_routing(self):
+        from pathlib import Path
+        import re
+        from refresh_due import normalize_schedule, SCHEDULES
+        source = (Path(__file__).parents[1]/'.github/workflows/pages.yml').read_text()
+        registered = re.findall(r"cron: '([^']+)'", source)
+        self.assertEqual(len(registered), 6)
+        self.assertEqual({normalize_schedule(value) for value in registered}, SCHEDULES)
+        for slot in ('0 06 * * *', '0 07 * * *', '0 6 * * *', '0 7 * * *'):
+            self.assertIn("github.event.schedule == '" + slot + "'", source)
+
+    def test_padded_hours_keep_publication_window_and_reject_other_schedules(self):
+        from refresh_due import in_refresh_window, normalize_schedule
+        for stamp, raw, expected in [
+            ('2026-12-03T08:40:00+00:00', '30 8 * * *', True),
+            ('2026-12-03T08:40:00+00:00', '30 7 * * *', False),
+            ('2027-03-14T07:40:00+00:00', '30 7 * * *', True),
+            ('2027-03-14T08:05:00+00:00', '5 8 * * *', True),
+            ('2027-11-07T09:05:00+00:00', '5 9 * * *', True),
+            ('2027-11-07T09:35:00+00:00', '5 9 * * *', False),
+        ]:
+            parts = raw.split()
+            padded = ' '.join([parts[0], parts[1].zfill(2), *parts[2:]])
+            for expression in (raw, padded):
+                with self.subTest(stamp=stamp, expression=expression):
+                    self.assertEqual(in_refresh_window(datetime.fromisoformat(stamp), expression), expected)
+        for invalid in ('', '0 006 * * *', '0 6,7 * * *', '30 09 * * *', '5 24 * * *',
+                        '0 06 * * 1', '0 06 * * * extra', ' 0 06 * * *'):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(normalize_schedule(invalid))
+                self.assertFalse(in_refresh_window(datetime.fromisoformat('2026-12-03T08:40:00+00:00'), invalid))
+
     def test_recovery_target_and_seasonal_extras(self):
         from refresh_due import in_refresh_window
         at=lambda s:datetime.fromisoformat(s)

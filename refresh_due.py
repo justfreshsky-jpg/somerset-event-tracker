@@ -4,12 +4,24 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import re
 from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 
 from health_status import api_client, entry, instant
 
 VIEWER = 'https://gatherings.live/'
+SCHEDULES = {'0 6 * * *', '0 7 * * *', '30 7 * * *', '30 8 * * *',
+             '5 8 * * *', '5 9 * * *'}
+
+
+def normalize_schedule(value):
+    """Accept only the existing six slots, with optional zero-padded hours."""
+    match = re.fullmatch(r'(0|5|30) 0?([6-9]) \* \* \*', value) if isinstance(value, str) else None
+    if not match:
+        return None
+    schedule = f'{match[1]} {match[2]} * * *'
+    return schedule if schedule in SCHEDULES else None
 
 
 def already_updated(status, now, read):
@@ -46,7 +58,10 @@ def read_public(name):
 
 def in_refresh_window(now, schedule=None):
     local = now.astimezone(ZoneInfo('America/New_York'))
-    if schedule:
+    if schedule is not None:
+        schedule = normalize_schedule(schedule)
+        if schedule is None:
+            return False
         # Only the UTC candidate matching the current Eastern season owns work.
         hour = int(schedule.split()[1])
         minute = int(schedule.split()[0])
@@ -59,7 +74,7 @@ def in_refresh_window(now, schedule=None):
 def main():
     refresh = True
     if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
-        if not in_refresh_window(datetime.now(timezone.utc), os.environ.get("SCHEDULE_EXPRESSION")):
+        if not in_refresh_window(datetime.now(timezone.utc), os.environ.get("SCHEDULE_EXPRESSION", '')):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 output.write('refresh=false\n')
             return
