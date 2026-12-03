@@ -32,3 +32,10 @@ test('offline real Census lookup preserves ZIP zeros and disambiguates city/stat
  assert.equal(N.lookup(data,'Springfield').length,0);
  assert.ok(N.lookup(data,'New York, NY').length);assert.equal(N.lookup(data,'nonsense, NJ').length,0);
 });
+
+test('state picker covers all 50 states and DC with actual bundled places',()=>{
+ const data=JSON.parse(fs.readFileSync('site/location-data.json'));
+ assert.equal(Object.keys(N.states).length,51);
+ assert.deepEqual([...new Set(data.cities.map(row=>row[1]))].sort(),Object.keys(N.states).sort());
+ for(const code of Object.keys(N.states)) assert.ok(data.cities.some(row=>row[1]===code && N.validCoords(row.slice(2))));
+});
