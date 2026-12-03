@@ -255,9 +255,12 @@ def validate_result(result):
     return result
 
 
-def proof(previous, run, env, now, result):
+def proof(previous, run, env, now, result, *, manual=False):
     day = eligible_day(instant(run['created_at']), env)
-    if not day:
+    if manual:
+        if env.get('GITHUB_EVENT_NAME') != 'workflow_dispatch' or env.get('GITHUB_RUN_ATTEMPT') != '1':
+            raise ValueError('Not original manual discovery')
+    elif not day:
         raise ValueError('Not original automatic discovery')
     validate_result(result)
     raw = json.dumps(result['batch'], sort_keys=True, separators=(',', ':')) + '\n'
@@ -268,12 +271,30 @@ def proof(previous, run, env, now, result):
     current = merge_status({}, run, verified_env, now)['latest_deployment']
     if previous and (previous.get('schema') != 1 or previous.get('stage') != 'discovery'):
         raise ValueError('Unexpected previous discovery schema')
+    latest_manual = entry(previous['latest_manual']) if previous.get('latest_manual') else None
+    if latest_manual and (latest_manual['event'] != 'workflow_dispatch' or latest_manual['attempt'] != '1'):
+        raise ValueError('Invalid manual discovery evidence')
+    if manual:
+        if instant(current['started_at']).astimezone(EASTERN).date() != now.astimezone(EASTERN).date():
+            raise ValueError('Manual discovery must complete on its Eastern date')
+        if latest_manual and (latest_manual['run_id'] == current['run_id']
+                              or instant(latest_manual['started_at']) >= instant(current['started_at'])):
+            raise ValueError('Manual discovery already recorded or superseded')
+        scheduled = {key: entry(value) for key, value in previous.get('scheduled', {}).items()}
+        if any(value['event'] != 'schedule' or value['attempt'] != '1' for value in scheduled.values()):
+            raise ValueError('Invalid original automatic evidence')
+        status = {'schema': 1, 'stage': 'discovery', 'updated_at': now.isoformat().replace('+00:00', 'Z'),
+                  'scheduled': scheduled, 'latest_manual': current}
+        return status, {'discovery.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n',
+                        'discovery-manual-batch.json': raw}
     cutoff = (now.astimezone(EASTERN).date() - timedelta(days=6)).isoformat()
     scheduled = {key: entry(value) for key, value in previous.get('scheduled', {}).items() if cutoff <= key <= day}
     if day in scheduled:
         raise ValueError('Automatic discovery already recorded')
     scheduled[day] = current
     status = {'schema': 1, 'stage': 'discovery', 'updated_at': now.isoformat().replace('+00:00', 'Z'), 'scheduled': scheduled}
+    if latest_manual:
+        status['latest_manual'] = latest_manual
     return status, {'discovery.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n', 'discovery-batch.json': raw}
 
 
@@ -292,14 +313,15 @@ def main():
     env = os.environ
     now = datetime.now(timezone.utc)
     day = eligible_day(now, env)
-    if not day:
+    manual = env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    if not day and not manual:
         print('Discovery not due for this clock event.')
         return
     api = api_client(env['GITHUB_TOKEN'])
     run = api('GET', '/actions/runs/' + env['GITHUB_RUN_ID'] + '/attempts/1')
     # Validate native identity before any organizer network request.
     proof({}, run, env, now, {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
-                            'coverage': {'required': 1, 'successful': 0}})
+                            'coverage': {'required': 1, 'successful': 0}}, manual=manual)
     try:
         previous = api('GET', '/contents/discovery.json?ref=health-status')
         previous = json.loads(base64.b64decode(previous['content']))
@@ -307,7 +329,10 @@ def main():
         if error.status != 404:
             raise
         previous = {}
-    if day in previous.get('scheduled', {}):
+    if manual and previous.get('latest_manual', {}).get('run_id') == env['GITHUB_RUN_ID']:
+        print('This original manual discovery is already recorded.')
+        return
+    if not manual and day in previous.get('scheduled', {}):
         print('Original automatic discovery is already recorded.')
         return
     load_approval_state(now)
@@ -322,14 +347,14 @@ def main():
             result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': ['access_blocked']},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
     result = include_identity_roles(result, now)
-    publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result),
-                  'Record automatic public discovery')
-    print('Automatic discovery receipt saved.')
+    publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result, manual=manual),
+                  'Record manual public discovery' if manual else 'Record automatic public discovery')
+    print('Manual discovery receipt saved.' if manual else 'Automatic discovery receipt saved.')
 
 
 if __name__ == '__main__':
     try:
         main()
     except Exception:
-        print('Automatic discovery failed; inspect the workflow status.', file=sys.stderr)
+        print('Public discovery failed; inspect the workflow status.', file=sys.stderr)
         sys.exit(1)

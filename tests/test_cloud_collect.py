@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 import cloud_collect as c
 import cloud_discovery as intake
@@ -28,6 +29,109 @@ RESULT = {'batch': BATCH, 'coverage': {'required': 25, 'successful': 25}}
 
 
 class DiscoveryTests(unittest.TestCase):
+    def manual_fixture(self):
+        env = dict(ENV, GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='')
+        run = dict(RUN, id=322, event='workflow_dispatch', created_at='2026-12-02T14:00:00Z',
+                   run_started_at='2026-12-02T14:01:00Z')
+        now = datetime(2026, 12, 2, 14, 10, tzinfo=UTC)
+        result = deepcopy(RESULT)
+        result['batch']['candidates'] = [{'source_url':'https://example.org/', 'url':'https://example.org/events'}]
+        return env, run, now, result
+
+    def test_manual_proof_leaves_scheduled_evidence_and_batch_untouched(self):
+        scheduled, automatic_files = c.proof({}, RUN, ENV, NOW, RESULT)
+        env, run, now, result = self.manual_fixture()
+        manual, files = c.proof(scheduled, run, env, now, result, manual=True)
+        self.assertEqual(manual['scheduled'], scheduled['scheduled'])
+        self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
+        self.assertEqual(manual['latest_manual']['run_id'], '322')
+        self.assertEqual(set(files), {'discovery.json', 'discovery-manual-batch.json'})
+        self.assertNotIn('discovery-batch.json', files)
+        self.assertEqual(manual['latest_manual']['receipt_sha256'], hashlib.sha256(files['discovery-manual-batch.json'].encode()).hexdigest())
+        with self.assertRaisesRegex(ValueError, 'already recorded'):
+            c.proof(manual, run, env, now, result, manual=True)
+        # The existing atomic writer preserves every file absent from its update.
+        combined = dict(automatic_files, **files)
+        requested = []
+        def read(url):
+            name=urlsplit(url).path.rsplit('/',1)[-1]; requested.append(url); return combined[name]
+        self.assertEqual(len(intake.native_intake(now, read, env)[0]), 1)
+        self.assertEqual(requested, [intake.NATIVE_BASE+'discovery.json?run=322', intake.NATIVE_BASE+'discovery-manual-batch.json?run=322'])
+        for event in ('schedule', 'push'):
+            requested.clear()
+            self.assertEqual(intake.native_intake(now, read, dict(ENV, GITHUB_EVENT_NAME=event))[0], [])
+            self.assertEqual(requested, [intake.NATIVE_BASE+'discovery.json', intake.NATIVE_BASE+'discovery-batch.json'])
+
+    def test_manual_proof_rejects_wrong_api_identity_or_rerun(self):
+        env, run, now, result = self.manual_fixture()
+        for changed_env in (dict(env,GITHUB_RUN_ATTEMPT='2'), dict(env,GITHUB_SHA='b'*40),
+                            dict(env,GITHUB_EVENT_NAME='schedule'), dict(env,GITHUB_REF='refs/heads/feature'),
+                            dict(env,GITHUB_REPOSITORY='other/repo')):
+            with self.subTest(env=changed_env), self.assertRaises(ValueError):
+                c.proof({},run,changed_env,now,result,manual=True)
+        with self.assertRaises(ValueError):
+            c.proof({},dict(run,event='schedule'),env,now,result,manual=True)
+        with self.assertRaises(ValueError):
+            c.proof({},run,env,datetime(2026,12,3,6,tzinfo=UTC),result,manual=True)
+
+    def test_manual_consumer_rejects_replay_and_never_repairs_automatic_proof(self):
+        env, run, now, result = self.manual_fixture()
+        status, files = c.proof({},run,env,now,result,manual=True)
+        def read(url): return files[urlsplit(url).path.rsplit('/',1)[-1]]
+        for changes in ({'GITHUB_RUN_ID':'323'}, {'GITHUB_RUN_ATTEMPT':'2'}, {'GITHUB_SHA':'b'*40},
+                        {'GITHUB_REF':'refs/heads/feature'}, {'GITHUB_REPOSITORY':'other/repo'},
+                        {'GITHUB_EVENT_NAME':'schedule'}, {'GITHUB_EVENT_NAME':'push'}):
+            with self.subTest(changes=changes), self.assertRaises((ValueError,KeyError)):
+                intake.native_intake(now,read,dict(env,**changes))
+        bad=dict(files,**{'discovery-manual-batch.json':files['discovery-manual-batch.json']+' '})
+        with self.assertRaisesRegex(ValueError,'mismatch'):
+            intake.native_intake(now,lambda url:bad[urlsplit(url).path.rsplit('/',1)[-1]],env)
+        for changes in ({'event':'schedule'}, {'outcome':'failure'}, {'started_at':'2026-12-01T14:01:00Z'}):
+            altered=deepcopy(status); altered['latest_manual'].update(changes)
+            bad=dict(files,**{'discovery.json':json.dumps(altered)})
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                intake.native_intake(now,lambda url:bad[urlsplit(url).path.rsplit('/',1)[-1]],env)
+        for run_id in ('', '0', '322&other=1', '9'*21, None):
+            with self.subTest(run_id=run_id), self.assertRaisesRegex(ValueError,'run ID'):
+                intake.native_intake(now,lambda url:self.fail('Invalid ID must not reach the network'),dict(env,GITHUB_RUN_ID=run_id))
+
+    def test_next_automatic_proof_preserves_separate_manual_record(self):
+        env, run, _, result = self.manual_fixture()
+        run=dict(run,created_at='2026-12-02T06:00:00Z',run_started_at='2026-12-02T06:01:00Z')
+        manual, _=c.proof({},run,env,datetime(2026,12,2,6,10,tzinfo=UTC),result,manual=True)
+        automatic, files=c.proof(manual,RUN,ENV,NOW,RESULT)
+        self.assertEqual(automatic['latest_manual'],manual['latest_manual'])
+        self.assertEqual(automatic['scheduled']['2026-12-02']['event'],'schedule')
+        self.assertEqual(set(files),{'discovery.json','discovery-batch.json'})
+
+    def test_manual_main_checks_api_then_collects_once_without_real_writes(self):
+        env, run, now, result = self.manual_fixture()
+        env=dict(env,GITHUB_TOKEN='fixture')
+        saved,_=c.proof({},run,env,now,result,manual=True)
+        class Clock(datetime):
+            @classmethod
+            def now(cls,tz=None): return now
+        for previous in (None,saved):
+            def api(method,path,payload=None):
+                if path.startswith('/actions/'):return run
+                if previous is None:raise ApiError(404)
+                return {'content':base64.b64encode(json.dumps(previous).encode()).decode()}
+            def child(args,**kwargs):Path(args[3]).write_text(json.dumps(result))
+            updates=[]
+            def publisher(api,path,update,message):updates.append(update(previous or {}))
+            with patch.dict(os.environ,env,clear=True), patch.object(c.sys,'argv',['cloud_collect.py']), \
+                 patch.object(c,'datetime',Clock), patch.object(c,'api_client',return_value=api), \
+                 patch.object(c,'load_approval_state'), patch.object(c,'seeds',return_value=['https://example.org/']), \
+                 patch.object(c,'include_identity_roles',side_effect=lambda result,now:result), \
+                 patch.object(c.subprocess,'run',side_effect=child) as collect, \
+                 patch.object(c,'publish_files',side_effect=publisher) as publish:
+                c.main()
+            self.assertEqual(collect.call_count,1 if previous is None else 0)
+            self.assertEqual(publish.call_count,collect.call_count)
+            if updates:
+                self.assertEqual(updates[0][0]['scheduled'],{})
+                self.assertEqual(set(updates[0][1]),{'discovery.json','discovery-manual-batch.json'})
+
     def test_dst_targets_and_wrong_season_candidate(self):
         for instant, schedule, expected in [
             ('2027-03-13T07:10:00+00:00', '0 7 * * *', '2027-03-13'),
@@ -344,17 +448,17 @@ class DiscoveryTests(unittest.TestCase):
         status, files = c.proof({}, RUN, ENV, NOW, RESULT)
         def read(url):
             return files[url.rsplit('/', 1)[-1]]
-        self.assertEqual(intake.native_intake(NOW, read)[0], [])
+        self.assertEqual(intake.native_intake(NOW, read, ENV)[0], [])
         bad = dict(files, **{'discovery-batch.json': files['discovery-batch.json'] + ' '})
         with self.assertRaisesRegex(ValueError, 'mismatch'):
-            intake.native_intake(NOW, lambda url: bad[url.rsplit('/', 1)[-1]])
+            intake.native_intake(NOW, lambda url: bad[url.rsplit('/', 1)[-1]], ENV)
         with self.assertRaises((ValueError, KeyError)):
-            intake.native_intake(datetime(2026, 12, 3, 8, tzinfo=UTC), read)
+            intake.native_intake(datetime(2026, 12, 3, 8, tzinfo=UTC), read, ENV)
         current = status['scheduled']['2026-12-02']
         current['attempt'] = '2'
         files['discovery.json'] = json.dumps(status)
         with self.assertRaises(ValueError):
-            intake.native_intake(NOW, read)
+            intake.native_intake(NOW, read, ENV)
 
     def test_atomic_status_update_preserves_other_stage_files(self):
         calls = []

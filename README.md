@@ -58,7 +58,7 @@ index role uses its existing official connected event feed; the publisher still
 verifies that feed independently. An empty connected feed is a valid empty scan.
 
 Discovery atomically saves `discovery.json` and `discovery-batch.json` on the existing
-`health-status` branch. The public receipt writer preserves these files. The publisher
+`health-status` branch. The public receipt writer preserves these files. The automatic publisher
 requires today's original automatic proof and exact batch hash; a missing new batch
 cannot fall back silently to the retired CSV. During initial cutover, a push may
 report missing discovery until the first genuine native 02:00 run. Turn off Studio's
@@ -67,6 +67,16 @@ this receipt. If the 02:00 clock event is missed, the existing conditional 04:05
 public recovery first collects only a missing current-day discovery receipt, then
 publishes. Existing partial or successful receipts are never replaced. No new
 clock event, timer or schedule owner is added. No manual seed or publisher retry establishes unattended success.
+
+An owner-authorized `workflow_dispatch` on `main` may run fresh discovery and
+publication immediately. The collector verifies the actual original attempt with
+GitHub before reading organizers. It saves `latest_manual` in `discovery.json` and
+a separate `discovery-manual-batch.json`; it does not replace scheduled entries or
+the automatic batch. Only the same manual workflow run, attempt and source commit
+may consume that batch. Pushes and scheduled publishers continue to require the
+automatic batch. A later automatic collection preserves the separate manual
+record. Public deployment receipts keep `event: workflow_dispatch`, and monitoring
+still reports missing automatic evidence until an actual scheduled run succeeds.
 
 ISNA currently serves its public application shell at `/robots.txt`. A reviewed
 exception accepts only that exact response at `https://isna.net/robots.txt`, pinned
