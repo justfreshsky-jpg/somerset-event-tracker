@@ -75,3 +75,6 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 
 .map-address{display:block;min-height:52px;padding-block:6px;color:var(--green);text-decoration:underline;text-underline-offset:4px;border-radius:4px;overflow-wrap:anywhere}
 .map-label{display:block;margin-top:6px;font-size:1rem;font-weight:700}
+
+/* Keep the brand readable and directionally stable in all four languages. */
+.brand-copy{display:flex;flex-direction:column;gap:3px;min-width:0}.brand-name{font-size:1.4rem;font-weight:800;line-height:1.2}.brand-description{font-size:.9rem;line-height:1.4;font-weight:600}.brand-mark{flex-shrink:0}

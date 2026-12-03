@@ -57,3 +57,12 @@ test('retry and independent scope wording are available in all four languages',(
   }
  }
 });
+
+
+test('UmmahNear brand keeps each selected-language calendar title',()=>{
+ const titles={en:'Muslim Community Calendar',tr:'Müslüman Topluluğu Takvimi',ar:'تقويم المجتمع المسلم',ur:'مسلم برادری کا کیلنڈر'};
+ for(const [lang,title] of Object.entries(titles)) {
+  const {document}=load(lang);
+  assert.equal(document.title,'UmmahNear · '+title);
+ }
+});
