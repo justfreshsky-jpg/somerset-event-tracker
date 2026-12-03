@@ -11,7 +11,7 @@ from urllib.request import urlopen
 from health_status import api_client, entry, instant
 from workspace_clock import automatic, prepare, AUTOMATIC_EVENTS
 
-VIEWER = 'https://gatherings.live/'
+VIEWER = 'https://ummahnear.com/'
 SCHEDULES = {'0 6 * * *', '0 7 * * *', '30 7 * * *', '30 8 * * *',
              '5 8 * * *', '5 9 * * *'}
 

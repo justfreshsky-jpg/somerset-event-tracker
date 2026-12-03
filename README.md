@@ -1,10 +1,18 @@
-# Community event tracker
+# UmmahNear Muslim Community Calendar
 
 A free, anonymous event finder with Central Jersey as the default audience.
 Reviewed mosque programs and Friday schedules share a public pipeline with ISNA/ICNA
 gatherings and online programs. Coverage is selected and growing, not a census.
 The private family planner consumes a compatible public projection in one direction.
 No private records, credentials or account context belong in this repository.
+
+## Public address
+
+The primary public address is https://ummahnear.com/. The existing GitHub Pages
+publisher and overnight workflow remain unchanged. Cloudflare Free redirects
+`gatherings.live` and `www.gatherings.live` to the corresponding HTTPS path and
+query on UmmahNear; keep those redirects for older links and public-feed consumers.
+The private planner is not hosted on or exposed through either public domain.
 
 ## Source checks and publication
 

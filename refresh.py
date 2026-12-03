@@ -15,7 +15,7 @@ from organizer_exclusions import excluded
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "site/events.json"
-LIVE_CATALOG = "https://gatherings.live/events.json"
+LIVE_CATALOG = "https://ummahnear.com/events.json"
 KINDS = {"local", "regional", "national", "online", "jummah"}
 STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 
