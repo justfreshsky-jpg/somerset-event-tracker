@@ -33,7 +33,7 @@ def instant(value):
 
 
 def known(profiles):
-    identities = {p['id']: p for p in profiles if p.get('approval_state') == 'approved'}
+    identities = {p['id']: p for p in profiles if p.get('approval_state') == 'approved' and not p.get('_directory_profile')}
     if not 0 < len(identities) <= 25:
         raise ValueError('Approval inventory requires review')
     return identities
@@ -64,7 +64,9 @@ def records(values, profiles, now):
 
 
 def snapshot(value, profiles, now):
-    if not isinstance(value, dict) or set(value) != {'version', 'kind', 'automatic_run', 'approvals'} or type(value['version']) is not int or value['version'] != 1 or value['kind'] != KIND:
+    version = value.get('version') if isinstance(value, dict) else None
+    fields = {'version', 'kind', 'automatic_run', 'approvals'} | ({'new_organizers'} if version == 2 else set())
+    if not isinstance(value, dict) or set(value) != fields or type(version) is not int or version not in (1, 2) or value['kind'] != KIND:
         raise ValueError('Unexpected owner approval snapshot')
     run = value['automatic_run']
     if not isinstance(run, dict) or set(run) != RUN_FIELDS:
@@ -76,8 +78,12 @@ def snapshot(value, profiles, now):
             or abs(int(run['id'].split('-')[0]) - int(started.timestamp() * 1000)) > 1000):
         raise ValueError('Invalid owner automatic attestation')
     approved = records(value['approvals'], profiles, completed)
-    return {'version': 1, 'kind': KIND, 'automatic_run': dict(run),
-            'approvals': [approved[key] for key in sorted(approved)]}
+    result = {'version': version, 'kind': KIND, 'automatic_run': dict(run),
+              'approvals': [approved[key] for key in sorted(approved)]}
+    if version == 2:
+        import dynamic_organizers
+        result['new_organizers'] = dynamic_organizers.validate(value['new_organizers'], profiles, completed)
+    return result
 
 
 def intake(body, profiles, now):
@@ -110,7 +116,9 @@ def initial(profiles):
 
 
 def state(value, profiles, now):
-    if not isinstance(value, dict) or set(value) != {'version', 'kind', 'latest_snapshot_at', 'approvals', 'transport'} or type(value['version']) is not int or value['version'] != 1 or value['kind'] != 'organizer-approval-state':
+    version = value.get('version') if isinstance(value, dict) else None
+    fields = {'version', 'kind', 'latest_snapshot_at', 'approvals', 'transport'} | ({'new_organizers', 'new_organizer_holds'} if version == 2 else set())
+    if not isinstance(value, dict) or set(value) != fields or type(version) is not int or version not in (1, 2) or value['kind'] != 'organizer-approval-state':
         raise ValueError('Unexpected durable approval state')
     latest = value['latest_snapshot_at']
     if latest is not None and instant(latest) > now:
@@ -123,7 +131,16 @@ def state(value, profiles, now):
     approved = records(value['approvals'], profiles, now)
     if latest is None and any(p['state'] != 'unavailable' or p['verified_at'] is not None for p in approved.values()):
         raise ValueError('Uninitialized approval state contains observations')
-    return dict(value, approvals=[approved[key] for key in sorted(approved)])
+    result = dict(value, approvals=[approved[key] for key in sorted(approved)])
+    if version == 2:
+        import dynamic_organizers
+        result['new_organizers'] = dynamic_organizers.validate(value['new_organizers'], profiles, now)
+        holds = value['new_organizer_holds']
+        if not isinstance(holds, list) or len(holds) != len(set(holds)) or not set(holds) <= {p['id'] for p in result['new_organizers']}:
+            raise ValueError('Unexpected new organizer hold')
+        if latest is None and result['new_organizers']:
+            raise ValueError('New organizer has no native private snapshot')
+    return result
 
 
 def merge(previous, incoming, profiles, now):
@@ -147,7 +164,16 @@ def merge(previous, incoming, profiles, now):
             if instant(current['verified_at']) < floor:
                 raise ValueError('Approval verification moved backwards')
             saved[current['organizer_id']] = current
-    return dict(previous, latest_snapshot_at=completed, approvals=[saved[key] for key in sorted(saved)])
+    result = dict(previous, latest_snapshot_at=completed, approvals=[saved[key] for key in sorted(saved)])
+    if incoming['version'] == 2:
+        import dynamic_organizers
+        prior, current = previous.get('new_organizers', []), incoming['new_organizers']
+        # A complete current snapshot omits held/retired identities. Keep their
+        # minimal identity and sticky hold so later rows cannot resurrect them.
+        holds = set(previous.get('new_organizer_holds', [])) | ({p['id'] for p in prior} - {p['id'] for p in current})
+        combined = dynamic_organizers.merge(prior, current)
+        result.update(version=2, new_organizers=dynamic_organizers.validate(combined, profiles, now), new_organizer_holds=sorted(holds))
+    return result
 
 
 def encoded(value):
@@ -202,7 +228,21 @@ def apply(saved, reviewed, now):
 def install_remote(now):
     from health_status import api_client
     reviewed = profiles()
-    return apply(load(api_client(os.environ['GITHUB_TOKEN']), reviewed, now), reviewed, now)
+    saved = apply(load(api_client(os.environ['GITHUB_TOKEN']), reviewed, now), reviewed, now)
+    install_new_profiles(saved, now)
+    return saved
+
+
+def install_new_profiles(saved, now):
+    """Install only the private producer's validated minimal grants in memory."""
+    import dynamic_organizers
+    from mosque_affiliations import REGISTRY
+    checked = state(saved, profiles(), now)
+    additions = dynamic_organizers.profiles(checked.get('new_organizers', []))
+    held = set(checked.get('new_organizer_holds', []))
+    for profile in additions:
+        profile['_approval_hold'] = profile['id'] in held
+    REGISTRY['mosques'][:] = [p for p in REGISTRY['mosques'] if not p.get('_directory_profile')] + additions
 
 
 def sync(api, read_intake, reviewed, now):

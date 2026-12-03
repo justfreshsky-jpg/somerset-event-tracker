@@ -19,7 +19,7 @@ class MosqueScopeTests(unittest.TestCase):
             {'source_id': 'nbic', 'affiliation_url': 'https://www.zabihah.com/',
              'affiliation_label': 'Sunni (Traditional)'}]}
         m.apply(catalog)
-        self.assertEqual(catalog, {'events': [{'source_id': 'nbic', 'organizer_id': 'nbic'}], 'organizer_holds': []})
+        self.assertEqual(catalog, {'events': [{'source_id': 'nbic', 'organizer_id': 'nbic'}], 'community_organizers': [], 'organizer_holds': []})
 
     def test_discovery_diagnostics_do_not_publish_affiliation_review_counts(self):
         catalog = {'events': [], 'discovery': {

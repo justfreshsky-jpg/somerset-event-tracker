@@ -1,0 +1,153 @@
+import copy
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import cloud_collect
+import cloud_discovery
+import dynamic_organizers as n
+import mosque_affiliations as m
+import organizer_approvals as a
+
+NOW = datetime(2026, 12, 3, 10, 10, tzinfo=timezone.utc)
+START = datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc)
+
+
+def iso(value):
+    return value.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+def profile():
+    return dict(id='directory-' + 'a' * 20, official_host='example.org', name='Example Mosque',
+                address='123 Main Street, Philadelphia, PA 19104', city='Philadelphia', state='PA',
+                coords=[39.95, -75.16], tz='America/New_York',
+                source_urls=['https://example.org/', 'https://example.org/events'],
+                reviewed_at=iso(START), expires_at=iso(START + timedelta(days=90)), evidence_revision='b' * 64)
+
+
+class DynamicOrganizerTests(unittest.TestCase):
+    def setUp(self):
+        self.reviewed = copy.deepcopy(m.REGISTRY['mosques'] + m.ORGANIZERS)
+        self.seed = a.initial(self.reviewed)
+
+    def snapshot(self, new=None):
+        return dict(version=2, kind=a.KIND, automatic_run=dict(id=str(int(START.timestamp()*1000))+'-123',
+                    trigger_source=a.TRIGGER, started_at=iso(START), completed_at=iso(START + timedelta(seconds=30))),
+                    approvals=copy.deepcopy(self.seed['approvals']), new_organizers=[profile()] if new is None else new)
+
+    def test_native_private_snapshot_installs_new_identity_without_changing_baseline25(self):
+        incoming = a.snapshot(self.snapshot(), self.reviewed, NOW)
+        saved = a.merge(self.seed, incoming, self.reviewed, NOW)
+        self.assertEqual(saved['version'], 2)
+        self.assertEqual(len(saved['approvals']), 25)
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)):
+            a.install_new_profiles(saved, NOW)
+            found = next(p for p in m.REGISTRY['mosques'] if p['id'] == profile()['id'])
+            self.assertTrue(m.approved(found, NOW))
+            self.assertEqual(m.evidence({'source_id': 'daily-discovery', 'source_url': 'https://example.org/events'}, NOW), found['id'])
+            self.assertIn('https://example.org/events', cloud_collect.seeds(NOW))
+            self.assertEqual(cloud_collect.identity_roles(NOW)['required'], 26)
+            self.assertEqual(len(a.known(a.profiles())), 25)
+
+    def test_omission_is_a_sticky_hold_and_legacy_or_unavailable_cannot_renew(self):
+        saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
+        held = a.merge(saved, self.snapshot([]), self.reviewed, NOW)
+        restored = a.merge(held, self.snapshot(), self.reviewed, NOW)
+        self.assertEqual(restored['new_organizer_holds'], [profile()['id']])
+        legacy = self.snapshot(); legacy.pop('new_organizers'); legacy['version'] = 1
+        self.assertEqual(a.merge(held, legacy, self.reviewed, NOW)['new_organizers'], held['new_organizers'])
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)):
+            a.install_new_profiles(restored, NOW)
+            found = next(p for p in m.REGISTRY['mosques'] if p['id'] == profile()['id'])
+            self.assertFalse(m.approved(found, NOW))
+            self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
+            self.assertEqual(cloud_collect.identity_roles(NOW)['required'], 26)
+
+    def test_identity_changes_conflicts_private_fields_and_capacity_fail_closed(self):
+        for change in [dict(official_host='nbic.org', source_urls=['https://nbic.org/']),
+                       dict(official_host='facebook.com', source_urls=['https://facebook.com/']),
+                       dict(source_urls=['https://other.org/events']), dict(coords=[0, 0]),
+                       dict(private_reason='not public'), dict(expires_at='2027-12-03T00:00:00Z'),
+                       dict(id='new-name'), dict(tz='Europe/London')]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                n.validate([{**profile(), **change}], self.reviewed, NOW)
+        saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
+        changed = self.snapshot(); changed['new_organizers'][0]['address'] = '456 Main Street'
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            a.merge(saved, changed, self.reviewed, NOW)
+        with self.assertRaises(ValueError):
+            n.validate([profile()] * 11, self.reviewed, NOW)
+        with self.assertRaises(ValueError):
+            n.validate([profile(), dict(profile(), id='directory-'+'c'*20)], self.reviewed, NOW)
+
+    def test_new_expiry_is_preserved_and_holds_export_no_review_reason(self):
+        saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
+        future = START + timedelta(days=91)
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)):
+            a.install_new_profiles(saved, future)
+            found = next(p for p in m.REGISTRY['mosques'] if p['id'] == profile()['id'])
+            self.assertFalse(m.approved(found, future))
+            result = m.apply({'events': []}, future)
+            held = next(p for p in result['organizer_holds'] if p['organizer_id'] == found['id'])
+            self.assertEqual(set(held), {'organizer_id', 'source_ids', 'official_host'})
+
+    def test_new_official_event_gets_verified_coords_and_separate_state_catalog(self):
+        p = n.profiles([profile()])[0]
+        data = {'@type': 'Event', 'name': 'Family Gathering', 'url': 'https://example.org/family',
+                'startDate': '2026-12-10T19:00:00-05:00', 'endDate': '2026-12-10T20:00:00-05:00',
+                'eventStatus': 'https://schema.org/EventScheduled', 'location': {'@type': 'Place',
+                'name': 'Example Mosque', 'address': {'streetAddress': '123 Main Street',
+                'addressLocality': 'Philadelphia', 'addressRegion': 'PA', 'addressCountry': 'US'}}}
+        body = '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+        fetch = lambda url: body if url.endswith('/family') else '<main>Example Mosque 123 Main Street Philadelphia PA</main>'
+        with patch.object(m, 'REGISTRY', {'mosques': [p]}), patch.object(m, 'ORGANIZERS', []):
+            candidate = cloud_discovery.structured_candidates({'source_url': 'https://example.org/', 'url': data['url']}, fetch, NOW)[0]
+            self.assertEqual(candidate['venue'], '123 Main Street')
+            event = cloud_discovery.verify(candidate, NOW, fetch)[0]
+            self.assertEqual(event['coords'], p['coords'])
+            catalog = m.apply({'events': [dict(event, source_id='daily-discovery')]}, NOW)
+            self.assertEqual(catalog['events'][0]['organizer_id'], p['id'])
+            import catalog_export
+            with TemporaryDirectory() as folder:
+                site = Path(folder)
+                (site/'events.json').write_text(json.dumps(dict(version=2, generated_at=iso(NOW), events=catalog['events'], sources=[{'id':'daily-discovery', 'status':'ok'}])))
+                index = catalog_export.export(site)
+                self.assertEqual(index['states'][0]['state'], 'PA')
+                self.assertEqual(json.loads((site/'events.json').read_text())['events'], [])
+        moved = copy.deepcopy(data); moved['location']['address']['streetAddress'] = '987 Other Street'
+        # No invented coordinates for a different event venue.
+        moved_body = '<script type="application/ld+json">' + json.dumps(moved) + '</script>'
+        self.assertIsNone(cloud_discovery.official_coordinates(moved_body, candidate, p))
+        moved['location']['geo'] = {'latitude': 39.96, 'longitude': -75.17}
+        moved_body = '<script type="application/ld+json">' + json.dumps(moved) + '</script>'
+        self.assertEqual(cloud_discovery.official_coordinates(moved_body, candidate, p), [39.96, -75.17])
+
+    def test_roster_accepts_only_aliases_of_approved_identities(self):
+        entries = [{'id':'mcgp-events'}, {'id':'mcnj-website'}, {'id':'alwali-events'}, {'id':'unknown'}]
+        self.assertEqual(m.approved_roster(entries, NOW), entries[:3])
+
+    def test_nui_projection_keeps_local_identity_holds_but_excludes_nonlocal_holds(self):
+        local = dict(profile(), id='directory-'+'d'*20, official_host='local.example.org', city='Edison', state='NJ',
+                     address='123 Main Street, Edison, NJ', source_urls=['https://local.example.org/'])
+        national = profile()
+        profiles = n.profiles([local, national])
+        for p in profiles:
+            p['_approval_hold'] = True
+        with patch.object(m, 'REGISTRY', {'mosques': profiles}), patch.object(m, 'ORGANIZERS', []):
+            catalog = m.apply({'version':2, 'generated_at':iso(NOW), 'events':[], 'sources':[]}, NOW)
+            self.assertEqual(catalog['community_organizers'], [{'id':local['id'], 'official_host':local['official_host'], 'source_ids':[]}])
+            self.assertEqual(len(catalog['organizer_holds']), 2)
+            import catalog_export
+            with TemporaryDirectory() as folder:
+                site = Path(folder)
+                (site/'events.json').write_text(json.dumps(catalog))
+                catalog_export.export(site)
+                public = json.loads((site/'events.json').read_text())
+                self.assertEqual([h['organizer_id'] for h in public['organizer_holds']], [local['id']])
+
+
+if __name__ == '__main__':
+    unittest.main()
