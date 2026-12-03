@@ -223,7 +223,7 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn('needs: due', discovery)
         self.assertIn("needs.due.outputs.refresh == 'true'", discovery)
         self.assertIn('PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}', discovery)
-        self.assertIn('needs: [verify, discover]', publication)
+        self.assertIn('needs: [due, verify, discover]', publication)
         self.assertIn("!cancelled() && needs.verify.result == 'success'", publication)
         self.assertNotIn('contents: write', publication)
         self.assertEqual(workflow.count('cron:'),6)
@@ -237,7 +237,7 @@ class DiscoveryTests(unittest.TestCase):
         result = c.collect(urls, scan)
         c.validate_result(result)
         self.assertEqual(result['coverage'], {'required': 40, 'successful': 39})
-        self.assertEqual(len(result['batch']['candidates']), 80)
+        self.assertEqual(len(result['batch']['candidates']), 118)
         self.assertEqual(result['batch']['gaps'], [c.source_gap(OSError(), urls[-1])])
         # Every organizer has a lead before any second lead; no starvation.
         self.assertEqual({x['source_url'] for x in result['batch']['candidates']}, set(urls))
@@ -552,11 +552,11 @@ class DiscoveryTests(unittest.TestCase):
     def test_limits_are_hard_process_and_workflow_bounds(self):
         source = Path(c.__file__).read_text()
         workflow = (Path(c.__file__).parent / '.github/workflows/pages.yml').read_text()
-        self.assertIn('timeout=BUDGET_SECONDS + 15', source)
-        self.assertIn('max_workers=4', source)
+        self.assertIn('timeout=runtime_budget(now, env) + 15', source)
+        self.assertIn('max_workers=24', source)
         self.assertIn('timeout=8', source)
         discovery = workflow.split('  discover:', 1)[1].split('  due:', 1)[0]
-        self.assertIn('timeout-minutes: 5', discovery)
+        self.assertIn('timeout-minutes: 65', discovery)
 
 
 if __name__ == '__main__':

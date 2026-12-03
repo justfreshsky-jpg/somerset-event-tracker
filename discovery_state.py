@@ -12,8 +12,8 @@ from pathlib import Path
 import discovery as d
 
 STATE_PATH = Path(__file__).resolve().parent / '.cache/discovery-state.json'
-MAX_PENDING = 80
-MAX_BYTES = 2_000_000
+MAX_PENDING = 24000
+MAX_BYTES = 32_000_000
 CANDIDATE_FIELDS = {'organizer', *d.URL_FIELDS, 'title', 'start', 'end', 'time',
                     'tz', 'kind', 'state', 'city', 'venue', 'title_quote',
                     'date_quote', 'venue_quote', 'time_quote'}
@@ -109,7 +109,9 @@ def merge(observations, previous, now):
                                 reason=old['reason'] if old else 'pending')
         except (ValueError, TypeError, KeyError):
             continue
-    return sorted(pending.values(), key=lambda item: item['last_seen'], reverse=True)[:MAX_PENDING]
+    if len(pending) > MAX_PENDING:
+        raise ValueError('Retry state capacity exceeded; no records dropped')
+    return sorted(pending.values(), key=lambda item: item['last_seen'], reverse=True)
 
 
 def record(entries, reasons, now):
@@ -122,7 +124,9 @@ def record(entries, reasons, now):
 
 def save(entries, path=STATE_PATH):
     # Validation here also prevents accidentally caching an exception or raw page.
-    payload = {'version': 1, 'pending': [entry(item) for item in entries[:MAX_PENDING]]}
+    if len(entries) > MAX_PENDING:
+        raise ValueError('Retry state capacity exceeded; no records dropped')
+    payload = {'version': 1, 'pending': [entry(item) for item in entries]}
     raw = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
     if len(raw.encode()) > MAX_BYTES:
         raise ValueError('Retry state exceeded size limit')

@@ -9,12 +9,14 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 REPOSITORY = 'justfreshsky-jpg/somerset-event-tracker'
+from workspace_clock import automatic, AUTOMATIC_EVENTS
+
 BRANCH = 'health-status'
 ENTRY_KEYS = ('run_id', 'attempt', 'event', 'commit', 'started_at', 'completed_at',
               'outcome', 'coverage', 'receipt_sha256')
 OUTCOMES = {'success', 'failure', 'cancelled', 'skipped'}
-EVENTS = {'schedule', 'push', 'workflow_dispatch'}
-LIMIT = 128 * 1024
+EVENTS = {'schedule', 'repository_dispatch', 'push', 'workflow_dispatch'}
+LIMIT = 32_000_000
 
 
 def instant(value):
@@ -36,7 +38,7 @@ def entry(value):
     if coverage is not None:
         required, successful = coverage['required'], coverage['successful']
         if (type(required) is not int or type(successful) is not int
-                or not 0 <= successful <= required <= 10000 or required == 0):
+                or not 0 <= successful <= required <= 16000 or required == 0):
             raise ValueError('Invalid status coverage')
         result['coverage'] = {'required': required, 'successful': successful}
     if digest is not None and not re.fullmatch(r'[0-9a-f]{64}', digest):
@@ -86,11 +88,11 @@ def merge_status(previous, run, env, now):
     for day, value in previous.get('scheduled', {}).items():
         if cutoff <= date.fromisoformat(day) <= now.date():
             saved = entry(value)
-            if saved['event'] != 'schedule' or saved['attempt'] != '1':
+            if saved['event'] not in AUTOMATIC_EVENTS or saved['attempt'] != '1':
                 raise ValueError('Invalid original schedule evidence')
             scheduled[day] = saved
     expected_day = created.date().isoformat()
-    if current['event'] == 'schedule' and current['attempt'] == '1' and created.date() >= cutoff:
+    if automatic(env) and current['attempt'] == '1' and created.date() >= cutoff:
         prior = scheduled.get(expected_day)
         def healthy(value):
             return (value and value['outcome'] == 'success' and value['coverage']
@@ -137,6 +139,21 @@ def api_client(token):
     return request
 
 
+def content_bytes(api, item, limit):
+    """Contents returns no body above 1 MB; fetch the immutable blob by SHA."""
+    if item.get('encoding') == 'none' and item.get('size', limit + 1) <= limit:
+        sha = item.get('sha', '')
+        if not re.fullmatch(r'[a-f0-9]{40}', sha):
+            raise ValueError('Invalid content blob identity')
+        item = api('GET', '/git/blobs/' + sha)
+    if item.get('encoding') != 'base64':
+        raise ValueError('Unexpected status content encoding')
+    raw = base64.b64decode(item['content'], validate=False)
+    if len(raw) > limit:
+        raise ValueError('Previous status too large')
+    return raw
+
+
 def publish_files(api, path, update, message):
     """Update known public evidence atomically, preserving the other stage's files."""
     for attempt in range(3):
@@ -156,11 +173,7 @@ def publish_files(api, path, update, message):
                     raise
                 content = None
             if content:
-                if content.get('encoding') != 'base64':
-                    raise ValueError('Unexpected status content encoding')
-                raw = base64.b64decode(content['content'], validate=False)
-                if len(raw) > LIMIT:
-                    raise ValueError('Previous status too large')
+                raw = content_bytes(api, content, 16_000_000)
                 previous = json.loads(raw)
         status, files = update(previous)
         payload = {'tree': [{'path': name, 'mode': '100644', 'type': 'blob', 'content': value}

@@ -156,7 +156,7 @@ def validate_manifest(manifest, now):
             or manifest['version'] != 1):
         raise ValueError('Unrecognized discovery manifest')
     for key in ('sources', 'candidates', 'events'):
-        if not isinstance(manifest[key], list) or len(manifest[key]) > 500:
+        if not isinstance(manifest[key], list) or len(manifest[key]) > 24000:
             raise ValueError('Invalid or oversized discovery collection')
     registry = {}
     for source in manifest['sources']:

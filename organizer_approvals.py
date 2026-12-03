@@ -16,7 +16,7 @@ RUN_FIELDS = {'id', 'trigger_source', 'started_at', 'completed_at'}
 # Studio's test button can also report AUTOMATED. Only the private registered
 # Apps Script trigger may produce this attestation; Studio only transports it.
 TRIGGER = 'APPS_SCRIPT_REGISTERED_TRIGGER'
-LIMIT = 128 * 1024
+LIMIT = 16_000_000
 STATE_FILE = 'organizer-approvals.json'
 MARKER_FILE = 'organizer-approvals.sha256'
 LOCAL = Path(__file__).parent / '.cache' / STATE_FILE
@@ -88,7 +88,7 @@ def snapshot(value, profiles, now):
 
 def intake(body, profiles, now):
     """Only the newest prepended row can advance policy; event rows never approve."""
-    if len(body.encode()) > 2_000_000:
+    if len(body.encode()) > 32_000_000:
         raise ValueError('Approval intake is too large')
     csv.field_size_limit(LIMIT)
     reader = csv.DictReader(io.StringIO(body))
@@ -100,6 +100,32 @@ def intake(body, profiles, now):
     payload = json.loads(row['public_event_batch_json'])
     if isinstance(payload, dict) and payload.get('version') == 2 and set(payload) == {'version', 'events', 'candidates', 'gaps'}:
         raise LegacyIntake('Legacy event intake is not an approval')
+    if isinstance(payload, dict) and payload.get('version') == 3:
+        if (set(payload) != {'version', 'kind', 'run_id', 'parts', 'sha256'}
+                or payload['kind'] != 'organizer-approval-manifest'
+                or type(payload['parts']) is not int or not 1 <= payload['parts'] <= 1500
+                or not re.fullmatch(r'[0-9a-f]{64}', str(payload['sha256']))):
+            raise ValueError('Invalid multipart approval manifest')
+        parts = []
+        for index in range(payload['parts']):
+            part_row = next(reader, None)
+            if not part_row or part_row.get('run_started_at') != row['run_started_at']:
+                raise ValueError('Incomplete multipart approval batch')
+            part = json.loads(part_row['public_event_batch_json'])
+            if (set(part) != {'version', 'kind', 'run_id', 'index', 'text'}
+                    or part['version'] != 3 or part['kind'] != 'organizer-approval-part'
+                    or part['run_id'] != payload['run_id'] or type(part['index']) is not int
+                    or part['index'] != index or not isinstance(part['text'], str)
+                    or len(part['text']) > 12000):
+                raise ValueError('Invalid multipart approval part')
+            parts.append(part['text'])
+        text = ''.join(parts)
+        if len(text.encode()) > LIMIT or hashlib.sha256(text.encode()).hexdigest() != payload['sha256']:
+            raise ValueError('Multipart approval revision mismatch')
+        decoded = json.loads(text)
+        if decoded.get('automatic_run', {}).get('id') != payload['run_id']:
+            raise ValueError('Multipart approval run mismatch')
+        payload = decoded
     value = snapshot(payload, profiles, now)
     if instant(row['run_started_at']) != instant(value['automatic_run']['started_at']):
         raise ValueError('Approval row timestamp mismatch')
@@ -195,9 +221,8 @@ def load(api, reviewed, now):
         raise ValueError('Invalid approval branch revision')
     def read(name):
         item = api('GET', '/contents/' + name + '?ref=' + revision)
-        if item.get('encoding') != 'base64':
-            raise ValueError('Invalid approval file encoding')
-        raw = base64.b64decode(item['content'], validate=False)
+        from health_status import content_bytes
+        raw = content_bytes(api, item, LIMIT)
         if len(raw) > LIMIT:
             raise ValueError('Approval file is too large')
         return raw
@@ -285,7 +310,7 @@ def main():
     from cloud_discovery import FEED, read
     api = api_client(os.environ['GITHUB_TOKEN'])
     saved = (load(api, reviewed, now) if sys.argv[1:] == ['--load-only'] else
-             sync(api, lambda: read(FEED), reviewed, now))
+             sync(api, lambda: read(FEED.replace('range=A1:B8', 'range=A1:B1502'), 32_000_000), reviewed, now))
     LOCAL.parent.mkdir(exist_ok=True)
     LOCAL.write_text(encoded(saved)[0])
     print('Minimal organizer approval state verified.')

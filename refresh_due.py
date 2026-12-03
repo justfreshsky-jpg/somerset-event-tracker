@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from urllib.request import urlopen
 
 from health_status import api_client, entry, instant
+from workspace_clock import automatic, prepare, AUTOMATIC_EVENTS
 
 VIEWER = 'https://gatherings.live/'
 SCHEDULES = {'0 6 * * *', '0 7 * * *', '30 7 * * *', '30 8 * * *',
@@ -37,7 +38,7 @@ def already_updated(status, now, read):
                 or not instant(record['started_at']).date() == now.date()
                 or not instant(record['started_at']) <= instant(record['completed_at']) <= now):
             return False
-    if scheduled['event'] != 'schedule' or scheduled['attempt'] != '1':
+    if scheduled['event'] not in AUTOMATIC_EVENTS or scheduled['attempt'] != '1':
         return False
     raw = read('health.json')
     if hashlib.sha256(raw).hexdigest() != latest['receipt_sha256']:
@@ -73,8 +74,20 @@ def in_refresh_window(now, schedule=None):
 
 def main():
     refresh = True
-    if os.environ.get('GITHUB_EVENT_NAME') == 'schedule':
-        if not in_refresh_window(datetime.now(timezone.utc), os.environ.get("SCHEDULE_EXPRESSION", '')):
+    env = dict(os.environ)
+    schedule, workspace = prepare(env, datetime.now(timezone.utc))
+    env['SCHEDULE_EXPRESSION'] = schedule
+    env['WORKSPACE_AUTOMATIC'] = str(workspace).lower()
+    discovery = automatic(env) and normalize_schedule(schedule) in {'0 6 * * *', '0 7 * * *'}
+    if env.get('GITHUB_EVENT_NAME') == 'schedule' and env.get('SCHEDULE_OWNER') == 'workspace':
+        discovery = False
+        with open(env['GITHUB_OUTPUT'], 'a') as output:
+            output.write('refresh=false\ndiscovery=false\nautomatic=false\n')
+        return
+    with open(env['GITHUB_OUTPUT'], 'a') as output:
+        output.write('automatic=' + str(workspace).lower() + '\nschedule=' + schedule + '\ndiscovery=' + str(discovery).lower() + '\n')
+    if automatic(env):
+        if not in_refresh_window(datetime.now(timezone.utc), env.get('SCHEDULE_EXPRESSION', '')):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                 output.write('refresh=false\n')
             return

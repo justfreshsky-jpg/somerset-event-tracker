@@ -1,3 +1,4 @@
+from workspace_clock import automatic
 """Daily public directory links and bounded identity leads; never organizer approval."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -12,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 import xml.etree.ElementTree as ET
@@ -27,7 +29,7 @@ MARKER = 'directory-candidates.sha256'
 SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://gatherings.live/)'
-MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 50, 180
+MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 500, 900
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
     'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'.split('|')))
@@ -165,6 +167,7 @@ def east_coast_index(raw, now):
 def reader(deadline):
     from cloud_discovery import public_host
     policies = {}
+    locks, last = {}, {}
     opener = build_opener(RejectRedirect())
     def fetch(url, *, policy=False):
         # Exact reviewed providers only; their links never authorize arbitrary fetches.
@@ -178,6 +181,17 @@ def reader(deadline):
                 policies[origin] = robots_policy(fetch(origin + '/robots.txt', policy=True).decode('utf-8'), origin + '/robots.txt')
             if not policies[origin].can_fetch(AGENT, url):
                 raise ValueError('Directory access not allowed')
+        if not policy:
+            locks.setdefault(host, threading.Lock())
+            with locks[host]:
+                rules = policies[origin]
+                rate = rules.request_rate(AGENT)
+                spacing = max(1, rules.crawl_delay(AGENT) or 0, rate.seconds/rate.requests if rate else 0)
+                wait = max(0, last.get(host, 0)+spacing-time.monotonic())
+                if time.monotonic()+wait >= deadline:
+                    raise TimeoutError('Directory budget exceeded')
+                if wait: time.sleep(wait)
+                last[host] = time.monotonic()
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Directory budget exceeded')
@@ -313,7 +327,7 @@ def manifest(previous, result, run, env, now):
     day = d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
     scheduled = {key: entry(v) for key, v in previous.get('scheduled', {}).items() if 0 <= (now.astimezone(EASTERN).date() - datetime.fromisoformat(key).date()).days < 7}
     latest_manual = entry(previous['latest_manual']) if previous.get('latest_manual') else None
-    if env['GITHUB_EVENT_NAME'] == 'schedule':
+    if automatic(env):
         if day in scheduled:
             raise ValueError('Directory scan already recorded')
         scheduled[day] = current

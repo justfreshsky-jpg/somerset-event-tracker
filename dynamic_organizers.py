@@ -1,19 +1,20 @@
 """Minimal private-producer grants for new public mosque identities, never raw evidence."""
 from datetime import timedelta
 import math
+import json
 import re
 from urllib.parse import urlsplit
 
 import discovery as d
 
-MAX_ORGANIZERS = 10  # Existing collector capacity: 25 reviewed identities + at most 10 additions.
+MAX_BYTES = 16_000_000  # Resource guard; no fixed organizer-count restriction.
 FIELDS = {'id', 'official_host', 'name', 'address', 'city', 'state', 'coords', 'tz', 'source_urls',
           'reviewed_at', 'expires_at', 'evidence_revision'}
 
 
 def validate(values, existing, now):
     from cloud_discovery import US_TIMEZONES
-    if not isinstance(values, list) or len(values) > MAX_ORGANIZERS:
+    if not isinstance(values, list) or len(json.dumps(values).encode()) > MAX_BYTES:
         raise ValueError('New organizer capacity requires review')
     original_hosts = {p['official_host'] for p in existing if not p.get('_directory_profile')}
     ids, hosts, result = set(), set(), []
@@ -70,6 +71,6 @@ def merge(previous, incoming):
         if old and d.instant(value['reviewed_at']) < d.instant(old['reviewed_at']):
             raise ValueError('Organizer verification moved backwards')
         saved[value['id']] = value
-    if len(saved) > MAX_ORGANIZERS:
+    if len(json.dumps(list(saved.values())).encode()) > MAX_BYTES:
         raise ValueError('New organizer capacity requires review')
     return [saved[key] for key in sorted(saved)]

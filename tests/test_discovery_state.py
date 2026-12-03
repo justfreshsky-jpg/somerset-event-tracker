@@ -42,7 +42,7 @@ class RetryTests(unittest.TestCase):
         saved = s.record(s.merge(old, [], NOW), ['source_unavailable'] * 80, NOW)
         newer = NOW + timedelta(hours=1)
         result = s.merge([(EVENT, newer)], saved, newer)
-        self.assertEqual(len(result), 80)
+        self.assertEqual(len(result), 81)
         self.assertEqual(result[0]['candidate']['title'], EVENT['title'])
 
     def test_verified_and_permanently_invalid_candidates_leave_queue(self):
