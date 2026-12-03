@@ -22,7 +22,7 @@
   function audiences(event) { const found=Object.keys(audienceRules).filter(k=>audienceRules[k].test(event.title)); return found.length?found:['Not specified']; }
   function scheduleKind(event) { return /regular schedule|schedule projection/i.test(event.note || '') ? 'Regular schedule — confirm date' : 'Published date'; }
   function correctionUrl(event) {
-    return 'mailto:corrections@gatherings.live?subject='+encodeURIComponent('Event correction: '+event.title)+'&body='+encodeURIComponent('Public event: '+event.title+'\nDate: '+event.start+'\nSource: '+event.url+'\n\nWhat needs correcting?\nPlease include an official source link. Do not include private family or school information.');
+    return 'mailto:corrections@ummahnear.com?subject='+encodeURIComponent('Event correction: '+event.title)+'&body='+encodeURIComponent('Public event: '+event.title+'\nDate: '+event.start+'\nSource: '+event.url+'\n\nWhat needs correcting?\nPlease include an official source link. Do not include private family or school information.');
   }
 
   function visibleEvents(events, sources, options) {

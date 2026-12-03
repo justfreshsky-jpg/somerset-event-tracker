@@ -28,7 +28,7 @@ FILE = 'directory-candidates.json'
 MARKER = 'directory-candidates.sha256'
 SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
-AGENT = 'FreshSkyEventTracker/1.0 (+https://gatherings.live/)'
+AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
 MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 500, 900
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
