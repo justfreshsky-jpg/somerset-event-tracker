@@ -55,7 +55,9 @@ owns at most one batch per Eastern date. Its 24-worker event collector admits at
 most 8,000 already approved official seeds and 24,000 URL leads. This resource
 guard is separate from the 4,000-profile directory-discovery batch. Each seed
 normally uses two content reads (2 MB each, or NBIC's reviewed 8 MB limit), with
-one bounded official-link fallback when necessary. Requests have eight-second
+one bounded official-link fallback when necessary. A removed sole calendar link
+may also use one same-host sitemap explicitly declared in robots.txt; nested
+sitemap crawls and unrelated URLs are not followed. Requests have eight-second
 timeouts. Midnight collection has at most one hour and stops before 03:20 Eastern;
 recovery collection has three minutes. A subprocess deadline adds 15 seconds for
 shutdown, inside the existing 65-minute discovery job limit. Failed
@@ -106,8 +108,13 @@ empty scan; missing or changed literal fields remain a source failure.
 
 When a linked event page is removed or a calendar feed is empty, discovery may
 read one additional organizer-linked calendar/program page within the same deadline.
+When that sole link is broken, a calendar index from the organizer-declared sitemap
+may supply the replacement; old occurrences still fail the normal date checks.
 HTML calendar indexes take priority over their export feeds. Denials and policy
 failures stay failures; an empty response alone never proves an empty calendar.
+A conservative denial guard supplements Python's first-match robots parser for
+blocked paths and wildcard/query restrictions. It can decline an allowed exception
+but never broadens access beyond the standard parser.
 
 Discovery now shares the publisher's temporary-transport classification: a timeout,
 connection reset or temporary DNS failure may retry the same GET once after one

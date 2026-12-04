@@ -137,6 +137,24 @@ def event_links(body, source):
     return sorted(dict.fromkeys(result), key=lambda u: (not bool(re.search(r'\.ics(?:$|\?)|[?&]ical=',u)), not bool(re.search(r'/events?/[^/?]+',urlsplit(u).path))))[:40]
 
 
+def calendar_sitemap_links(body, source):
+    """Only calendar indexes in one organizer-published sitemap, never nested crawls."""
+    import xml.etree.ElementTree as ET
+    if re.search(r'<!DOCTYPE|<!ENTITY', body, re.I): raise ValueError('Unreadable source')
+    try: root = ET.fromstring(body)
+    except ET.ParseError: raise ValueError('Unreadable source')
+    if root.tag.rsplit('}', 1)[-1] != 'urlset': raise ValueError('Unreadable source')
+    urls = []
+    for node in root:
+        loc = next((child.text for child in node if child.tag.rsplit('}', 1)[-1] == 'loc'), None)
+        if not loc: continue
+        try: url = d.canonical_url(loc)
+        except ValueError: continue
+        if urlsplit(url).hostname == urlsplit(source).hostname and re.fullmatch(r'/(?:upcoming-events|all-events|events-calendar|calendar|events)/?',urlsplit(url).path) and not urlsplit(url).query:
+            urls.append(url)
+    return sorted(set(urls),key=lambda u:('upcoming-events' not in u,len(u)))
+
+
 def readable_page(body):
     from cloud_discovery import plain
     visible = plain(body)
@@ -152,6 +170,7 @@ def scan(seed, deadline):
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport
     rules = {}
+    sitemap_urls = []
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
     def get(url, robots=False, redirects=0):
         d.validate_public_url(url)
@@ -168,6 +187,9 @@ def scan(seed, deadline):
                 try:
                     policy_body, policy_url = get(origin + '/robots.txt', True)
                     policy = robots_policy(policy_body, policy_url)
+                    for link in re.findall(r'(?im)^sitemap:\s*(https://\S+)',policy_body):
+                        if urlsplit(link).hostname == urlsplit(seed).hostname and link not in sitemap_urls:
+                            sitemap_urls.append(link)
                 except HTTPError as error:
                     if error.code not in {404, 410}:
                         raise
@@ -242,7 +264,9 @@ def scan(seed, deadline):
         failed = set()
         # One additional official link may replace a removed page or empty feed.
         # Denials, timeouts and policy failures stay failures; no unbounded retries.
-        for index, second in enumerate(alternatives[:2]):
+        for index in range(2):
+            if index >= len(alternatives): break
+            second = alternatives[index]
             try:
                 page, final = get(second)
                 if not readable_page(page) and 'BEGIN:VCALENDAR' not in page[:1000]:
@@ -250,9 +274,13 @@ def scan(seed, deadline):
                 candidates = [final] + event_links(page, final) + candidates
                 break
             except (HTTPError, ValueError) as error:
-                if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source') or index + 1 >= min(2, len(alternatives)):
+                if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source') or index == 1:
                     raise
                 failed.add(d.canonical_url(second))
+                if len(alternatives) == 1 and sitemap_urls:
+                    sitemap, _ = get(sitemap_urls[0])
+                    alternatives.extend(u for u in calendar_sitemap_links(sitemap, actual) if d.canonical_url(u) not in failed and d.canonical_url(u) != d.canonical_url(actual))
+                if len(alternatives) == 1: raise
         candidates = [u for u in candidates if d.canonical_url(u) not in failed]
     # Canonical aliases must not consume two of the three bounded lead slots.
     unique = {}

@@ -148,3 +148,16 @@ class SourcePolicyTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class ConservativeAccessTests(unittest.TestCase):
+    def test_root_allow_does_not_hide_a_specific_or_wildcard_denial(self):
+        rules=robots_policy('User-agent: *\nAllow: /\nDisallow: /blocked\nDisallow: /*?format=json\nDisallow: /exact$')
+        for path in ['/blocked','/blocked/item','/events?format=json','/exact']:
+            self.assertFalse(rules.can_fetch('FreshSkyEventTracker','https://example.org'+path))
+        for path in ['/events','/exactly']:
+            self.assertTrue(rules.can_fetch('FreshSkyEventTracker','https://example.org'+path))
+
+    def test_unrelated_agent_restriction_does_not_become_global(self):
+        rules=robots_policy('User-agent: OtherBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private')
+        self.assertTrue(rules.can_fetch('FreshSkyEventTracker','https://example.org/events'))
+        self.assertFalse(rules.can_fetch('FreshSkyEventTracker','https://example.org/private'))
