@@ -24,20 +24,20 @@ from workspace_clock import automatic, AUTOMATIC_EVENTS
 
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 8000, 24000, 16_000_000
-BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 6 * * *', '0 7 * * *'} else 180
+BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 4 * * *', '0 5 * * *'} else 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
 
 
 def target(day):
-    local = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=2)
-    # Round-trip explicitly resolves the nonexistent spring-forward hour to 03:00.
+    local = datetime.combine(day, datetime.min.time(), EASTERN).replace(hour=0)
+    # Midnight is unambiguous on both Eastern daylight-saving transition dates.
     return local.astimezone(timezone.utc)
 
 
 def runtime_budget(now, env):
-    # Never let a late/spring-forward discovery consume publication's window.
-    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 6 * * *', '0 7 * * *'}:
+    # Never let a late discovery consume publication's window.
+    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 4 * * *', '0 5 * * *'}:
         return 180
     local = now.astimezone(EASTERN)
     stop = local.replace(hour=3, minute=20, second=0, microsecond=0).astimezone(timezone.utc)
@@ -46,7 +46,7 @@ def runtime_budget(now, env):
 
 def scheduled_day(now, schedule):
     schedule = normalize_schedule(schedule)
-    if schedule not in {'0 6 * * *', '0 7 * * *'} | RECOVERY_SLOTS:
+    if schedule not in {'0 4 * * *', '0 5 * * *'} | RECOVERY_SLOTS:
         return None
     day = now.astimezone(EASTERN).date()
     local = datetime.combine(day, datetime.min.time(), EASTERN)

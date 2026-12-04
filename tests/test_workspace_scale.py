@@ -64,7 +64,7 @@ class WorkspaceScaleTests(unittest.TestCase):
 
     def test_clock_signatures_dst_and_manual_proof(self):
         secret='a'*64
-        for stamp,stage,schedule in [('2027-03-14T07:03:00Z','discovery','0 7 * * *'),('2027-03-15T06:03:00Z','discovery','0 6 * * *'),('2026-12-04T08:33:00Z','publication','30 8 * * *'),('2026-12-04T09:08:00Z','recovery','5 9 * * *')]:
+        for stamp,stage,schedule in [('2027-03-14T05:03:00Z','discovery','0 5 * * *'),('2027-03-15T04:03:00Z','discovery','0 4 * * *'),('2026-12-04T08:33:00Z','publication','30 8 * * *'),('2026-12-04T09:08:00Z','recovery','5 9 * * *')]:
             now=datetime.fromisoformat(stamp.replace('Z','+00:00'))
             claim=dict(version=1,stage=stage,date=stamp[:10],issued_at=stamp,id='f'*32)
             raw=json.dumps(claim);sig=hmac.new(secret.encode(),raw.encode(),hashlib.sha256).hexdigest()
@@ -78,7 +78,7 @@ class WorkspaceScaleTests(unittest.TestCase):
         self.assertTrue(clock.automatic({'GITHUB_EVENT_NAME':'repository_dispatch','WORKSPACE_AUTOMATIC':'true'}))
 
     def test_late_discovery_preserves_publication_window(self):
-        env={'SCHEDULE_EXPRESSION':'0 07 * * *'}
+        env={'SCHEDULE_EXPRESSION':'0 05 * * *'}
         self.assertEqual(collector.runtime_budget(datetime(2027,3,14,7,0,tzinfo=timezone.utc),env),1185)
         self.assertEqual(collector.runtime_budget(datetime(2026,12,4,7,0,tzinfo=timezone.utc),env),3600)
         self.assertEqual(collector.runtime_budget(datetime(2026,12,4,8,25,tzinfo=timezone.utc),env),0)

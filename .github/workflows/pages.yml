@@ -1,11 +1,11 @@
 name: Refresh and publish events
 on:
   schedule:
-    # UTC candidates cover 02:00 discovery and 03:30/04:05 publication.
-    # Spring-forward discovery explicitly resolves to 03:00 Eastern.
+    # UTC candidates cover 00:00 discovery and 03:30/04:05 publication.
+    # Midnight is unambiguous across Eastern daylight-saving transitions.
     # Equivalent hour spelling re-registers the same slots under the active owner.
-    - cron: '0 06 * * *'
-    - cron: '0 07 * * *'
+    - cron: '0 04 * * *'
+    - cron: '0 05 * * *'
     # The due gate rejects the nonmatching seasonal candidate before source reads.
     - cron: '30 07 * * *'
     - cron: '30 08 * * *'
@@ -30,7 +30,7 @@ jobs:
     # Keep expansion independent so an unavailable directory cannot stop known events.
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.due.outputs.discovery == 'true' || needs.due.outputs.refresh == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 17
+    timeout-minutes: 95
     permissions:
       contents: write
       actions: read

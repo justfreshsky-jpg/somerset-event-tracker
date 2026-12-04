@@ -22,10 +22,10 @@ UTC = timezone.utc
 NOW = datetime(2026, 12, 2, 7, 15, tzinfo=UTC)
 ENV = dict(GITHUB_REPOSITORY=REPOSITORY, GITHUB_REF='refs/heads/main', GITHUB_RUN_ID='321',
            GITHUB_RUN_ATTEMPT='1', GITHUB_EVENT_NAME='schedule', GITHUB_SHA='a'*40,
-           SCHEDULE_EXPRESSION='0 7 * * *')
+           SCHEDULE_EXPRESSION='0 5 * * *')
 RUN = dict(id=321, run_attempt=1, event='schedule', head_sha='a'*40, head_branch='main',
-           path='.github/workflows/pages.yml', created_at='2026-12-02T07:00:00Z',
-           run_started_at='2026-12-02T07:01:00Z')
+           path='.github/workflows/pages.yml', created_at='2026-12-02T05:00:00Z',
+           run_started_at='2026-12-02T05:01:00Z')
 BATCH = {'version': 2, 'events': [], 'candidates': [], 'gaps': []}
 RESULT = {'batch': BATCH, 'coverage': {'required': 25, 'successful': 25}}
 
@@ -99,8 +99,8 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_next_automatic_proof_preserves_separate_manual_record(self):
         env, run, _, result = self.manual_fixture()
-        run=dict(run,created_at='2026-12-02T06:00:00Z',run_started_at='2026-12-02T06:01:00Z')
-        manual, _=c.proof({},run,env,datetime(2026,12,2,6,10,tzinfo=UTC),result,manual=True)
+        run=dict(run,created_at='2026-12-02T04:00:00Z',run_started_at='2026-12-02T04:01:00Z')
+        manual, _=c.proof({},run,env,datetime(2026,12,2,4,10,tzinfo=UTC),result,manual=True)
         automatic, files=c.proof(manual,RUN,ENV,NOW,RESULT)
         self.assertEqual(automatic['latest_manual'],manual['latest_manual'])
         self.assertEqual(automatic['scheduled']['2026-12-02']['event'],'schedule')
@@ -136,14 +136,14 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_dst_targets_and_wrong_season_candidate(self):
         for instant, schedule, expected in [
-            ('2027-03-13T07:10:00+00:00', '0 7 * * *', '2027-03-13'),
-            ('2027-03-14T07:10:00+00:00', '0 7 * * *', '2027-03-14'),
-            ('2027-03-14T06:10:00+00:00', '0 6 * * *', None),
-            ('2027-03-15T06:10:00+00:00', '0 6 * * *', '2027-03-15'),
-            ('2027-03-15T07:10:00+00:00', '0 7 * * *', None),
-            ('2027-11-07T06:10:00+00:00', '0 6 * * *', None),
-            ('2027-11-07T07:10:00+00:00', '0 7 * * *', '2027-11-07'),
-            ('2026-12-02T08:30:00+00:00', '0 7 * * *', None),
+            ('2027-03-13T05:10:00+00:00', '0 5 * * *', '2027-03-13'),
+            ('2027-03-14T05:10:00+00:00', '0 5 * * *', '2027-03-14'),
+            ('2027-03-14T04:10:00+00:00', '0 4 * * *', None),
+            ('2027-03-15T04:10:00+00:00', '0 4 * * *', '2027-03-15'),
+            ('2027-03-15T05:10:00+00:00', '0 5 * * *', None),
+            ('2027-11-07T04:10:00+00:00', '0 4 * * *', '2027-11-07'),
+            ('2027-11-07T05:10:00+00:00', '0 5 * * *', None),
+            ('2026-12-02T08:30:00+00:00', '0 5 * * *', None),
             ('2026-12-02T07:15:00+00:00', '30 8 * * *', None),
         ]:
             parts = schedule.split()
@@ -512,7 +512,7 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_manual_rerun_forgery_and_wrong_clock_cannot_produce_proof(self):
         for changes in [{'GITHUB_EVENT_NAME': 'workflow_dispatch'}, {'GITHUB_RUN_ATTEMPT': '2'},
-                        {'GITHUB_SHA': 'b'*40}, {'SCHEDULE_EXPRESSION': '0 6 * * *'}]:
+                        {'GITHUB_SHA': 'b'*40}, {'SCHEDULE_EXPRESSION': '0 4 * * *'}]:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 c.proof({}, RUN, dict(ENV, **changes), NOW, RESULT)
 

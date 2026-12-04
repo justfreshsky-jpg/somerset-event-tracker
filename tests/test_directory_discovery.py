@@ -39,9 +39,9 @@ def archive():
 def identity(event='schedule'):
     env = dict(GITHUB_REPOSITORY='justfreshsky-jpg/somerset-event-tracker', GITHUB_REF='refs/heads/main',
                GITHUB_RUN_ID='1234', GITHUB_RUN_ATTEMPT='1', GITHUB_EVENT_NAME=event, GITHUB_SHA='a' * 40,
-               SCHEDULE_EXPRESSION='0 07 * * *')
+               SCHEDULE_EXPRESSION='0 05 * * *')
     run = dict(id=1234, run_attempt=1, event=event, head_sha='a' * 40, head_branch='main',
-               path='.github/workflows/pages.yml', run_started_at='2026-12-03T07:00:01Z', created_at='2026-12-03T07:00:00Z')
+               path='.github/workflows/pages.yml', run_started_at='2026-12-03T05:00:01Z', created_at='2026-12-03T05:00:00Z')
     return env, run
 
 
@@ -150,7 +150,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
 
     def test_full_daily_batch_fits_existing_workspace_manifest_contract(self):
-        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 752)]
+        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 4002)]
         def read(url):
             if url == q.SITEMAP:
                 return sitemap(urls)
@@ -160,20 +160,21 @@ class DirectoryTests(unittest.TestCase):
         result = q.collect(0, NOW, read)
         env, run = identity()
         value, files = q.manifest({}, result, run, env, NOW)
-        self.assertEqual(len(value['batch']['candidates']), 750)
-        self.assertEqual(result['profile_checks'], {'required': 750, 'successful': 750})
-        self.assertEqual(result['cursor'], 750)
-        self.assertEqual(q.collect(750, NOW, read)['cursor'], 749)
+        self.assertEqual(len(value['batch']['candidates']), 4000)
+        self.assertEqual(result['profile_checks'], {'required': 4000, 'successful': 4000})
+        self.assertEqual(result['cursor'], 4000)
+        self.assertEqual(q.collect(4000, NOW, read)['cursor'], 3999)
         oversized = copy.deepcopy(result)
         oversized['batch'].append(oversized['batch'][0])
         with self.assertRaises(ValueError):
             q.inventory_files(oversized, NOW)
         self.assertGreater(len(files[q.FILE].encode()), 80_000)
-        self.assertLessEqual(len(files[q.FILE].encode()), 1_000_000)
+        self.assertGreater(len(files[q.FILE].encode()), 1_000_000)
+        self.assertLessEqual(len(files[q.FILE].encode()), q.MANIFEST_BYTES)
         self.assertEqual(value['scheduled']['2026-12-03']['receipt_sha256'],
                          hashlib.sha256(files['directory-payload.json'].encode()).hexdigest())
         with self.assertRaises(ValueError):
-            q.finish_files({'inventory': {}, 'batch': 'x' * 1_000_000}, {})
+            q.finish_files({'inventory': {}, 'batch': 'x' * q.MANIFEST_BYTES}, {})
 
     def test_initial_real_read_configuration_never_makes_an_automatic_or_manual_receipt(self):
         result = self.result(); result['cursor'] = 50
@@ -183,6 +184,34 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(initial['cursor'], 0)
         self.assertEqual(initial['inventory']['sources'][0]['count'], 1)
         self.assertEqual(files[q.MARKER], hashlib.sha256(files[q.FILE].encode()).hexdigest() + '\n')
+
+    def test_large_rotation_state_uses_immutable_blob_and_does_not_rescan_same_run(self):
+        import base64
+        env, run = identity()
+        previous, _ = q.manifest({}, self.result(), run, env, NOW)
+        raw = (json.dumps(previous) + ' ' * 1_100_000).encode()
+        calls = []
+        def api(method, path):
+            calls.append(path)
+            if path.startswith('/actions/'): return run
+            if path.startswith('/contents/'): return {'encoding': 'none', 'size': len(raw), 'sha': 'b' * 40}
+            self.assertEqual(path, '/git/blobs/' + 'b' * 40)
+            return {'encoding': 'base64', 'content': base64.b64encode(raw).decode()}
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None): return NOW
+        with patch.dict(q.os.environ, dict(env, GITHUB_TOKEN='fixture'), clear=True), patch.object(q, 'datetime', Clock), patch.object(q, 'api_client', return_value=api), patch.object(q.sys, 'argv', ['directory_discovery.py']), patch.object(q.subprocess, 'run') as collect:
+            q.main()
+        collect.assert_not_called()
+        self.assertIn('/git/blobs/' + 'b' * 40, calls)
+
+    def test_directory_deadline_leaves_publication_and_recovery_room(self):
+        env = {'GITHUB_EVENT_NAME': 'schedule', 'SCHEDULE_EXPRESSION': '0 05 * * *'}
+        for stamp in ['2026-12-04T05:00:00+00:00', '2027-03-14T05:00:00+00:00', '2027-11-07T04:00:00+00:00']:
+            self.assertEqual(q.runtime_budget(datetime.fromisoformat(stamp), env), 5400)
+        self.assertEqual(q.runtime_budget(datetime.fromisoformat('2026-12-04T08:10:00+00:00'), env), 585)
+        self.assertEqual(q.runtime_budget(datetime.fromisoformat('2026-12-04T08:20:00+00:00'), env), 0)
+        self.assertEqual(q.runtime_budget(NOW, dict(env, SCHEDULE_EXPRESSION='5 9 * * *')), 180)
 
     def test_failed_read_preserves_prior_data_and_times_but_records_incomplete_scan(self):
         env, run = identity('workflow_dispatch')

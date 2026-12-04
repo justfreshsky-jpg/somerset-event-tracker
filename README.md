@@ -33,7 +33,7 @@ before merging. Only `site/` is deployed to the existing GitHub Pages site.
 Source publication, deployment and unattended schedule success are separate evidence.
 Do not rerun a publisher merely to test monitoring.
 
-The approved overnight targets are discovery 02:00, public 03:30, one conditional
+The approved overnight targets are discovery 00:00, public 03:30, one conditional
 public recovery 04:05, private import approximately 04:40, destination verification
 04:55, health review 05:00 and suspect-only rechecks about 05:30 America/New_York.
 Provider timers are approximate. Actual cloud configuration must be verified
@@ -69,7 +69,7 @@ Discovery atomically saves `discovery.json` and `discovery-batch.json` on the ex
 `health-status` branch. The public receipt writer preserves these files. The automatic publisher
 requires today's original automatic proof and exact batch hash; a missing new batch
 cannot fall back silently to the retired CSV. During initial cutover, a push may
-report missing discovery until the first genuine native 02:00 run. Turn off Studio's
+report missing discovery until the first genuine native midnight run. Turn off Studio's
 old discovery schedule at cutover, and switch the existing Workspace checker to
 this receipt. If the 02:00 clock event is missed, the existing conditional 04:05
 public recovery first collects only a missing current-day discovery receipt, then
@@ -250,7 +250,7 @@ detailed reasoning stays private.
 The existing write-capable discovery job synchronizes this metadata before each
 due publication, after the private 03:05 Eastern transport opportunity. The existing
 05:00 daily checker reviews one organizer for the following transport cycle. The
-native 02:00 source collector only loads saved policy and retains its original date
+native midnight source collector only loads saved policy and retains its original date
 guards. The metadata step never rewrites an automatic discovery receipt. No cron,
 permission or account is added. Source-push deployment remains separate from
 unattended evidence.
@@ -296,9 +296,10 @@ The separate `directory-discover` job shares the existing overnight clock events
 and uses the same native original-run guard. It adds no timer and cannot block
 publication from existing sources. It reads Prayers Connect's advertised US
 sitemap and East Coast Muslim's explicitly licensed open download daily, then
-rotates through at most 750 Prayers Connect identity pages with four workers.
-Collection has a 15-minute read budget and is killed after 915 seconds within
-the 17-minute job. The first
+rotates through at most 4,000 Prayers Connect identity pages with four workers.
+Collection has a 90-minute read budget and is killed after 5,415 seconds within
+the 95-minute job. Late starts stop by 03:20 Eastern; conditional recovery gets
+only three minutes and cannot monopolize publication. The first
 live read on December 3 found 3,379 US mosque profile links plus 793 open East
 Coast directory records; those overlap and are not a unique mosque census.
 Directory links are discovery leads, not approved events or affiliation proof.
@@ -350,7 +351,7 @@ not a claim that all US mosques or events are already covered.
 The fixed ten-organizer ceiling is removed. Minimal approved profiles and event
 candidates have explicit byte/runtime safeguards; capacity failures are visible
 and cannot silently discard pending events or renew verification timestamps.
-The directory inventory is refreshed daily, with up to 750 permitted profiles
+The directory inventory is refreshed daily, with up to 4,000 permitted profiles
 rotating per pass. All currently approved event sources are included in daily
 collection; discovery of every US organizer is not a completeness claim.
 
@@ -371,17 +372,29 @@ overnight cycles are still required before describing the service as stable.
 
 Directory profile batches now interleave represented states instead of filling a
 whole batch from New Jersey and New York. Nearby states take the first turns in
-each round, while other states also receive turns within the same 750-profile,
-15-minute budget. The former cursor resets once when the first successful scan
+each round, while other states also receive turns within the 4,000-profile,
+90-minute budget. The former cursor resets once when the first successful scan
 saves the new ordering; later scans resume the rotation. This broadens discovery
 opportunities, not organizer approval or guaranteed event coverage. Private
 eligibility review and official event verification remain mandatory.
 
-The December 3 hosted collection (run 47225285028) took 508 seconds for 500
-profiles. A 750-profile batch projects to 762 seconds at that observed rate,
-leaving 138 seconds within the unchanged 900-second read budget. This is a
-capacity estimate, not an unattended guarantee. Four workers, at least one
-second between requests per host, robots-policy delays, the 915-second process
-limit, 17-minute job, one-megabyte handoff, private review budget and all
-publication schedules stay unchanged. Do not activate the larger producer until
-both private directory consumers accept 750; the private release goes first.
+The owner-authorized midnight expansion allows at most 4,000 profile attempts
+per pass. At the observed 508 seconds per 500 profiles, 4,000 projects to about
+68 minutes; the 90-minute deadline leaves about 22 minutes of margin. This is an
+estimate, not unattended proof or a guarantee every site is readable. The current
+3,379-entry directory fits in one pass; inventory growth beyond 4,000 still rotates.
+Four workers, at least one second between requests per host and provider robots
+rules remain unchanged. Both private readers and the public handoff now use an
+8 MB ceiling. GitHub files over 1 MB are read through their immutable blob SHA.
+
+Midnight replaces 02:00 on the existing Workspace clock and the two seasonal
+native cron candidates (04:00/05:00 UTC); it adds no trigger. Publication stays
+03:30, recovery 04:05, private refresh approximately 04:40, verification 04:55 and
+health review approximately 05:00/05:30 Eastern. Midnight is unambiguous on both
+DST transition dates. The private queue admits work for at most 90 seconds and
+resumes saved candidates in the next existing slot; the 210-second review budget,
+20 MB restricted Workspace store, eligibility checks and approval expiry remain.
+Deploy compatible private readers before the larger producer, and switch the
+private clock only after the public midnight verifier is on main. No manual run
+proves unattended success. Required daily event checks remain separate from
+optional directory reads, and publication never waits for directory onboarding.

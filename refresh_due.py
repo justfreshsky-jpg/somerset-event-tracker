@@ -12,13 +12,13 @@ from health_status import api_client, entry, instant
 from workspace_clock import automatic, prepare, AUTOMATIC_EVENTS
 
 VIEWER = 'https://ummahnear.com/'
-SCHEDULES = {'0 6 * * *', '0 7 * * *', '30 7 * * *', '30 8 * * *',
+SCHEDULES = {'0 4 * * *', '0 5 * * *', '30 7 * * *', '30 8 * * *',
              '5 8 * * *', '5 9 * * *'}
 
 
 def normalize_schedule(value):
     """Accept only the existing six slots, with optional zero-padded hours."""
-    match = re.fullmatch(r'(0|5|30) 0?([6-9]) \* \* \*', value) if isinstance(value, str) else None
+    match = re.fullmatch(r'(0|5|30) 0?([4-9]) \* \* \*', value) if isinstance(value, str) else None
     if not match:
         return None
     schedule = f'{match[1]} {match[2]} * * *'
@@ -78,7 +78,7 @@ def main():
     schedule, workspace = prepare(env, datetime.now(timezone.utc))
     env['SCHEDULE_EXPRESSION'] = schedule
     env['WORKSPACE_AUTOMATIC'] = str(workspace).lower()
-    discovery = automatic(env) and normalize_schedule(schedule) in {'0 6 * * *', '0 7 * * *'}
+    discovery = automatic(env) and normalize_schedule(schedule) in {'0 4 * * *', '0 5 * * *'}
     if env.get('GITHUB_EVENT_NAME') == 'schedule' and env.get('SCHEDULE_OWNER') == 'workspace':
         discovery = False
         with open(env['GITHUB_OUTPUT'], 'a') as output:
