@@ -296,7 +296,7 @@ The separate `directory-discover` job shares the existing overnight clock events
 and uses the same native original-run guard. It adds no timer and cannot block
 publication from existing sources. It reads Prayers Connect's advertised US
 sitemap and East Coast Muslim's explicitly licensed open download daily, then
-rotates through at most 500 Prayers Connect identity pages with four workers.
+rotates through at most 750 Prayers Connect identity pages with four workers.
 Collection has a 15-minute read budget and is killed after 915 seconds within
 the 17-minute job. The first
 live read on December 3 found 3,379 US mosque profile links plus 793 open East
@@ -350,7 +350,7 @@ not a claim that all US mosques or events are already covered.
 The fixed ten-organizer ceiling is removed. Minimal approved profiles and event
 candidates have explicit byte/runtime safeguards; capacity failures are visible
 and cannot silently discard pending events or renew verification timestamps.
-The directory inventory is refreshed daily, with up to 500 permitted profiles
+The directory inventory is refreshed daily, with up to 750 permitted profiles
 rotating per pass. All currently approved event sources are included in daily
 collection; discovery of every US organizer is not a completeness claim.
 
@@ -371,8 +371,17 @@ overnight cycles are still required before describing the service as stable.
 
 Directory profile batches now interleave represented states instead of filling a
 whole batch from New Jersey and New York. Nearby states take the first turns in
-each round, while other states also receive turns within the same 500-profile,
+each round, while other states also receive turns within the same 750-profile,
 15-minute budget. The former cursor resets once when the first successful scan
 saves the new ordering; later scans resume the rotation. This broadens discovery
 opportunities, not organizer approval or guaranteed event coverage. Private
 eligibility review and official event verification remain mandatory.
+
+The December 3 hosted collection (run 47225285028) took 508 seconds for 500
+profiles. A 750-profile batch projects to 762 seconds at that observed rate,
+leaving 138 seconds within the unchanged 900-second read budget. This is a
+capacity estimate, not an unattended guarantee. Four workers, at least one
+second between requests per host, robots-policy delays, the 915-second process
+limit, 17-minute job, one-megabyte handoff, private review budget and all
+publication schedules stay unchanged. Do not activate the larger producer until
+both private directory consumers accept 750; the private release goes first.

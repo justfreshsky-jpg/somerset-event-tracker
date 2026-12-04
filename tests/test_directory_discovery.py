@@ -150,7 +150,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(manual['latest_manual']['event'], 'workflow_dispatch')
 
     def test_full_daily_batch_fits_existing_workspace_manifest_contract(self):
-        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 501)]
+        urls = [URL.replace('84000001', str(84000000 + i)) for i in range(1, 752)]
         def read(url):
             if url == q.SITEMAP:
                 return sitemap(urls)
@@ -160,7 +160,14 @@ class DirectoryTests(unittest.TestCase):
         result = q.collect(0, NOW, read)
         env, run = identity()
         value, files = q.manifest({}, result, run, env, NOW)
-        self.assertEqual(len(value['batch']['candidates']), 500)
+        self.assertEqual(len(value['batch']['candidates']), 750)
+        self.assertEqual(result['profile_checks'], {'required': 750, 'successful': 750})
+        self.assertEqual(result['cursor'], 750)
+        self.assertEqual(q.collect(750, NOW, read)['cursor'], 749)
+        oversized = copy.deepcopy(result)
+        oversized['batch'].append(oversized['batch'][0])
+        with self.assertRaises(ValueError):
+            q.inventory_files(oversized, NOW)
         self.assertGreater(len(files[q.FILE].encode()), 80_000)
         self.assertLessEqual(len(files[q.FILE].encode()), 1_000_000)
         self.assertEqual(value['scheduled']['2026-12-03']['receipt_sha256'],
