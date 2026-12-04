@@ -591,6 +591,25 @@ def expand_observation(observation, now=None):
         return [], 1, set()
 
 
+def newly_approved_observations(now, original_scan):
+    """Collect grants issued after the original scan without rewriting its receipt."""
+    from mosque_affiliations import REGISTRY, approved
+    from cloud_collect import collect, validate_result, MAX_SEEDS
+    sources = list(dict.fromkeys(d.canonical_url(p['source_urls'][-1])
+        for p in REGISTRY['mosques'] if p.get('_directory_profile') and approved(p, now)
+        and original_scan < d.instant(p['reviewed_at']) <= now))
+    if not sources:
+        return [], {}
+    if len(sources) > MAX_SEEDS:
+        raise ValueError('New organizer collection capacity exceeded')
+    # The existing publication step owns this bounded pass. It creates neither a
+    # new timer nor automatic discovery proof and never admits pending identities.
+    result = validate_result(collect(sources, budget=120))
+    REPORT['new_organizer_coverage'] = result['coverage']
+    return [(item, now) for item in result['batch']['candidates']], dict(
+        Counter(gap.split(':')[0] for gap in result['batch']['gaps']))
+
+
 def load(now):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
@@ -600,6 +619,9 @@ def load(now):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
+    additions, additional_gaps = newly_approved_observations(now, last_run)
+    observations.extend(additions)
+    gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
     with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now), observations))
