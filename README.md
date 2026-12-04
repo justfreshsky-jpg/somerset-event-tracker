@@ -296,7 +296,7 @@ The separate `directory-discover` job shares the existing overnight clock events
 and uses the same native original-run guard. It adds no timer and cannot block
 publication from existing sources. It reads Prayers Connect's advertised US
 sitemap and East Coast Muslim's explicitly licensed open download daily, then
-rotates through at most 50 Prayers Connect identity pages with four workers.
+rotates through at most 500 Prayers Connect identity pages with four workers.
 Collection is killed after 195 seconds within the five-minute job. The first
 live read on December 3 found 3,379 US mosque profile links plus 793 open East
 Coast directory records; those overlap and are not a unique mosque census.
@@ -367,3 +367,11 @@ mixed parts retain the previous durable policy. Detailed organizer evidence stay
 in the restricted Workspace store. Activation requires both consumer and producer
 releases, private access checks and test delivery doubles. Two consecutive real
 overnight cycles are still required before describing the service as stable.
+
+Directory profile batches now interleave represented states instead of filling a
+whole batch from New Jersey and New York. Nearby states take the first turns in
+each round, while other states also receive turns within the same 500-profile,
+15-minute budget. The former cursor resets once when the first successful scan
+saves the new ordering; later scans resume the rotation. This broadens discovery
+opportunities, not organizer approval or guaranteed event coverage. Private
+eligibility review and official event verification remain mandatory.

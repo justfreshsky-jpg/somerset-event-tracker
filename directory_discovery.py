@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import io
+from itertools import zip_longest
 import json
 import math
 import os
@@ -26,6 +27,8 @@ from source_policy import RejectRedirect, robots_policy
 
 FILE = 'directory-candidates.json'
 MARKER = 'directory-candidates.sha256'
+QUEUE_ORDER = 'state-round-robin-v1'
+PRIORITY_STATES = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
 SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
@@ -207,6 +210,22 @@ def reader(deadline):
     return fetch
 
 
+def profile_queue(rows):
+    """Give each represented state a turn without increasing the daily work budget."""
+    grouped = {}
+    for row in sorted(rows, key=lambda row: row['directory_url']):
+        if urlsplit(row['directory_url']).hostname == 'prayersconnect.com':
+            grouped.setdefault(row['state'], []).append(row)
+    states = sorted(grouped, key=lambda state: (PRIORITY_STATES.index(state)
+                    if state in PRIORITY_STATES else len(PRIORITY_STATES), state))
+    return [row for turn in zip_longest(*(grouped[state] for state in states)) for row in turn if row is not None]
+
+
+def rotation_cursor(previous):
+    # A cursor from the former state-block ordering must not skip the first national round.
+    return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
+
+
 def collect(cursor, now, fetch=None):
     fetch = fetch or reader(time.monotonic() + BUDGET)
     indexes = []
@@ -214,14 +233,13 @@ def collect(cursor, now, fetch=None):
         raw = fetch(source['url'])
         rows = parser(raw, now)
         indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
-    priorities = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
     rows = sorted((r for _, values in indexes for r in values), key=lambda r:
-                  (priorities.index(r['state']) if r['state'] in priorities else len(priorities), r['state'], r['directory_url']))
+                  (PRIORITY_STATES.index(r['state']) if r['state'] in PRIORITY_STATES else len(PRIORITY_STATES), r['state'], r['directory_url']))
     if len(rows) > MAX_ROWS:
         raise ValueError('Directory capacity exceeded')
     # Profile reviews use the explicit Prayers Connect identity fields. The open
     # East Coast layer remains a separately attributed inventory/corroboration.
-    queue = [r for r in rows if urlsplit(r['directory_url']).hostname == 'prayersconnect.com']
+    queue = profile_queue(rows)
     start = cursor % len(queue)
     selected = [queue[(start + i) % len(queue)] for i in range(min(BATCH_SIZE, len(queue)))]
     def enrich(value):
@@ -307,7 +325,7 @@ def bootstrap(result, observed_at):
     """Prepare reviewed configuration from real reads; creates no automatic/manual run receipt."""
     inventory, batch, files = inventory_files(result, observed_at)
     return finish_files({'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(observed_at),
-        'inventory': inventory, 'batch': batch, 'cursor': 0, 'scheduled': {}, 'latest_manual': None,
+        'inventory': inventory, 'batch': batch, 'cursor': 0, 'queue_order': QUEUE_ORDER, 'scheduled': {}, 'latest_manual': None,
         'profile_checks': result['profile_checks']}, files)
 
 
@@ -338,7 +356,8 @@ def manifest(previous, result, run, env, now):
     else:
         raise ValueError('Directory scan requires original native or owner manual run')
     value = {'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(now), 'inventory': inventory,
-             'batch': batch, 'cursor': cursor, 'scheduled': scheduled, 'latest_manual': latest_manual,
+             'batch': batch, 'cursor': cursor, 'queue_order': QUEUE_ORDER if result is not None else previous.get('queue_order'),
+             'scheduled': scheduled, 'latest_manual': latest_manual,
              'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0}}
     return finish_files(value, files)
 
@@ -371,7 +390,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'directory.json'
         try:
-            subprocess.run([sys.executable, __file__, '--collect', str(output), str(previous.get('cursor', 0))],
+            subprocess.run([sys.executable, __file__, '--collect', str(output), str(rotation_cursor(previous))],
                            check=True, timeout=BUDGET + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = json.loads(output.read_text())
         except (subprocess.SubprocessError, OSError, ValueError):
