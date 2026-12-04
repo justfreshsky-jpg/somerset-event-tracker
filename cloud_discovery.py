@@ -398,7 +398,7 @@ def normalize_candidate(item):
         d.text(item[key], 300 if key == 'time' else 160, empty=key in {'city', 'state', 'venue', 'time_quote'})
     if d.iso_day(item['end']) < d.iso_day(item['start']):
         raise ValueError('Invalid event date range')
-    if item['url'] != item['evidence_url']:
+    if item['url'] != item['evidence_url'] and len({urlsplit(item[k]).hostname.removeprefix('www.') for k in ('url', 'evidence_url', 'source_url')}) != 1:
         raise ValueError('Event link must be its evidence')
     return item
 
@@ -412,7 +412,9 @@ def structured_evidence(body, item, cancelled=False):
         return None
     matches, conflict = [], False
     for event in events:
-        event_url = clean_url(event['url']) if event.get('url') else None
+        event_url = clean_url(urljoin(item['evidence_url'], event['url'])) if event.get('url') else None
+        if item['url'] != item['evidence_url'] and event_url != item['url']:
+            continue
         if event_url and event_url not in (item['evidence_url'], item['url']):
             continue
         if folded(str(event.get('name', ''))) != folded(item['title']):
@@ -556,6 +558,8 @@ def verify(item, now, fetch=read_page):
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
     if scoped is None:
+        if item['url'] != item['evidence_url']:
+            raise ValueError('Event link requires matching structured evidence')
         verify_text(item, evidence)
     if item['kind'] == 'online':
         item['venue'] = 'Online — check organizer'
