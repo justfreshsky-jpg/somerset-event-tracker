@@ -117,7 +117,7 @@ class Links(HTMLParser):
         self.urls = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
-        if tag == 'a' and values.get('href'):
+        if (tag == 'a' or tag == 'link' and values.get('type') == 'text/calendar') and values.get('href'):
             self.urls.append(values['href'])
 
 

@@ -56,7 +56,7 @@ class Formats(unittest.TestCase):
         import time
         import cloud_collect as cc
         pages={'https://example.org/':'<html><body>Community programs and announcements for all families.<a href="/events/">Calendar</a><a href="/event/night/">Night</a></body></html>',
-               'https://example.org/events':'<html><body>Official calendar of community programs and announcements.<a href="/events?ical=1">iCalendar</a><a href="/event/night">Night</a><a href="/event/night/">Night again</a></body></html>'}
+               'https://example.org/events':'<html><body>Official calendar of community programs and announcements.<link rel="alternate" type="text/calendar" href="/events?ical=1"><a href="/event/night">Night</a><a href="/event/night/">Night again</a></body></html>'}
         def read(request, **kwargs):
             url=request.full_url; body='User-agent: *\nAllow: /' if url.endswith('/robots.txt') else pages[url]
             response=MagicMock();response.__enter__.return_value=response;response.headers.get_content_charset.return_value='utf-8';response.geturl.return_value=url;response.read.side_effect=[body.encode(),b''];return response
