@@ -117,7 +117,7 @@ class Links(HTMLParser):
         self.urls = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
-        if tag == 'a' and values.get('href'):
+        if (tag == 'a' or tag == 'link' and values.get('type') == 'text/calendar') and values.get('href'):
             self.urls.append(values['href'])
 
 
@@ -234,13 +234,18 @@ def scan(seed, deadline):
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
     if links:
-        second = next((u for u in links if u != actual), None)
+        second = next((u for u in links if u != actual and re.search(r'/(?:events|calendar|ourevents|upcoming-events)/?$',urlsplit(u).path)), None) or next((u for u in links if u != actual), None)
         if second:
             page, final = get(second)
             if not readable_page(page) and 'BEGIN:VCALENDAR' not in page[:1000]:
                 raise ValueError('Unreadable source')
             candidates = [final] + event_links(page, final) + candidates
-    return [{'source_url': actual, 'url': u} for u in list(dict.fromkeys(candidates))[:3]
+    # Canonical aliases must not consume two of the three bounded lead slots.
+    unique = {}
+    for u in candidates: unique.setdefault(d.canonical_url(u), u)
+    urls = list(unique.values())
+    urls.sort(key=lambda u: (0 if re.search(r'\.ics(?:$|\?)|[?&]ical=',u) else 1 if d.canonical_url(u)==d.canonical_url(actual) else 2 if re.search(r'/events?/[^/?]+',urlsplit(u).path) else 3))
+    return [{'source_url': actual, 'url': u} for u in urls[:3]
             if urlsplit(u).hostname == urlsplit(actual).hostname]
 
 
