@@ -51,17 +51,20 @@ prove this repair worked. The next native scheduled receipts remain required.
 
 The existing public workflow uses six UTC candidates: two for discovery and four
 for publication across both DST seasons. Discovery's native original clock event
-owns at most one batch per Eastern date. Its 4-worker collector scans at most 40
-approved official seeds and two content reads per seed (2 MB each, or NBIC’s existing reviewed 8 MB limit), returns at
-most 80 URL leads, uses
-8-second request timeouts, and runs in a subprocess killed after 195 seconds.
-A five-minute workflow deadline also bounds setup and receipt delivery. Failed
+owns at most one batch per Eastern date. Its 24-worker event collector admits at
+most 8,000 already approved official seeds and 24,000 URL leads. This resource
+guard is separate from the 4,000-profile directory-discovery batch. Each seed
+normally uses two content reads (2 MB each, or NBIC's reviewed 8 MB limit), with
+one bounded official-link fallback when necessary. Requests have eight-second
+timeouts. Midnight collection has at most one hour and stops before 03:20 Eastern;
+recovery collection has three minutes. A subprocess deadline adds 15 seconds for
+shutdown, inside the existing 65-minute discovery job limit. Failed
 reads remain partial coverage; they never become a healthy empty scan. Coverage
 also includes a monthly identity-review role for every approved organizer. Reviews
 older than 30 days count incomplete; approval expiry suppresses collection without
 removing the required role. Pending identities are excluded. This raises a genuine
 review failure rather than silently renewing an approval; reviews remain private.
-The publisher expands structured URL candidates with four bounded workers. MCMC’s
+The publisher expands structured URL candidates with 24 bounded workers. MCMC’s
 index role uses its existing official connected event feed; the publisher still
 verifies that feed independently. An empty connected feed is a valid empty scan.
 
@@ -123,14 +126,14 @@ native automatic completion, complete required coverage and matching served byte
 Push/manual runs deploy but cannot establish unattended operation. Concurrency
 serializes publishers. No second publisher or paid runner is introduced.
 
-Publication has a 30-minute job limit. Source collection has a five-minute step
+Publication has a 40-minute job limit. Source collection has a fifteen-minute step
 limit; exceeding it fails the run and leaves the live catalog intact, rather than
 claiming fresh coverage. Translation dependency installation is limited to two
 minutes and may fail without stopping publication. Translation has its own bounded
 fallback below, plus a nine-minute step limit. Deployment has an eleven-minute
-step limit and still makes only one creation request. These step limits total 27
+step limit and still makes only one creation request. These step limits total 37
 minutes, leaving three minutes for setup, cache operations, export and upload.
-A publish job started at 04:05 is bounded to 04:35. Its preceding due gate,
+A publish job started at 04:05 is bounded to 04:45. Its preceding due gate,
 discovery recovery and verification can add up to eight minutes before that job;
 provider queue delays can add more. Private imports must use their bounded
 deferred check when that public revision is still pending. The December 2 push
