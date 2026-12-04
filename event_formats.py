@@ -104,13 +104,27 @@ def events(body):
     return result
 
 
+def address_key(value):
+    normalized = ' '.join(re.findall(r'\w+', value.casefold()))
+    for word, short in [('north','n'),('south','s'),('east','e'),('west','w'),('street','st'),('road','rd'),('avenue','ave'),('boulevard','blvd'),('parkway','pkwy'),('drive','dr'),('lane','ln')]:
+        normalized = re.sub(r'\b'+word+r'\b',short,normalized)
+    return normalized
+
+
 def normalize_location(event, profile):
     """Resolve a string address only when it explicitly matches the approved venue."""
     place = event.get('location')
     if not isinstance(place, dict): return event
     address = place.get('address')
+    if isinstance(address, dict):
+        address = dict(address)
+        if isinstance(address.get('addressCountry'), dict):
+            address['addressCountry'] = address['addressCountry'].get('name', '')
+        if profile.get('_directory_profile') and address.get('addressLocality') == profile['city']+', '+profile['state']:
+            address['addressLocality'] = profile['city']
+        return {**event,'location':{**place,'address':address}}
     if not isinstance(address, str) or not profile.get('_directory_profile'): return event
-    norm = lambda s: ' '.join(re.findall(r'\w+', s.lower()))
+    norm = address_key
     street = profile['address'].split(',')[0]
     if not all(norm(part) in norm(address) for part in (street, profile['city'], profile['state'])): return event
     return {**event,'location':{**place,'address':{'streetAddress':street,'addressLocality':profile['city'],'addressRegion':profile['state'],'addressCountry':'US'}}}

@@ -503,8 +503,9 @@ def official_coordinates(body, item, profile):
             pass
     if not profile.get('_directory_profile') or not isinstance(address, dict):
         return None
-    street = folded(str(address.get('streetAddress', '')))
-    reviewed = folded(profile['address'])
+    from event_formats import address_key
+    street = address_key(str(address.get('streetAddress', '')))
+    reviewed = address_key(profile['address'])
     if (len(street) >= 5 and re.match(r'\d', street) and (reviewed == street or reviewed.startswith(street + ' '))
             and folded(item['city']) == folded(profile['city']) and item['state'] == profile['state']):
         return list(profile['coords'])

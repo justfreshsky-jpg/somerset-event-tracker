@@ -52,6 +52,14 @@ class Formats(unittest.TestCase):
         self.assertEqual(f.events(body.replace('STATUS:CANCELLED','RRULE:FREQ=WEEKLY')),[])
         self.assertEqual(f.events(body.replace(';TZID=America/New_York','')),[])
 
+    def test_address_variants_keep_same_venue_and_country_explicit(self):
+        self.assertEqual(f.address_key('215 North Oraton Parkway'),f.address_key('215 N Oraton Pkwy'))
+        event={'location':{'address':{'streetAddress':'12 Main Street','addressLocality':'Edison, NJ','addressRegion':'NJ','addressCountry':{'name':'US'}}}}
+        address=f.normalize_location(event,PROFILE)['location']['address']
+        self.assertEqual(address['addressLocality'],'Edison');self.assertEqual(address['addressCountry'],'US')
+        event['location']['address']['addressLocality']='Other Town, NJ'
+        self.assertEqual(f.normalize_location(event,PROFILE)['location']['address']['addressLocality'],'Other Town, NJ')
+
     def test_text_heading_requires_its_own_date_and_explicit_mosque_venue(self):
         body='<h2>Family Program</h2><p>Join us at the mosque on December 25, 2026.</p><h2>Other news</h2><p>December 28, 2026</p><footer>12 Main Street Edison NJ 08817</footer>'
         rows=f.text_events(body,PROFILE);self.assertEqual(len(rows),1);self.assertEqual(rows[0]['startDate'],'2026-12-25')
