@@ -1,0 +1,69 @@
+import json
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+import cloud_discovery as c
+import event_formats as f
+
+PROFILE={'_directory_profile':True,'address':'12 Main Street, Edison, NJ 08817, US','city':'Edison','state':'NJ'}
+
+class Formats(unittest.TestCase):
+    def tearDown(self): c.read_page.cache_clear()
+
+    def test_redirect_rechecks_policy_and_allows_only_same_site_https(self):
+        calls=[]
+        def read(url):
+            calls.append(url)
+            if url.endswith('/robots.txt'): return 'User-agent: *\nDisallow: /blocked'
+            if url=='https://example.org/event': raise c.OrganizerRedirect('https://www.example.org/event/')
+            return 'verified body'
+        with patch.object(c,'read',side_effect=read):
+            self.assertEqual(c.read_page('https://example.org/event'),'verified body')
+        self.assertIn('https://www.example.org/robots.txt',calls)
+        for target in ['http://example.org/event','https://other.org/event','https://127.0.0.1/event']:
+            with self.assertRaises(ValueError): c.checked_redirect('https://example.org/event',target)
+        with patch.object(c,'read',side_effect=lambda u:'User-agent: *\nDisallow: /blocked' if u.endswith('robots.txt') else (_ for _ in ()).throw(c.OrganizerRedirect('https://example.org/blocked'))):
+            with self.assertRaisesRegex(ValueError,'disallows'): c.read_page('https://example.org/allowed')
+
+    def test_redirect_cycles_and_robot_redirect_to_html_are_rejected(self):
+        with patch.object(c,'read',side_effect=lambda u:'User-agent: *\nDisallow:' if u.endswith('robots.txt') else (_ for _ in ()).throw(c.OrganizerRedirect(u))):
+            with self.assertRaisesRegex(ValueError,'loop'): c.read_page('https://example.org/loop')
+        with patch.object(c,'read',side_effect=c.OrganizerRedirect('https://example.org/home')):
+            with self.assertRaisesRegex(ValueError,'robots'): c.read_page('https://example.org/event')
+
+    def test_json_types_graph_and_malformed_unrelated_script(self):
+        event={'@type':['Thing','Event'],'name':'Lecture','startDate':'2026-12-25'}
+        body='<script type="application/ld+json">bad</script><script type="application/ld+json">'+json.dumps({'@graph':[event]})+'</script>'
+        self.assertEqual(f.events(body),[event])
+        self.assertEqual(c.event_date('2026-12-25T18:00:00-0500').utcoffset().total_seconds(),-18000)
+        with self.assertRaises(ValueError): c.event_date(123)
+
+    def test_microdata_keeps_location_and_dates_inside_event(self):
+        body='''<article itemscope itemtype="https://schema.org/Event"><h2 itemprop="name">Family Night</h2><time itemprop="startDate" datetime="2026-12-25T18:00:00-05:00">Friday</time><div itemprop="location" itemscope itemtype="https://schema.org/Place"><div itemprop="address" itemscope itemtype="https://schema.org/PostalAddress"><span itemprop="streetAddress">12 Main Street</span><span itemprop="addressLocality">Edison</span><meta itemprop="addressRegion" content="NJ"><meta itemprop="addressCountry" content="US"></div></div></article>'''
+        event=f.events(body)[0]
+        self.assertEqual(event['name'],'Family Night')
+        self.assertEqual(event['location']['address']['streetAddress'],'12 Main Street')
+        self.assertEqual(event['startDate'],'2026-12-25T18:00:00-05:00')
+
+    def test_calendar_dates_folding_cancellation_and_unsupported_recurrence(self):
+        body='BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Family\\, Night\nDTSTART;TZID=America/New_York:20261225T180000\nDTEND;TZID=America/New_York:20261225T190000\nLOCATION:12 Main Street\\, Edison\\, NJ\nSTATUS:CANCELLED\nEND:VEVENT\nEND:VCALENDAR'
+        event=f.events(body)[0];self.assertEqual(event['name'],'Family, Night');self.assertEqual(event['eventStatus'],'https://schema.org/EventCancelled')
+        self.assertEqual(f.normalize_location(event,PROFILE)['location']['address']['addressCountry'],'US')
+        self.assertEqual(f.events(body.replace('STATUS:CANCELLED','RRULE:FREQ=WEEKLY')),[])
+        self.assertEqual(f.events(body.replace(';TZID=America/New_York','')),[])
+
+    def test_address_variants_keep_same_venue_and_country_explicit(self):
+        self.assertEqual(f.address_key('215 North Oraton Parkway'),f.address_key('215 N Oraton Pkwy'))
+        event={'location':{'address':{'streetAddress':'12 Main Street','addressLocality':'Edison, NJ','addressRegion':'NJ','addressCountry':{'name':'US'}}}}
+        address=f.normalize_location(event,PROFILE)['location']['address']
+        self.assertEqual(address['addressLocality'],'Edison');self.assertEqual(address['addressCountry'],'US')
+        event['location']['address']['addressLocality']='Other Town, NJ'
+        self.assertEqual(f.normalize_location(event,PROFILE)['location']['address']['addressLocality'],'Other Town, NJ')
+
+    def test_text_heading_requires_its_own_date_and_explicit_mosque_venue(self):
+        body='<h2>Family Program</h2><p>Join us at the mosque on December 25, 2026.</p><h2>Other news</h2><p>December 28, 2026</p><footer>12 Main Street Edison NJ 08817</footer>'
+        rows=f.text_events(body,PROFILE);self.assertEqual(len(rows),1);self.assertEqual(rows[0]['startDate'],'2026-12-25')
+        for altered in [body.replace('December 25, 2026','Friday'),body.replace('at the mosque','at another venue'),body.replace('Join us','Cancelled'),body.replace('12 Main Street','99 Wrong Street')]:
+            self.assertEqual(f.text_events(altered,PROFILE),[])
+
+if __name__=='__main__': unittest.main()

@@ -407,3 +407,13 @@ An explicit owner-requested organizer review may supply an
 intake. It is valid eligibility evidence, not an automatic discovery, publication
 or health receipt. Manual publication still requires its own original workflow
 run and exact collection hash; automatic receipts and schedules stay unchanged.
+
+The event verifier follows at most three same-site HTTPS redirects, including
+www and trailing-slash canonicalization, after checking each destination's robots
+policy. Cross-site redirects, private targets, loops and unreadable policy remain
+blocked. Discovery prefers published calendar exports and event detail links.
+New source formats include JSON-LD type arrays, HTML microdata, explicit iCalendar
+occurrences and dated heading announcements that explicitly name the verified
+mosque as venue. Unsupported recurrence, image-only text, uncertain dates and
+unverified venues remain gaps; no AI, paid service or invented event is used.
+Original organizer detail and evidence links survive publication and daily refresh.

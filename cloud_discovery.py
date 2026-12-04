@@ -53,7 +53,7 @@ def confirmed_cancellation(body, item):
             or re.search(r'\b(postponed|rescheduled)\b', plain(body), re.I)):
         return False
     try:
-        events = structured_events(body)
+        events = event_objects(body, reviewed_identity(item))
     except (ValueError, TypeError):
         return False
     matches = []
@@ -104,6 +104,12 @@ def public_host(url):
         raise ValueError('Non-public network destination')
 
 
+class OrganizerRedirect(ValueError):
+    def __init__(self, target):
+        super().__init__('Organizer redirect requires renewed access review')
+        self.target = target
+
+
 class SafeRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if any(req.full_url == feed or req.full_url.startswith(feed + '&cache=') for feed in (FEED, APPROVAL_FEED)) or urlsplit(req.full_url).hostname.endswith('.googleusercontent.com'):
@@ -115,7 +121,7 @@ class SafeRedirect(HTTPRedirectHandler):
             d.validate_public_url(newurl)
             # A policy checked for the original path cannot authorize a redirect.
             # The collector supplies canonical URLs after checking each destination.
-            raise ValueError('Organizer redirect requires renewed access review')
+            raise OrganizerRedirect(newurl)
         public_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -134,18 +140,46 @@ def read(url, limit=2_000_000):
         return raw.decode(response.headers.get_content_charset() or 'utf-8')
 
 
+def checked_redirect(source, target):
+    d.validate_public_url(target)
+    if urlsplit(source).hostname.removeprefix('www.') != urlsplit(target).hostname.removeprefix('www.'):
+        raise ValueError('Unexpected organizer redirect')
+    return target
+
+
+def read_robots(url):
+    for _ in range(4):
+        try:
+            return robots_policy(read(url), url)
+        except OrganizerRedirect as redirect:
+            target = checked_redirect(url, redirect.target)
+            if urlsplit(target).path != '/robots.txt':
+                raise ValueError('Unreadable robots policy')
+            url = target
+        except HTTPError as error:
+            if error.code not in {404, 410}:
+                raise
+            return robots_policy('')
+    raise ValueError('Too many organizer redirects')
+
+
 @lru_cache(maxsize=100)
 def read_page(url):
-    origin = 'https://' + urlsplit(url).netloc
-    try:
-        rules = robots_policy(read(origin + '/robots.txt'), origin + '/robots.txt')
-    except HTTPError as error:
-        if error.code not in {404, 410}:
-            raise
-        rules = robots_policy('')
-    if not rules.can_fetch(AGENT, url):
-        raise ValueError('Organizer disallows automated access')
-    return read(url)
+    # Recheck robots for each destination, including www and trailing-slash hops.
+    # The transport still rejects redirects outside this explicit checked loop.
+    seen = set()
+    for _ in range(4):
+        if url in seen:
+            raise ValueError('Organizer redirect loop')
+        seen.add(url)
+        rules = read_robots('https://' + urlsplit(url).netloc + '/robots.txt')
+        if not rules.can_fetch(AGENT, url):
+            raise ValueError('Organizer disallows automated access')
+        try:
+            return read(url)
+        except OrganizerRedirect as redirect:
+            url = checked_redirect(url, redirect.target)
+    raise ValueError('Too many organizer redirects')
 
 
 def plain(body):
@@ -279,14 +313,28 @@ def batches(body, now):
     return [item for item, _ in observations], last
 
 
+def event_objects(body, profile=None):
+    from event_formats import events, normalize_location, text_events
+    result = events(body)
+    if not result: result = text_events(body, profile)
+    if profile: result = [normalize_location(e, profile) for e in result]
+    return [{**e, 'eventStatus': e.get('eventStatus', 'https://schema.org/EventScheduled')} for e in result]
+
+
+def event_date(value):
+    # ISO 8601 permits both -0400 and -04:00; support both Python runtimes.
+    if not isinstance(value, str): raise ValueError('Event date must be text')
+    value = re.sub(r'([+-]\d{2})(\d{2})$', r'\1:\2', value.replace('Z', '+00:00'))
+    return datetime.fromisoformat(value)
+
+
 def structured_candidates(item, fetch=read_page, now=None):
-    """Turn exact official JSON-LD into candidates; no generated facts or guessed dates."""
-    from listing_sources import structured_events
+    """Extract explicit official JSON-LD, microdata or calendar occurrences."""
     from public_sources import SOURCES
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
         raise ValueError('Unexpected structured candidate')
     source, url = clean_url(item['source_url']), clean_url(item['url'])
-    if urlsplit(source).hostname != urlsplit(url).hostname:
+    if urlsplit(source).hostname.removeprefix('www.') != urlsplit(url).hostname.removeprefix('www.'):
         raise ValueError('Unexpected organizer redirect')
     profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
@@ -295,31 +343,30 @@ def structured_candidates(item, fetch=read_page, now=None):
     if not timezone_name:
         raise ValueError('Structured event timezone missing')
     records = []
-    for event in structured_events(fetch(url)):
-        if event.get('url') and clean_url(event['url']) != url:
-            continue
-        title = plain(str(event.get('name', '')))
-        if not isinstance(event.get('startDate'), str) or not isinstance(event.get('endDate', event['startDate']), str):
-            continue
-        start = datetime.fromisoformat(event['startDate'].replace('Z', '+00:00'))
-        end = datetime.fromisoformat(event.get('endDate', event['startDate']).replace('Z', '+00:00'))
-        if not start.tzinfo or not end.tzinfo:
-            continue
-        start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
-        place = event.get('location', {})
-        if not isinstance(place, dict):
-            continue
-        address = place.get('address', {})
-        online = place.get('@type') == 'VirtualLocation'
-        if not online and not isinstance(address, dict):
-            continue
-        venue = 'Online' if online else str(address.get('streetAddress') or place.get('name') or '')
-        records.append(dict(source_url=source, identity_url=source, evidence_url=url, url=url,
-            organizer=profile['name'], title=title, start=start.date().isoformat(), end=end.date().isoformat(),
-            time=start.strftime('%I:%M %p').lstrip('0'), tz=timezone_name,
-            kind='online' if online else 'national' if profile['id'] in {'isna','icna','icna-national','icna-georgia'} else 'local',
-            city='' if online else str(address.get('addressLocality', '')), state='' if online else str(address.get('addressRegion', '')),
-            venue=venue, title_quote=title, date_quote=start.date().isoformat(), venue_quote=venue, time_quote=''))
+    for event in event_objects(fetch(url), profile):
+        try:
+            detail = clean_url(urljoin(url, event.get('url') or url))
+            if urlsplit(detail).hostname.removeprefix('www.') != urlsplit(source).hostname.removeprefix('www.'): continue
+            title = plain(str(event.get('name', '')))
+            start = event_date(event['startDate']); end = event_date(event.get('endDate') or event['startDate'])
+            if not start.tzinfo or not end.tzinfo:
+                if len(event['startDate']) != 10 or len(event.get('endDate') or event['startDate']) != 10: continue
+                timing = UNKNOWN_TIME
+            else:
+                start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
+                timing = start.strftime('%I:%M %p').lstrip('0')
+            place = event.get('location', {})
+            if not isinstance(place, dict): continue
+            address = place.get('address', {}); online = place.get('@type') == 'VirtualLocation'
+            if not online and not isinstance(address, dict): continue
+            venue = 'Online' if online else str(address.get('streetAddress') or place.get('name') or '')
+            records.append(dict(source_url=source, identity_url=source, evidence_url=url, url=detail,
+                organizer=profile['name'], title=title, start=start.date().isoformat(), end=end.date().isoformat(),
+                time=timing, tz=timezone_name,
+                kind='online' if online else 'national' if profile['id'] in {'isna','icna','icna-national','icna-georgia'} else 'local',
+                city='' if online else str(address.get('addressLocality', '')), state='' if online else str(address.get('addressRegion', '')),
+                venue=venue, title_quote=title, date_quote=start.date().isoformat(), venue_quote=venue, time_quote=''))
+        except (ValueError, TypeError, KeyError): continue
     return records
 
 
@@ -360,16 +407,16 @@ def structured_evidence(body, item, cancelled=False):
     """Read the matching Event object, never unrelated JSON or another card."""
     from listing_sources import structured_events
     try:
-        events = structured_events(body)
+        events = event_objects(body, reviewed_identity(item))
     except (ValueError, TypeError):
         return None
     matches, conflict = [], False
     for event in events:
         event_url = clean_url(event['url']) if event.get('url') else None
-        if event_url and event_url != item['evidence_url']:
+        if event_url and event_url not in (item['evidence_url'], item['url']):
             continue
         if folded(str(event.get('name', ''))) != folded(item['title']):
-            conflict = conflict or event_url == item['evidence_url']
+            conflict = conflict or event_url in (item['evidence_url'], item['url'])
             continue
         status = event.get('eventStatus', '').rsplit('/', 1)[-1]
         if status in ('EventCancelled', 'EventPostponed', 'EventRescheduled') and not (cancelled and status == 'EventCancelled'):
@@ -378,7 +425,7 @@ def structured_evidence(body, item, cancelled=False):
         for key in ('startDate', 'endDate'):
             value = event.get(key) or event.get('startDate', '')
             try:
-                parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                parsed = event_date(value)
                 if parsed.tzinfo:
                     offset = parsed.utcoffset()
                     parsed = parsed.astimezone(ZoneInfo(item['tz']))
@@ -390,7 +437,7 @@ def structured_evidence(body, item, cancelled=False):
             except (ValueError, TypeError, AttributeError):
                 break
         if len(dates) != 2 or [value.date().isoformat() for value in dates] != [item['start'], item['end']]:
-            conflict = conflict or event_url == item['evidence_url']
+            conflict = conflict or event_url in (item['evidence_url'], item['url'])
             continue
         matches.append((event, dates))
     if not matches:
@@ -440,8 +487,8 @@ def official_coordinates(body, item, profile):
     from directory_discovery import coordinates
     if item['kind'] == 'online':
         return None
-    matches = [e for e in structured_events(body) if folded(str(e.get('name', ''))) == folded(item['title'])
-               and (not e.get('url') or clean_url(e['url']) == item['evidence_url'])]
+    matches = [e for e in event_objects(body, profile) if folded(str(e.get('name', ''))) == folded(item['title'])
+               and (not e.get('url') or clean_url(e['url']) in (item['evidence_url'], item['url']))]
     if len(matches) != 1:
         return None
     location = matches[0].get('location', {})
@@ -456,8 +503,9 @@ def official_coordinates(body, item, profile):
             pass
     if not profile.get('_directory_profile') or not isinstance(address, dict):
         return None
-    street = folded(str(address.get('streetAddress', '')))
-    reviewed = folded(profile['address'])
+    from event_formats import address_key
+    street = address_key(str(address.get('streetAddress', '')))
+    reviewed = address_key(profile['address'])
     if (len(street) >= 5 and re.match(r'\d', street) and (reviewed == street or reviewed.startswith(street + ' '))
             and folded(item['city']) == folded(profile['city']) and item['state'] == profile['state']):
         return list(profile['coords'])
