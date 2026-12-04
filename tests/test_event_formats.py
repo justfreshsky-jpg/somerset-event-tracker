@@ -82,3 +82,53 @@ class Formats(unittest.TestCase):
             self.assertEqual(f.text_events(altered,PROFILE),[])
 
 if __name__=='__main__': unittest.main()
+
+class SourceFallbacks(unittest.TestCase):
+    def collect(self, responses):
+        import cloud_collect as cc,time
+        calls=[]
+        def read(request, **kwargs):
+            url=request.full_url;calls.append(url)
+            body=responses.get('robots','User-agent: *\nAllow: /') if url.endswith('/robots.txt') else responses[url]
+            if isinstance(body,Exception):raise body
+            response=MagicMock();response.__enter__.return_value=response;response.headers.get_content_charset.return_value='utf-8';response.geturl.return_value=url;response.read.side_effect=[body.encode(),b''];return response
+        with patch('cloud_discovery.public_host'),patch.object(cc,'build_opener') as opener:
+            opener.return_value.open.side_effect=read
+            result=cc.collect(['https://example.org/'],budget=10)
+        return result,calls
+
+    def test_working_official_index_replaces_removed_event_link(self):
+        home='<html><body>Official community programs and event information.<a href="/events">Events</a><a href="/programs">Programs</a></body></html>'
+        result,calls=self.collect({'https://example.org/':home,'https://example.org/events':HTTPError('https://example.org/events',404,'gone',{},None),'https://example.org/programs':'<html><body>Current community program calendar. No upcoming events are scheduled.</body></html>'})
+        self.assertEqual(result['coverage'],{'required':1,'successful':1})
+        self.assertEqual(len([u for u in calls if not u.endswith('robots.txt')]),3)
+        self.assertNotIn('https://example.org/events',[r['url'] for r in result['batch']['candidates']])
+
+    def test_empty_feed_never_counts_as_empty_scan_and_denial_is_not_bypassed(self):
+        home='<html><body>Official community events and programs for all families.<a href="/feed.ics">Calendar</a><a href="/program/night">Program</a></body></html>'
+        for response in ['',HTTPError('https://example.org/feed.ics',403,'denied',{},None)]:
+            result,calls=self.collect({'https://example.org/':home,'https://example.org/feed.ics':response,'https://example.org/program/night':'<html><body>A current official program announcement with readable content.</body></html>'})
+            self.assertEqual(result['coverage']['successful'],0 if isinstance(response,Exception) else 1)
+            if isinstance(response,Exception):self.assertNotIn('https://example.org/program/night',calls)
+        result,_=self.collect({'https://example.org/':home.replace('<a href="/program/night">Program</a>',''),'https://example.org/feed.ics':''})
+        self.assertEqual(result['coverage']['successful'],0)
+
+    def test_published_sitemap_recovers_a_removed_calendar_without_a_nested_crawl(self):
+        home='<html><body>Official community events and programs for families.<a href="/events">Events</a></body></html>'
+        responses={'robots':'User-agent: *\nAllow: /\nSitemap: https://example.org/sitemap.xml',
+            'https://example.org/':home,'https://example.org/events':HTTPError('https://example.org/events',404,'gone',{},None),
+            'https://example.org/sitemap.xml':'<urlset><url><loc>https://unrelated.org/upcoming-events</loc></url><url><loc>https://example.org/upcoming-events</loc></url></urlset>',
+            'https://example.org/upcoming-events':'<html><body>Official upcoming calendar. No upcoming events are scheduled.</body></html>'}
+        result,calls=self.collect(responses)
+        self.assertEqual(result['coverage']['successful'],1)
+        self.assertIn('https://example.org/upcoming-events',[r['url'] for r in result['batch']['candidates']])
+        self.assertEqual(len([u for u in calls if not u.endswith('robots.txt')]),4)
+        self.assertFalse(any('unrelated.org' in u for u in calls))
+        responses['robots']+='\nDisallow: /upcoming-events'
+        result,calls=self.collect(responses);self.assertEqual(result['coverage']['successful'],0)
+        self.assertNotIn('https://example.org/upcoming-events',calls)
+
+    def test_sitemap_entities_and_nested_indexes_do_not_authorize_more_reads(self):
+        import cloud_collect as cc
+        for body in ['<!DOCTYPE urlset [<!ENTITY x SYSTEM "file:///etc/passwd">]><urlset/>','<sitemapindex><sitemap><loc>https://example.org/next.xml</loc></sitemap></sitemapindex>']:
+            with self.assertRaises(ValueError):cc.calendar_sitemap_links(body,'https://example.org/')

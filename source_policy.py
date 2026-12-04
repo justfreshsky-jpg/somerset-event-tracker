@@ -2,6 +2,7 @@
 import hashlib
 import re
 from urllib.request import HTTPRedirectHandler
+from urllib.parse import unquote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 
@@ -34,6 +35,26 @@ def reviewed_empty_robots(body, url):
     return hashlib.sha256(normalized.encode('utf-8')).hexdigest() == ISNA_EMPTY_ROBOTS_SHA256
 
 
+class ConservativeRobots(RobotFileParser):
+    def can_fetch(self, useragent, url):
+        if not super().can_fetch(useragent, url): return False
+        # stdlib matches the first rule and treats * and $ literally. Add a
+        # denial-only guard: broad Allow cannot bypass a matching restriction.
+        # This can decline an explicitly allowed exception; it never widens access.
+        groups = [entry for entry in self.entries if entry.applies_to(useragent)]
+        if not groups and self.default_entry: groups = [self.default_entry]
+        parts = urlsplit(url); target = unquote(parts.path or '/') + ('?' + unquote(parts.query) if parts.query else '')
+        for entry in groups:
+            for rule in entry.rulelines:
+                if rule.allowance: continue
+                path = unquote(rule.path)
+                if not path: continue
+                end = path.endswith('$'); path = path[:-1] if end else path
+                pattern = '^' + re.escape(path).replace(r'\*', '.*') + ('$' if end else '')
+                if re.search(pattern, target): return False
+        return True
+
+
 def robots_policy(body, url=None):
     if not isinstance(body, str) or len(body.encode('utf-8')) > 128_000:
         raise ValueError('Unreadable robots policy')
@@ -48,6 +69,6 @@ def robots_policy(body, url=None):
             or any(not re.match(r'^[A-Za-z][A-Za-z0-9_-]*\s*:', line) for line in lines)
             or (lines and not any(re.match(r'^(?:user-agent|allow|disallow|sitemap|crawl-delay|request-rate|host)\s*:', line, re.I) for line in lines))):
         raise ValueError('Unreadable robots policy')
-    policy = RobotFileParser()
+    policy = ConservativeRobots()
     policy.parse(body.lstrip('\ufeff').splitlines())
     return policy
