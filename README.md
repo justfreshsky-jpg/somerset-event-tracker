@@ -297,7 +297,8 @@ and uses the same native original-run guard. It adds no timer and cannot block
 publication from existing sources. It reads Prayers Connect's advertised US
 sitemap and East Coast Muslim's explicitly licensed open download daily, then
 rotates through at most 500 Prayers Connect identity pages with four workers.
-Collection is killed after 195 seconds within the five-minute job. The first
+Collection has a 15-minute read budget and is killed after 915 seconds within
+the 17-minute job. The first
 live read on December 3 found 3,379 US mosque profile links plus 793 open East
 Coast directory records; those overlap and are not a unique mosque census.
 Directory links are discovery leads, not approved events or affiliation proof.
