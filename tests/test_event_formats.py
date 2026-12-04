@@ -1,6 +1,6 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
 import cloud_discovery as c
 import event_formats as f
@@ -51,6 +51,21 @@ class Formats(unittest.TestCase):
         self.assertEqual(f.normalize_location(event,PROFILE)['location']['address']['addressCountry'],'US')
         self.assertEqual(f.events(body.replace('STATUS:CANCELLED','RRULE:FREQ=WEEKLY')),[])
         self.assertEqual(f.events(body.replace(';TZID=America/New_York','')),[])
+
+    def test_collector_keeps_homepage_feed_and_distinct_event_leads(self):
+        import time
+        import cloud_collect as cc
+        pages={'https://example.org/':'<html><body>Community programs and announcements for all families.<a href="/events/">Calendar</a><a href="/event/night/">Night</a></body></html>',
+               'https://example.org/events':'<html><body>Official calendar of community programs and announcements.<a href="/events?ical=1">iCalendar</a><a href="/event/night">Night</a><a href="/event/night/">Night again</a></body></html>'}
+        def read(request, **kwargs):
+            url=request.full_url; body='User-agent: *\nAllow: /' if url.endswith('/robots.txt') else pages[url]
+            response=MagicMock();response.__enter__.return_value=response;response.headers.get_content_charset.return_value='utf-8';response.geturl.return_value=url;response.read.side_effect=[body.encode(),b''];return response
+        with patch('cloud_discovery.public_host'),patch.object(cc,'build_opener') as opener:
+            opener.return_value.open.side_effect=read
+            rows=cc.scan('https://example.org/',time.monotonic()+10)
+        urls=[r['url'] for r in rows]
+        self.assertEqual(len(urls),3);self.assertIn('https://example.org/',urls);self.assertIn('https://example.org/events?ical=1',urls)
+        self.assertEqual(len({c.clean_url(u) for u in urls}),3)
 
     def test_address_variants_keep_same_venue_and_country_explicit(self):
         self.assertEqual(f.address_key('215 North Oraton Parkway'),f.address_key('215 N Oraton Pkwy'))
