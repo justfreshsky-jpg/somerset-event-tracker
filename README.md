@@ -101,6 +101,11 @@ within the two-content-read bound, with robots and host checks on both reads. It
 executes no JavaScript. A fully parsed index with no current events is a healthy
 empty scan; missing or changed literal fields remain a source failure.
 
+When a linked event page is removed or a calendar feed is empty, discovery may
+read one additional organizer-linked calendar/program page within the same deadline.
+HTML calendar indexes take priority over their export feeds. Denials and policy
+failures stay failures; an empty response alone never proves an empty calendar.
+
 Discovery now shares the publisher's temporary-transport classification: a timeout,
 connection reset or temporary DNS failure may retry the same GET once after one
 second, within the existing overall deadline. HTTP errors (including 429), TLS
