@@ -38,6 +38,18 @@ class DynamicOrganizerTests(unittest.TestCase):
                     trigger_source=a.TRIGGER, started_at=iso(START), completed_at=iso(START + timedelta(seconds=30))),
                     approvals=copy.deepcopy(self.seed['approvals']), new_organizers=[profile()] if new is None else new)
 
+    def test_shared_host_does_not_approve_other_tenants(self):
+        value=profile(); value.update(official_host='us.mohid.co',source_urls=['https://us.mohid.co/ny/syracuse/example'])
+        registered=n.profiles([value])[0]
+        item={'source_id':'daily-discovery','source_url':value['source_urls'][0]}
+        with patch.object(m,'REGISTRY',{'mosques':[registered]}):
+            self.assertEqual(m.evidence(item,NOW),value['id'])
+            self.assertEqual(cloud_discovery.reviewed_identity(item,NOW)['id'],value['id'])
+            for field in ['source_url','identity_url','evidence_url','url']:
+                other=dict(item,**{field:'https://us.mohid.co/ny/syracuse/other/events'})
+                self.assertIsNone(m.evidence(other,NOW))
+                self.assertIsNone(cloud_discovery.reviewed_identity(other,NOW))
+
     def test_native_private_snapshot_installs_new_identity_without_changing_baseline25(self):
         incoming = a.snapshot(self.snapshot(), self.reviewed, NOW)
         saved = a.merge(self.seed, incoming, self.reviewed, NOW)

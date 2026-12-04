@@ -193,10 +193,10 @@ def folded(value):
 
 def reviewed_identity(item, now=None):
     """A known official host owns its name, not the research model's wording."""
-    from mosque_affiliations import REGISTRY, organizer_profile, approved
+    from mosque_affiliations import REGISTRY, organizer_profile, approved, matches_organizer_urls
     profile = organizer_profile(dict(item, source_id=d.SOURCE['id']), now)
     host = urlsplit(item['source_url']).hostname.removeprefix('www.')
-    return profile or next((m for m in REGISTRY['mosques'] if m['official_host'] == host and approved(m, now)), None)
+    return profile or next((m for m in REGISTRY['mosques'] if m['official_host'] == host and approved(m, now) and matches_organizer_urls(m, item)), None)
 
 
 def contains_date(quote, value):

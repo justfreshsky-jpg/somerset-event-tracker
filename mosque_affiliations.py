@@ -6,10 +6,20 @@ from urllib.parse import urlsplit
 
 from discovery import canonical_url
 from organizer_exclusions import excluded
+from source_policy import same_organizer_url
 
 REGISTRY = json.loads((Path(__file__).parent / 'data/mosque-affiliations.json').read_text())
 # These are reviewed non-mosque publishers, not denomination classifications.
 ORGANIZERS = json.loads((Path(__file__).parent / 'data/organizer-profiles.json').read_text())['organizers']
+
+
+def matches_organizer_urls(profile, event):
+    source = profile.get('identity_url') or 'https://' + profile['official_host'] + '/'
+    # Dedicated hosts retain their existing linked external-announcement rules.
+    host = profile['official_host']
+    if host != 'mohid.co' and not host.endswith('.mohid.co'): return True
+    return all(same_organizer_url(source, event[k]) for k in
+               ('source_url', 'identity_url', 'evidence_url', 'url') if event.get(k))
 
 
 def organizer_profile(event, now=None):
@@ -102,7 +112,7 @@ def evidence(event, now=None):
     for mosque in REGISTRY['mosques']:
         if not approved(mosque, now):
             continue
-        if source_id in mosque['source_ids'] or (source_id == 'daily-discovery' and host == mosque['official_host']):
+        if source_id in mosque['source_ids'] or (source_id == 'daily-discovery' and host == mosque['official_host'] and matches_organizer_urls(mosque, event)):
             return mosque['id']
     return None
 

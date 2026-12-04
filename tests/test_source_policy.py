@@ -161,3 +161,15 @@ class ConservativeAccessTests(unittest.TestCase):
         rules=robots_policy('User-agent: OtherBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private')
         self.assertTrue(rules.can_fetch('FreshSkyEventTracker','https://example.org/events'))
         self.assertFalse(rules.can_fetch('FreshSkyEventTracker','https://example.org/private'))
+
+    def test_explicit_public_form_allow_survives_broad_denial(self):
+        rules=robots_policy('User-agent: *\nAllow: /forms\nDisallow: /')
+        self.assertTrue(rules.can_fetch('FreshSkyEventTracker','https://docs.google.com/forms/d/e/public/viewform'))
+        self.assertFalse(rules.can_fetch('FreshSkyEventTracker','https://docs.google.com/private'))
+
+    def test_shared_host_tenant_boundary(self):
+        source='https://us.mohid.co/ny/syracuse/example'
+        for url in [source, source+'/', source+'/events', source+'?date=2026']:
+            self.assertTrue(source_policy.same_organizer_url(source,url))
+        for path in ['/ny/syracuse/other/events','/ny/syracuse/example-other','/ny/syracuse/example/../other','/ny/syracuse/example/%2e%2e/other','/']:
+            self.assertFalse(source_policy.same_organizer_url(source,'https://us.mohid.co'+path))
