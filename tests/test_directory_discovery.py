@@ -105,6 +105,37 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(again['cursor'], 48)
         self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
 
+    def test_state_suffix_prefers_west_virginia_over_virginia(self):
+        urls = [URL.replace('new-jersey', state) for state in ['west-virginia', 'virginia', 'new-york']]
+        self.assertEqual([row['state'] for row in q.prayers_index(sitemap(urls), NOW)], ['WV', 'VA', 'NY'])
+
+    def test_state_rotation_spreads_the_batch_without_duplicates_or_starvation(self):
+        rows = [{'state': state, 'directory_url': f'https://prayersconnect.com/mosques/{state}-{i:04d}'}
+                for state, count in [('NJ', 600), ('NY', 500), ('CA', 150), ('TX', 120), ('AK', 1)]
+                for i in range(count)]
+        rows.append({'state': 'NJ', 'directory_url': 'https://eastcoastmuslim.com/masjids/example/'})
+        queue = q.profile_queue(rows)
+        self.assertEqual([r['state'] for r in queue[:5]], ['NJ', 'NY', 'AK', 'CA', 'TX'])
+        self.assertEqual({r['state'] for r in queue[:q.BATCH_SIZE]}, {'NJ', 'NY', 'CA', 'TX', 'AK'})
+        self.assertEqual(len(queue), 1371)
+        self.assertEqual(len({r['directory_url'] for r in queue}), len(queue))
+        self.assertEqual(queue, q.profile_queue(list(reversed(rows))))
+        self.assertEqual({r['directory_url'] for start in range(0, len(queue), q.BATCH_SIZE)
+                          for r in queue[start:start+q.BATCH_SIZE]}, {r['directory_url'] for r in queue})
+
+    def test_old_cursor_migrates_once_and_failed_collection_does_not_claim_new_order(self):
+        self.assertEqual(q.rotation_cursor({'cursor': 500}), 0)
+        env, run = identity('workflow_dispatch')
+        result = self.result(); result['cursor'] = 500
+        current, _ = q.manifest({}, result, run, env, NOW)
+        self.assertEqual(current['queue_order'], q.QUEUE_ORDER)
+        self.assertEqual(q.rotation_cursor(current), 500)
+        env, run = identity()
+        legacy = {k: v for k, v in current.items() if k != 'queue_order'}
+        failed, _ = q.manifest(legacy, None, run, env, NOW)
+        self.assertEqual(q.rotation_cursor(failed), 0)
+        self.assertEqual(failed['batch'], legacy['batch'])
+
     def test_native_hashes_bind_payload_and_manual_never_fills_schedule(self):
         env, run = identity()
         value, files = q.manifest({}, self.result(), run, env, NOW)
