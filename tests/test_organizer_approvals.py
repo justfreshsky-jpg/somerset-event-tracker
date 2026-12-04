@@ -32,6 +32,15 @@ class ApprovalTests(unittest.TestCase):
             'id': str(int(START.timestamp() * 1000)) + '-123', 'trigger_source': a.TRIGGER,
             'started_at': iso(START), 'completed_at': iso(completed)}, 'approvals': rows}
 
+    def test_explicit_owner_manual_approval_keeps_manual_provenance(self):
+        value = self.snapshot()
+        value['automatic_run']['trigger_source'] = 'APPS_SCRIPT_OWNER_MANUAL'
+        checked = a.intake(self.csv(value), self.profiles, NOW)
+        self.assertEqual(checked['automatic_run']['trigger_source'], 'APPS_SCRIPT_OWNER_MANUAL')
+        value['automatic_run']['trigger_source'] = 'UNKNOWN'
+        with self.assertRaises(ValueError):
+            a.intake(self.csv(value), self.profiles, NOW)
+
     def csv(self, value):
         output = io.StringIO()
         writer = csv.writer(output)
@@ -138,7 +147,7 @@ class ApprovalTests(unittest.TestCase):
     def test_studio_automated_flag_never_grants_or_changes_a_prior_native_hold(self):
         legacy = self.snapshot()
         legacy['automatic_run']['trigger_source'] = 'TRIGGER_EVENT_SOURCE_AUTOMATED'
-        with self.assertRaisesRegex(ValueError, 'automatic attestation'):
+        with self.assertRaisesRegex(ValueError, 'approval attestation'):
             a.intake(self.csv(legacy), self.profiles, NOW)
         for previous in (self.seed, a.merge(self.seed, self.snapshot('hold'), self.profiles, NOW)):
             unchanged = self.sync(previous, self.csv(legacy))

@@ -401,3 +401,9 @@ Deploy compatible private readers before the larger producer, and switch the
 private clock only after the public midnight verifier is on main. No manual run
 proves unattended success. Required daily event checks remain separate from
 optional directory reads, and publication never waits for directory onboarding.
+
+An explicit owner-requested organizer review may supply an
+`APPS_SCRIPT_OWNER_MANUAL` minimal approval snapshot through the same verified
+intake. It is valid eligibility evidence, not an automatic discovery, publication
+or health receipt. Manual publication still requires its own original workflow
+run and exact collection hash; automatic receipts and schedules stay unchanged.

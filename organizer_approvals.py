@@ -73,10 +73,10 @@ def snapshot(value, profiles, now):
         raise ValueError('Unexpected owner attestation fields')
     started, completed = instant(run['started_at']), instant(run['completed_at'])
     if (not isinstance(run['id'], str) or not re.fullmatch(r'\d{1,20}-\d{1,20}', run['id'])
-            or run['trigger_source'] != TRIGGER or not started <= completed <= now
+            or run['trigger_source'] not in {TRIGGER, 'APPS_SCRIPT_OWNER_MANUAL'} or not started <= completed <= now
             or completed - started > timedelta(minutes=5)
             or abs(int(run['id'].split('-')[0]) - int(started.timestamp() * 1000)) > 1000):
-        raise ValueError('Invalid owner automatic attestation')
+        raise ValueError('Invalid owner approval attestation')
     approved = records(value['approvals'], profiles, completed)
     result = {'version': version, 'kind': KIND, 'automatic_run': dict(run),
               'approvals': [approved[key] for key in sorted(approved)]}
