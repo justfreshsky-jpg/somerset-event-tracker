@@ -129,12 +129,12 @@ def event_links(body, source):
         try:
             url = d.canonical_url(urljoin(source, path))
             if (urlsplit(url).hostname == urlsplit(source).hostname
-                    and re.search(r'event|calendar|program|announcement|conference|convention', urlsplit(url).path, re.I)
+                    and re.search(r'event|calendar|program|announcement|conference|convention|\.ics(?:$|\?)|ical=', urlsplit(url).path+'?'+urlsplit(url).query, re.I)
                     and not re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', urlsplit(url).path, re.I)):
                 result.append(url)
         except ValueError:
             continue
-    return list(dict.fromkeys(result))[:40]
+    return sorted(dict.fromkeys(result), key=lambda u: (not bool(re.search(r'\.ics(?:$|\?)|[?&]ical=',u)), not bool(re.search(r'/events?/[^/?]+',urlsplit(u).path))))[:40]
 
 
 def readable_page(body):
@@ -228,7 +228,7 @@ def scan(seed, deadline):
         # This is the exact feed independently parsed by the existing publisher.
         # It has no individual event URLs; no synthetic candidate is invented.
         return []
-    if not readable_page(body):
+    if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
     links = event_links(body, actual)
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
@@ -237,7 +237,7 @@ def scan(seed, deadline):
         second = next((u for u in links if u != actual), None)
         if second:
             page, final = get(second)
-            if not readable_page(page):
+            if not readable_page(page) and 'BEGIN:VCALENDAR' not in page[:1000]:
                 raise ValueError('Unreadable source')
             candidates = [final] + event_links(page, final) + candidates
     return [{'source_url': actual, 'url': u} for u in list(dict.fromkeys(candidates))[:3]
