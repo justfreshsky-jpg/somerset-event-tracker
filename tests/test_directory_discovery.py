@@ -105,6 +105,10 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(again['cursor'], 48)
         self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
 
+    def test_state_suffix_prefers_west_virginia_over_virginia(self):
+        urls = [URL.replace('new-jersey', state) for state in ['west-virginia', 'virginia', 'new-york']]
+        self.assertEqual([row['state'] for row in q.prayers_index(sitemap(urls), NOW)], ['WV', 'VA', 'NY'])
+
     def test_state_rotation_spreads_the_batch_without_duplicates_or_starvation(self):
         rows = [{'state': state, 'directory_url': f'https://prayersconnect.com/mosques/{state}-{i:04d}'}
                 for state, count in [('NJ', 600), ('NY', 500), ('CA', 150), ('TX', 120), ('AK', 1)]

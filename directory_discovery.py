@@ -111,7 +111,7 @@ def prayers_index(raw, now):
             continue  # Event pages and other countries are not mosque identities.
         if not url.endswith('-united-states'):
             continue
-        state = next((k for k, v in STATES.items()
+        state = next((k for k, v in sorted(STATES.items(), key=lambda item: -len(item[1]))
                       if url.endswith('-' + v.lower().replace(' ', '-') + '-united-states')), '')
         rows[url] = row(url, now, state=state)
     if not 1 <= len(rows) <= MAX_ROWS:
