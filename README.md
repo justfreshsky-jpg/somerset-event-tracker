@@ -71,7 +71,7 @@ requires today's original automatic proof and exact batch hash; a missing new ba
 cannot fall back silently to the retired CSV. During initial cutover, a push may
 report missing discovery until the first genuine native midnight run. Turn off Studio's
 old discovery schedule at cutover, and switch the existing Workspace checker to
-this receipt. If the 02:00 clock event is missed, the existing conditional 04:05
+this receipt. If the midnight clock event is missed, the existing conditional 04:05
 public recovery first collects only a missing current-day discovery receipt, then
 publishes. Existing partial or successful receipts are never replaced. No new
 clock event, timer or schedule owner is added. No manual seed or publisher retry establishes unattended success.
@@ -328,9 +328,8 @@ The existing private Workspace reviewer consumes a pinned, hash-verified native
 batch, stores affiliation reasoning privately and exports a version-2 minimal
 approval snapshot. This consumer accepts only explicit dated grants, never a
 directory tag or a candidate's own claim. The 25 existing identities retain
-their original contract. At most ten additional identities, including retained
-holds, fit the current collector capacity; reaching that limit pauses admission rather than
-overloading existing daily checks. Previously held identities, including legacy
+their original contract. New identities use bounded private Workspace storage and execution time;
+there is no fixed ten-organizer admission cap. Previously held identities, including legacy
 hosts and subdomains, cannot bypass their hold through a new directory identifier.
 Omission from a complete new snapshot creates a sticky hold; unavailable transport
 cannot renew or clear it. Identity/address/source changes require separate review.
@@ -340,10 +339,14 @@ JSON-LD event verifier. Explicit official event coordinates, or an exact officia
 street address matching a privately reviewed venue, enable the 20-mile state
 catalog. Unknown coordinates remain excluded from nearby results. The compatible
 NUI catalog still contains Central Jersey and ISNA/ICNA; other states appear only
-in public state shards. The 05:00 review, following 03:05 transport and 02:00
-collector order can take two overnight cycles for a newly found organizer to
-reach publication. This timing and the ten-identity admission cap are real limits,
-not a claim that all US mosques or events are already covered.
+in public state shards. The native private clock reviews candidates in bounded slots before publication,
+then transfers its minimal approval snapshot. The publisher scans organizers
+approved after the midnight collection in one additional 120-second pass inside
+the existing publication job, then independently verifies official event facts.
+This avoids an automatic extra-day delay for qualifying new organizers. It does
+not replace the original midnight receipt, admit pending identities, or guarantee
+that every directory candidate finishes review that night. Incomplete additional
+source reads mark publication coverage partial; they cannot become healthy empty scans.
 
 
 ## Workspace clock and nationwide capacity
