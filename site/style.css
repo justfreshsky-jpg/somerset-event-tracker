@@ -93,6 +93,6 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 @media(max-width:600px){.hero-copy{padding:16px 18px}.event .when{padding:12px}.schedule-row{gap:4px 8px}}
 .when>a.schedule-date{display:flex;align-items:center;min-height:48px}
 
-/* Keep feedback left and the brand right in every language. */
+/* Keep contact left and the brand right in every language. */
 footer.content-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 footer .copyright{margin-left:auto;text-align:right}
