@@ -32,7 +32,9 @@ PRIORITY_STATES = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
 SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
-MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 500, 900
+# 500 profiles took 508 seconds on the hosted runner. 750 projects to 762
+# seconds, leaving 138 seconds within the unchanged read deadline.
+MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 750, 900
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
     'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'.split('|')))
@@ -313,7 +315,7 @@ def inventory_files(result, now):
 def finish_files(value, files):
     raw = encoded(value)
     # Match the existing Workspace reader's bounded one-megabyte contract.
-    # The former 50-profile limit cannot hold the approved 500-profile batch.
+    # The bounded profile batch must fit without widening the private reader.
     if len(raw.encode()) > 1_000_000:
         raise ValueError('Directory manifest capacity exceeded')
     payload = encoded({'inventory': value['inventory'], 'batch': value['batch']})
