@@ -557,7 +557,7 @@ Object.assign(Urdu, {
 });
 Object.assign(Turkish, {
   "Find Muslim events": "Müslüman topluluk etkinliklerini bulun",
-  "Near you · Across the U.S. · Online · Daily updates": "Yakınınızda · ABD genelinde · Çevrim içi · Günlük güncellemeler",
+  "Near you · Across the U.S. · Daily updates": "Yakınınızda · ABD genelinde · Günlük güncellemeler",
   "Contact": "İletişim",
   "Audience": "Hedef kitle",
   "Check each event’s link for full details and updates.": "Ayrıntılar ve güncellemeler için her etkinliğin bağlantısını kontrol edin.",
@@ -565,7 +565,7 @@ Object.assign(Turkish, {
 });
 Object.assign(Arabic, {
   "Find Muslim events": "اعثر على فعاليات المجتمع المسلم",
-  "Near you · Across the U.S. · Online · Daily updates": "بالقرب منك · في أنحاء الولايات المتحدة · عبر الإنترنت · تحديثات يومية",
+  "Near you · Across the U.S. · Daily updates": "بالقرب منك · في أنحاء الولايات المتحدة · تحديثات يومية",
   "Contact": "اتصل بنا",
   "Audience": "الفئة المستهدفة",
   "Check each event’s link for full details and updates.": "راجع رابط كل فعالية للاطلاع على التفاصيل والتحديثات.",
@@ -573,7 +573,7 @@ Object.assign(Arabic, {
 });
 Object.assign(Urdu, {
   "Find Muslim events": "مسلم برادری کی تقریبات تلاش کریں",
-  "Near you · Across the U.S. · Online · Daily updates": "آپ کے قریب · امریکہ بھر میں · آن لائن · روزانہ تازہ معلومات",
+  "Near you · Across the U.S. · Daily updates": "آپ کے قریب · امریکہ بھر میں · روزانہ تازہ معلومات",
   "Contact": "رابطہ",
   "Audience": "شرکاء",
   "Check each event’s link for full details and updates.": "مکمل تفصیلات اور تازہ معلومات کے لیے ہر تقریب کا لنک دیکھیں۔",
