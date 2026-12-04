@@ -22,7 +22,7 @@ import zipfile
 from zoneinfo import ZoneInfo
 
 import discovery as d
-from health_status import ApiError, api_client, entry, merge_status, publish_files
+from health_status import ApiError, api_client, content_bytes, entry, merge_status, publish_files
 from source_policy import RejectRedirect, robots_policy
 
 FILE = 'directory-candidates.json'
@@ -32,9 +32,9 @@ PRIORITY_STATES = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
 SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
-# 500 profiles took 508 seconds on the hosted runner. 750 projects to 762
-# seconds, leaving 138 seconds within the unchanged read deadline.
-MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 750, 900
+# 4,000 profiles project to 68 minutes at the measured paced request rate.
+MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 4000, 5400
+MANIFEST_BYTES = 8_000_000
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
     'Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming'.split('|')))
@@ -228,8 +228,8 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None):
-    fetch = fetch or reader(time.monotonic() + BUDGET)
+def collect(cursor, now, fetch=None, budget=BUDGET):
+    fetch = fetch or reader(time.monotonic() + budget)
     indexes = []
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
         raw = fetch(source['url'])
@@ -314,9 +314,8 @@ def inventory_files(result, now):
 
 def finish_files(value, files):
     raw = encoded(value)
-    # Match the existing Workspace reader's bounded one-megabyte contract.
-    # The bounded profile batch must fit without widening the private reader.
-    if len(raw.encode()) > 1_000_000:
+    # Match both private Workspace consumers; candidates are never approvals.
+    if len(raw.encode()) > MANIFEST_BYTES:
         raise ValueError('Directory manifest capacity exceeded')
     payload = encoded({'inventory': value['inventory'], 'batch': value['batch']})
     files.update({FILE: raw, MARKER: hashlib.sha256(raw.encode()).hexdigest() + '\n', 'directory-payload.json': payload})
@@ -364,12 +363,23 @@ def manifest(previous, result, run, env, now):
     return finish_files(value, files)
 
 
+def runtime_budget(now, env):
+    from cloud_collect import EASTERN, RECOVERY_SLOTS
+    from refresh_due import normalize_schedule
+    if env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+        return BUDGET
+    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) in RECOVERY_SLOTS:
+        return 180  # A missing directory must not monopolize public recovery.
+    stop = now.astimezone(EASTERN).replace(hour=3, minute=20, second=0, microsecond=0)
+    return max(0, min(BUDGET, int((stop.astimezone(timezone.utc)-now).total_seconds())-15))
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
-        Path(sys.argv[2]).write_text(encoded(collect(int(sys.argv[3]), datetime.now(timezone.utc))))
+        now = datetime.now(timezone.utc)
+        Path(sys.argv[2]).write_text(encoded(collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ))))
         return
     from cloud_collect import eligible_day, proof
-    import base64
     env, now = os.environ, datetime.now(timezone.utc)
     day, manual = eligible_day(now, env), env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
     if not day and not manual:
@@ -380,7 +390,7 @@ def main():
     proof({}, run, env, now, {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
                             'coverage': {'required': 1, 'successful': 0}}, manual=manual)
     try:
-        previous = json.loads(base64.b64decode(api('GET', '/contents/' + FILE + '?ref=health-status')['content']))
+        previous = json.loads(content_bytes(api, api('GET', '/contents/' + FILE + '?ref=health-status'), MANIFEST_BYTES))
     except ApiError as error:
         if error.status != 404:
             raise
@@ -393,7 +403,7 @@ def main():
         output = Path(folder) / 'directory.json'
         try:
             subprocess.run([sys.executable, __file__, '--collect', str(output), str(rotation_cursor(previous))],
-                           check=True, timeout=BUDGET + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                           check=True, timeout=runtime_budget(now, env) + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = json.loads(output.read_text())
         except (subprocess.SubprocessError, OSError, ValueError):
             result = None

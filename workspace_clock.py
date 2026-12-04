@@ -37,9 +37,9 @@ def verify(event, secret, now):
     local = issued.astimezone(ZoneInfo('America/New_York'))
     if claim['date'] != local.date().isoformat() or claim['stage'] not in ('discovery', 'publication', 'recovery'):
         raise ValueError('Clock day or stage invalid')
-    hour, minute = {'discovery': (2, 0), 'publication': (3, 30), 'recovery': (4, 5)}[claim['stage']]
+    hour, minute = {'discovery': (0, 0), 'publication': (3, 30), 'recovery': (4, 5)}[claim['stage']]
     intended = local.replace(hour=hour, minute=minute, second=0, microsecond=0).astimezone(timezone.utc)
-    # The 02:00 nonexistent spring-forward target resolves to 03:00 Eastern.
+    # Midnight exists once on both Eastern daylight-saving transition dates.
     if not timedelta(0) <= issued - intended <= timedelta(minutes=20):
         raise ValueError('Clock outside its target window')
     return f'{intended.minute} {intended.hour} * * *', claim['stage']
