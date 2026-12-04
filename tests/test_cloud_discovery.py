@@ -296,3 +296,21 @@ class StructuredIntakeTests(ReviewedFixtures, unittest.TestCase):
         self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])
         event['startDate']=123
         self.assertEqual(c.structured_candidates(candidate,lambda _:body()),[])
+
+    def test_calendar_index_can_attest_to_same_site_detail_link(self):
+        lead={'source_url':'https://mcmcnj.org/','url':'https://mcmcnj.org/calendar'}
+        event={'@type':'Event','name':'Family Night','url':'https://mcmcnj.org/family','startDate':'2026-12-05T18:00:00-05:00','location':{'@type':'Place','address':{'streetAddress':'1000 Hoes Lane','addressLocality':'Piscataway','addressRegion':'NJ','addressCountry':'US'}}}
+        body='<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        with patch.object(c,'structured_candidates',return_value=c.structured_candidates(lead,lambda _:body)):
+            rows,invalid,_=c.expand_observation((lead,NOW),NOW)
+        self.assertEqual(invalid,0)
+        verified=c.verify(rows[0][0],NOW,lambda url:body if url==lead['url'] else 'Muslim Center of Middlesex County')
+        self.assertEqual(verified[0]['url'],event['url'])
+        self.assertEqual(verified[0]['evidence_url'],lead['url'])
+        for bad in ('https://mcmcnj.org/unrelated','https://other.example/family'):
+            with self.assertRaises(ValueError):
+                c.verify(dict(rows[0][0],url=bad),NOW,lambda url:body if url==lead['url'] else 'Muslim Center of Middlesex County')
+
+    def test_plain_text_cannot_attest_to_a_different_detail_link(self):
+        with self.assertRaises(ValueError):
+            c.verify(dict(EVENT,url='https://example.org/unrelated'),NOW,lambda _:BODY)
