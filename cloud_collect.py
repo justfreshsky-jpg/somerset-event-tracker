@@ -169,12 +169,13 @@ def scan(seed, deadline):
     """Two content reads, one bounded fallback, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport
+    from source_policy import same_organizer_url
     rules = {}
     sitemap_urls = []
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
     def get(url, robots=False, redirects=0):
         d.validate_public_url(url)
-        if urlsplit(url).hostname.removeprefix('www.') != allowed_host:
+        if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
             raise ValueError('Unexpected organizer redirect')
         if redirects > 2:
             raise ValueError('Too many organizer redirects')
@@ -252,7 +253,7 @@ def scan(seed, deadline):
         return []
     if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
-    links = event_links(body, actual)
+    links = [u for u in event_links(body, actual) if same_organizer_url(actual, u)]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
     if links:
@@ -288,7 +289,7 @@ def scan(seed, deadline):
     urls = list(unique.values())
     urls.sort(key=lambda u: (0 if re.search(r'\.ics(?:$|\?)|[?&]ical=',u) else 1 if d.canonical_url(u)==d.canonical_url(actual) else 2 if re.search(r'/events?/[^/?]+',urlsplit(u).path) else 3))
     return [{'source_url': actual, 'url': u} for u in urls[:3]
-            if urlsplit(u).hostname == urlsplit(actual).hostname]
+            if same_organizer_url(actual, u)]
 
 
 GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
