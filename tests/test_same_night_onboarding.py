@@ -78,3 +78,16 @@ class SameNightOnboardingTests(unittest.TestCase):
              patch.object(cloud, 'newly_approved_observations') as supplemental:
             with self.assertRaises(ValueError): cloud.load(NOW)
             supplemental.assert_not_called()
+
+
+    def test_recovery_receipt_does_not_hide_earlier_approved_missing_sources(self):
+        result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': []},
+                  'coverage': {'required': 1, 'successful': 1}}
+        with patch.object(affiliations, 'REGISTRY', {'mosques': [self.profile]}), \
+             patch.object(cloud_collect, 'collect', return_value=result) as collect:
+            cloud.newly_approved_observations(NOW, NOW, [])
+            collect.assert_called_once_with(['https://example.org/events'], budget=120)
+            collect.reset_mock()
+            cloud.newly_approved_observations(NOW, NOW,
+                [({'source_url': 'https://www.example.org/events/', 'url': 'https://www.example.org/events/'}, NOW)])
+            collect.assert_not_called()

@@ -665,13 +665,19 @@ def expand_observation(observation, now=None):
         return [], 1, set()
 
 
-def newly_approved_observations(now, original_scan):
+def newly_approved_observations(now, original_scan, observations=None):
     """Collect grants issued after the original scan without rewriting its receipt."""
     from mosque_affiliations import REGISTRY, approved
     from cloud_collect import collect, validate_result, MAX_SEEDS
+    def source_key(url):
+        parsed = urlsplit(d.canonical_url(url))
+        return (parsed.hostname.removeprefix('www.'), parsed.path.rstrip('/'), parsed.query)
+    observed = {source_key(item['source_url']) for item, _ in observations or [] if item.get('source_url')}
     sources = list(dict.fromkeys(d.canonical_url(p['source_urls'][-1])
         for p in REGISTRY['mosques'] if p.get('_directory_profile') and approved(p, now)
-        and original_scan < d.instant(p['reviewed_at']) <= now))
+        and d.instant(p['reviewed_at']) <= now
+        and (original_scan < d.instant(p['reviewed_at'])
+             or observations is not None and source_key(p['source_urls'][-1]) not in observed)))
     if not sources:
         return [], {}
     if len(sources) > MAX_SEEDS:
@@ -693,7 +699,7 @@ def load(now):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
-    additions, additional_gaps = newly_approved_observations(now, last_run)
+    additions, additional_gaps = newly_approved_observations(now, last_run, observations)
     observations.extend(additions)
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
