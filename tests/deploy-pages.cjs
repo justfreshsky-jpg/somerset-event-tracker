@@ -15,18 +15,20 @@ function fixture() {
     creation: {id: 'deployment-1', page_url: 'https://ummahnear.com/'},
     statuses: [{status: 'succeed'}], artifact};
   const next = list => list.length > 1 ? list.shift() : list[0];
-  f.args = {context, artifactId: '87', attempt: '1', now: () => f.clock,
+  f.args = {context, artifactId: '87', attempt: '1', buildVersion: 'b'.repeat(40), now: () => f.clock,
     sleep: async ms => { f.clock += ms; },
+    publication: {digest: 'd'.repeat(64)}, verify: async () => true,
     core: {getIDToken: async () => { f.tokens++; return 'fixture-secret'; },
       setOutput: (...args) => f.outputs.push(args)},
     github: {request: async (route, args) => {
       f.calls.push({route, args});
-      const data = route.startsWith('POST ') ? f.creation :
-        route.endsWith('/artifacts') ? next(f.lists) : next(f.statuses);
+      const data = route === 'GET /repos/{owner}/{repo}/git/commits/{commit_sha}' ? (args.commit_sha === context.sha ? {sha: context.sha, tree: {sha: 'c'.repeat(40)}} : {sha: 'b'.repeat(40), tree: {sha: 'c'.repeat(40)}, parents: [{sha: context.sha}], message: `Pages build 42/${f.args.attempt}`}) :
+        route === 'POST /repos/{owner}/{repo}/git/commits' ? {sha: 'b'.repeat(40), tree: {sha: 'c'.repeat(40)}, parents: [{sha: context.sha}]} :
+        route.startsWith('POST ') ? f.creation : route.endsWith('/artifacts') ? next(f.lists) : next(f.statuses);
       if (data instanceof Error) throw data;
       return {data};
     }}};
-  f.posts = () => f.calls.filter(call => call.route.startsWith('POST '));
+  f.posts = () => f.calls.filter(call => call.route === 'POST /repos/{owner}/{repo}/pages/deployments');
   return f;
 }
 
@@ -38,7 +40,7 @@ test('binds uploaded ID to this run, attempt, main commit and polls one deployme
   assert.equal(f.clock, 15000);
   assert.equal(f.posts().length, 1);
   assert.equal(f.posts()[0].args.artifact_id, 87);
-  assert.equal(f.posts()[0].args.pages_build_version, f.args.context.sha);
+  assert.equal(f.posts()[0].args.pages_build_version, 'b'.repeat(40));
   assert.equal(f.posts()[0].args.oidc_token, 'fixture-secret');
   assert.equal(f.calls[0].args.run_id, 42);
   assert.ok(f.calls.every(call => call.args.request.retries === 0 && call.args.request.timeout === 10000));
@@ -127,7 +129,7 @@ test('terminal, malformed and unavailable statuses fail without another deployme
 
 test('pending status reaches a ten-minute deadline without cancellation or another POST', async () => {
   const f = fixture(); f.statuses = [{status: 'deployment_in_progress'}];
-  await assert.rejects(deploy(f.args), /status timed out/);
+  await assert.rejects(deploy(f.args), /verification timed out/);
   assert.equal(f.clock, 600000); assert.equal(f.posts().length, 1);
   assert.deepEqual(f.outputs, []);
 });
@@ -138,4 +140,48 @@ test('workflow uses the upload output and disables client automatic retries', ()
   assert.match(workflow, /PAGES_ARTIFACT_ID: \$\{\{ steps\.upload\.outputs\.artifact_id \}\}/);
   assert.match(workflow, /uses: actions\/github-script@v7[\s\S]*retries: 0\n\s+debug: false/);
   assert.doesNotMatch(workflow, /uses: actions\/deploy-pages@/);
+});
+
+
+test('same source commit gets a distinct build identity without moving branches', async () => {
+  const a = fixture(), b = fixture(); b.args.attempt = '2';
+  await deploy.createBuild(a.args); await deploy.createBuild(b.args);
+  const build = f => f.calls.find(c => c.route === 'POST /repos/{owner}/{repo}/git/commits').args;
+  assert.notEqual(build(a).message, build(b).message);
+  assert.equal(build(a).tree, 'c'.repeat(40));
+  assert.deepEqual(build(a).parents, [a.args.context.sha]);
+  assert.ok(a.calls.every(c => !c.route.includes('/refs')));
+});
+
+test('old served bytes never count as success or trigger another deployment', async () => {
+  const f = fixture(); let reads = 0;
+  f.args.verify = async () => ++reads > 2;
+  await deploy(f.args);
+  assert.equal(f.clock, 30000); assert.equal(f.posts().length, 1);
+  const stale = fixture(); stale.args.verify = async () => false;
+  await assert.rejects(deploy(stale.args), /served-content verification timed out/);
+  assert.equal(stale.posts().length, 1); assert.deepEqual(stale.outputs, []);
+});
+
+test('signed-out checks require exact health and assets on both domains', async () => {
+  const {createHash} = require('node:crypto');
+  const assets = Object.fromEntries(['health.json', 'events.json'].map(name => [name,
+    {hash: createHash('sha256').update(name).digest('hex'), size: Buffer.byteLength(name)}]));
+  const publication = {digest: 'd'.repeat(64), assets};
+  let calls = [];
+  const fetcher = async (url, options) => {
+    calls.push(url); assert.equal(options.redirect, 'manual');
+    assert.equal(options.headers.Authorization, undefined);
+    const u = new URL(url);
+    if (u.hostname === 'gatherings.live') return new Response(null, {status: 301,
+      headers: {Location: `https://ummahnear.com${u.pathname}${u.search}`}});
+    return new Response(u.pathname.slice(1));
+  };
+  assert.equal(await deploy.verifyPublication(publication, fetcher), true);
+  assert.ok(calls.some(u => u.startsWith('https://gatherings.live/events.json')));
+  assert.equal(await deploy.verifyPublication(publication, async () => new Response('old')), false);
+  assert.equal(await deploy.verifyPublication(publication, async () => new Response(null,
+    {status: 301, headers: {Location: 'https://private.example/health.json'}})), false);
+  assert.equal(await deploy.verifyPublication(publication, async u => new Response(
+    u.includes('/events.json') ? 'x'.repeat(100) : 'health.json')), false);
 });

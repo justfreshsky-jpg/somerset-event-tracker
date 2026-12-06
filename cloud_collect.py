@@ -14,7 +14,7 @@ import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy
+from source_policy import robots_policy, decode_public
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -181,7 +181,6 @@ def scan(seed, deadline):
             raise ValueError('Too many organizer redirects')
         if time.monotonic() >= deadline:
             raise TimeoutError('Discovery deadline')
-        public_host(url)
         if not robots:
             origin = 'https://' + urlsplit(url).netloc
             if origin not in rules:
@@ -205,6 +204,7 @@ def scan(seed, deadline):
             if time.monotonic() >= deadline:
                 raise TimeoutError('Discovery deadline')
             try:
+                public_host(url)
                 response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8)
                 with response:
                     raw = bytearray()
@@ -218,12 +218,12 @@ def scan(seed, deadline):
                         limit = 8_000_000 if allowed_host == 'nbic.org' else 2_000_000
                         if len(raw) > limit:
                             raise ValueError('Discovery page too large')
-                    return raw.decode(response.headers.get_content_charset() or 'utf-8'), response.geturl()
+                    return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
                 if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
                     return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
                 raise
-            except (URLError, TimeoutError, ConnectionResetError) as error:
+            except OSError as error:
                 # Match the publisher's existing safe GET recovery. A retry uses
                 # the same URL, policy, size limit and overall discovery budget.
                 if attempt or not _temporary_transport(error) or time.monotonic() + 1 >= deadline:
@@ -362,6 +362,31 @@ def validate_result(result):
     return result
 
 
+def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
+    """Retry only failed roles in a hash-verified, same-day automatic batch."""
+    validate_result(previous)
+    batch, coverage = previous['batch'], previous['coverage']
+    allowed = set(allowed_sources)
+    by_hash = {hashlib.sha256(item['source_url'].encode()).hexdigest()[:16]: item['source_url']
+               for item in batch['candidates'] if item['source_url'] in allowed}
+    gaps = batch['gaps']
+    keys = [gap.split(':')[-1] for gap in gaps]
+    if len(set(keys)) != len(keys) or len(gaps) > coverage['required'] - coverage['successful']:
+        raise ValueError('Ambiguous recovery coverage')
+    retry = sorted({by_hash[key] for key in keys if key in by_hash})
+    if not retry:
+        return previous
+    result = collect(retry, scan_fn, budget)
+    retried = {hashlib.sha256(url.encode()).hexdigest()[:16] for url in retry}
+    retained = [item for item in batch['candidates'] if item['source_url'] not in retry]
+    candidates = retained + result['batch']['candidates']
+    unique = {(item['source_url'], item['url']): item for item in candidates}
+    return validate_result({'batch': {'version': 2, 'events': [], 'candidates': list(unique.values()),
+        'gaps': [gap for gap in gaps if gap.split(':')[-1] not in retried] + result['batch']['gaps']},
+        'coverage': {'required': coverage['required'],
+                     'successful': coverage['successful'] + result['coverage']['successful']}})
+
+
 def recovery_allowed(previous, run, env):
     if (normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in RECOVERY_SLOTS
             or env.get('PUBLIC_RECOVERY_DUE') != 'true' or not automatic(env)
@@ -427,9 +452,13 @@ def load_approval_state(now):
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == '--collect':
+    if len(sys.argv) in {3, 4} and sys.argv[1] in {'--collect', '--recover'}:
         load_approval_state(datetime.now(timezone.utc))
-        Path(sys.argv[2]).write_text(json.dumps(collect(seeds(datetime.now(timezone.utc)), budget=runtime_budget(datetime.now(timezone.utc), os.environ))))
+        now = datetime.now(timezone.utc)
+        urls, budget = seeds(now), runtime_budget(now, os.environ)
+        result = (recover_collection(json.loads(Path(sys.argv[3]).read_text()), urls, budget=budget)
+                  if sys.argv[1] == '--recover' else collect(urls, budget=budget))
+        Path(sys.argv[2]).write_text(json.dumps(result))
         return
     from health_status import ApiError
     import base64
@@ -460,17 +489,36 @@ def main():
         return
     load_approval_state(now)
     source_urls = seeds(now)
+    recovery = None
+    if not manual and day in previous.get('scheduled', {}):
+        from health_status import content_bytes
+        current = entry(previous['scheduled'][day])
+        if instant(current['started_at']).astimezone(EASTERN).date().isoformat() != day:
+            raise ValueError('Recovery needs same-day discovery evidence')
+        if current['outcome'] == 'success':
+            raw = content_bytes(api, api('GET', '/contents/discovery-batch.json?ref=health-status'), MAX_BYTES)
+            if hashlib.sha256(raw).hexdigest() != current['receipt_sha256']:
+                raise ValueError('Discovery recovery batch mismatch')
+            prior = validate_result({'batch': json.loads(raw), 'coverage': current['coverage']})
+            if prior['batch']['candidates'] and all(':' in gap for gap in prior['batch']['gaps']):
+                recovery = prior
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'result.json'
+        args = [sys.executable, str(Path(__file__).resolve()), '--collect', str(output)]
+        if recovery:
+            saved = Path(folder) / 'previous.json'
+            saved.write_text(json.dumps(recovery))
+            args = [sys.executable, str(Path(__file__).resolve()), '--recover', str(output), str(saved)]
         try:
-            subprocess.run([sys.executable, str(Path(__file__).resolve()), '--collect', str(output)],
+            subprocess.run(args,
                            check=True, timeout=runtime_budget(now, env) + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = validate_result(json.loads(output.read_text()))
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
-            result = {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
+            result = recovery or {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
-    result = include_identity_roles(result, now)
+    if not recovery:
+        result = include_identity_roles(result, now)
     publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result, manual=manual),
                   'Record manual public discovery' if manual else 'Record automatic public discovery')
     print('Manual discovery receipt saved.' if manual else 'Automatic discovery receipt saved.')

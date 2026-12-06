@@ -1,13 +1,17 @@
 'use strict';
+const {readFileSync} = require('node:fs');
+const {createHash} = require('node:crypto');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Use the upload action's ID, avoiding deploy-pages' separate Twirp artifact index.
 // POST and status contract: actions/deploy-pages/v4/src/internal/api-client.js.
-module.exports = async function deployPages({github, core, context, artifactId, attempt,
-  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now}) {
+module.exports = async function deployPages({github, core, context, artifactId, attempt, buildVersion,
+  sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now,
+  publication = loadPublication(), verify = verifyPublication}) {
   const id = Number(artifactId), runId = context.runId;
   if (!/^[1-9]\d*$/.test(String(artifactId)) || !Number.isSafeInteger(id) ||
       !/^[1-9]\d*$/.test(String(attempt)) || !Number.isSafeInteger(runId) || runId <= 0 ||
-      !/^[a-f0-9]{40}$/.test(context.sha) || context.ref !== 'refs/heads/main') {
+      !/^[a-f0-9]{40}$/.test(buildVersion ?? '') || !/^[a-f0-9]{40}$/.test(context.sha) || context.ref !== 'refs/heads/main') {
     throw new Error('Invalid Pages artifact or run identity; no deployment requested.');
   }
   const name = `github-pages-${runId}-${attempt}`, repo = context.repo;
@@ -46,9 +50,21 @@ module.exports = async function deployPages({github, core, context, artifactId, 
   try { token = await core.getIDToken(); }
   catch { throw new Error('Pages identity token unavailable; no deployment requested.'); }
   if (!token) throw new Error('Pages identity token unavailable; no deployment requested.');
+  // The existing discovery job creates a unique metadata commit. Publication
+  // stays read-only and verifies that it contains exactly this reviewed tree.
+  const source = await request('GET /repos/{owner}/{repo}/git/commits/{commit_sha}',
+    {commit_sha: context.sha}, 'Pages source identity lookup failed.');
+  const build = await request('GET /repos/{owner}/{repo}/git/commits/{commit_sha}',
+    {commit_sha: buildVersion}, 'Pages build identity lookup failed.');
+  if (source?.sha !== context.sha || !/^[a-f0-9]{40}$/.test(source?.tree?.sha ?? '') ||
+      build?.sha !== buildVersion || build.sha === context.sha ||
+      build?.tree?.sha !== source.tree.sha || build?.parents?.length !== 1 ||
+      build.parents[0].sha !== context.sha || build.message !== `Pages build ${runId}/${attempt}`) {
+    throw new Error('Invalid Pages build identity; no deployment requested.');
+  }
   // Exactly one creation request. An ambiguous result must be reconciled, never retried here.
   const deployment = await request('POST /repos/{owner}/{repo}/pages/deployments',
-    {artifact_id: id, pages_build_version: context.sha, oidc_token: token},
+    {artifact_id: id, pages_build_version: build.sha, oidc_token: token},
     'Pages creation was not confirmed; reconcile the deployment before any retry.');
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(String(deployment?.id ?? '')) ||
       !['https://ummahnear.com/', 'https://ummahnear.com', 'ummahnear.com', 'ummahnear.com/'].includes(deployment?.page_url)) {
@@ -59,8 +75,13 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     const result = await request('GET /repos/{owner}/{repo}/pages/deployments/{deployment_id}',
       {deployment_id: deployment.id}, 'Pages status unavailable; reconcile the deployment before any retry.', true);
     if (result?.status === 'succeed') {
-      core.setOutput('page_url', 'https://ummahnear.com/');
-      return;
+      // API success alone is not delivery. Only read while waiting; never redeploy.
+      if (await verify(publication, undefined, Date.now() + Math.min(60000, deadline - now()))) {
+        core.setOutput('page_url', 'https://ummahnear.com/');
+        return;
+      }
+      await sleep(15000);
+      continue;
     }
     if (['deployment_failed', 'deployment_perms_error', 'deployment_content_failed',
       'deployment_cancelled', 'deployment_lost'].includes(result?.status)) {
@@ -71,5 +92,88 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     }
     await sleep(5000);
   }
-  throw new Error('Pages status timed out; reconcile the deployment before any retry.');
+  throw new Error('Pages status or served-content verification timed out; reconcile the deployment before any retry.');
+};
+
+
+function loadPublication(site = 'site') {
+  const raw = readFileSync(`${site}/health.json`), health = JSON.parse(raw);
+  const required = ['index.html', 'app.js', 'filters.js', 'i18n.js', 'style.css', 'events.json'];
+  const files = health.files;
+  if (!files || !required.every(name => Object.hasOwn(files, name)) || Object.keys(files).length > 200) {
+    throw new Error('Invalid publication manifest');
+  }
+  const assets = {'health.json': {hash: digest(raw), size: raw.length}};
+  for (const [name, hash] of Object.entries(files)) {
+    if (!(required.includes(name) || /^(?:catalog-index\.json|catalog\/us-[A-Z]{2}\.json|location\.js|location-data\.json)$/.test(name)) ||
+        !/^[a-f0-9]{64}$/.test(hash)) throw new Error('Invalid publication asset');
+    const bytes = readFileSync(`${site}/${name}`);
+    if (bytes.length > 16_000_000 || digest(bytes) !== hash) throw new Error('Publication asset hash mismatch');
+    assets[name] = {hash, size: bytes.length};
+  }
+  return {digest: digest(raw), assets};
+}
+
+async function verifyPublication(publication, fetcher = fetch, deadline = Date.now() + 60000) {
+  async function matches(origin, name) {
+    if (Date.now() >= deadline) return false;
+    const expected = publication.assets[name], controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(8000, deadline - Date.now()));
+    try {
+      let url = `${origin}/${name}?revision=${publication.digest}`;
+      for (let hops = 0; hops < 3; hops++) {
+        const r = await fetcher(url, {redirect: 'manual', signal: controller.signal,
+          headers: {'Cache-Control': 'no-cache'}});
+        if ([301, 302, 303, 307, 308].includes(r.status)) {
+          await r.body?.cancel();
+          const next = new URL(r.headers.get('location'), url);
+          if (next.origin !== 'https://ummahnear.com' || next.pathname !== `/${name}` || next.username || next.password) return false;
+          url = next.href;
+          continue;
+        }
+        if (r.status !== 200) { await r.body?.cancel(); return false; }
+        let size = 0;
+        const hash = createHash('sha256');
+        for await (const chunk of r.body) {
+          size += chunk.length;
+          if (size > expected.size) { controller.abort(); return false; }
+          hash.update(chunk);
+        }
+        return size === expected.size && hash.digest('hex') === expected.hash;
+      }
+      return false;
+    } catch { return false; }
+    finally { clearTimeout(timer); }
+  }
+  for (const origin of ['https://ummahnear.com', 'https://gatherings.live']) {
+    // Do not fetch every asset while the old receipt is still being served.
+    if (!await matches(origin, 'health.json')) return false;
+    const names = Object.keys(publication.assets).filter(name => name !== 'health.json');
+    let cursor = 0, ok = true;
+    await Promise.all(Array.from({length: Math.min(4, names.length)}, async () => {
+      while (ok && cursor < names.length) if (!await matches(origin, names[cursor++])) ok = false;
+    }));
+    if (!ok) return false;
+  }
+  return true;
+}
+module.exports.loadPublication = loadPublication;
+module.exports.verifyPublication = verifyPublication;
+
+
+module.exports.createBuild = async function createBuild({github, core, context, attempt}) {
+  if (context.ref !== 'refs/heads/main' || !/^[a-f0-9]{40}$/.test(context.sha) ||
+      !Number.isSafeInteger(context.runId) || context.runId <= 0 || !/^[1-9]\d*$/.test(String(attempt))) {
+    throw new Error('Invalid Pages build identity');
+  }
+  const options = {...context.repo, request: {timeout: 10000, retries: 0}};
+  try {
+    const {data: source} = await github.request('GET /repos/{owner}/{repo}/git/commits/{commit_sha}',
+      {...options, commit_sha: context.sha});
+    if (source.sha !== context.sha || !/^[a-f0-9]{40}$/.test(source?.tree?.sha ?? '')) throw new Error();
+    const {data: build} = await github.request('POST /repos/{owner}/{repo}/git/commits',
+      {...options, message: `Pages build ${context.runId}/${attempt}`, tree: source.tree.sha, parents: [context.sha]});
+    if (!/^[a-f0-9]{40}$/.test(build?.sha ?? '') || build.sha === context.sha) throw new Error();
+    core.setOutput('build', build.sha);
+  } catch { throw new Error('Pages build identity was not confirmed; no deployment requested.'); }
 };

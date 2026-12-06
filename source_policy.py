@@ -86,3 +86,20 @@ def same_organizer_url(source, url):
     if len(parts) < 3 or any(p in {'.', '..'} for p in parts + path.split('/')): return False
     prefix = '/' + '/'.join(parts[:3])
     return path == prefix or path.startswith(prefix + '/')
+
+
+def decode_public(raw, headers):
+    """Honor published encodings; legacy HTML without one uses browser defaults."""
+    charset = headers.get_content_charset()
+    if not charset:
+        match = re.search(br'<meta\b[^>]*charset\s*=\s*["\']?([A-Za-z0-9_-]+)', raw[:4096], re.I)
+        charset = match[1].decode('ascii') if match else None
+    if charset:
+        return raw.decode(charset)
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        # Do not decode arbitrary binary responses or alter an explicit UTF-8 claim.
+        if not re.search(br'<(?:!doctype\s+html|html|head|body)\b', raw[:4096], re.I):
+            raise
+        return raw.decode('windows-1252')
