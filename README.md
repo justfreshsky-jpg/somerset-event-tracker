@@ -432,3 +432,27 @@ occurrences and dated heading announcements that explicitly name the verified
 mosque as venue. Unsupported recurrence, image-only text, uncertain dates and
 unverified venues remain gaps; no AI, paid service or invented event is used.
 Original organizer detail and evidence links survive publication and daily refresh.
+
+### Publication delivery and failed-role recovery
+
+Each publication now receives a distinct Pages build version: an unreferenced Git
+commit with the exact reviewed source tree and source commit as its parent. Its
+message binds the run and attempt. The existing discovery job creates this small
+metadata object with its existing repository permission; no source branch moves,
+no event records are committed, and the publisher keeps read-only contents access.
+This avoids reusing a Pages build identifier when successive clock events share
+one source commit. The publisher validates that identity before its single Pages
+creation request. Within the existing ten-minute deadline it then checks the
+receipt and every manifest hash, signed out, on both public domains. An old served
+catalog fails publication rather than becoming a successful delivery receipt.
+Neither polling nor a stale destination causes another deployment request.
+
+The existing 04:05 recovery rechecks only failed source roles from the hash-bound
+same-day batch. Successful source leads and coverage remain intact; unresolved
+identity roles, denied access and unreadable sources stay incomplete. A failed
+recovery process retains the earlier partial evidence. No timer or quota increases.
+The publisher reads discovery and its batch at one immutable health-status commit
+through its existing GitHub authorization, avoiding stale or mixed CDN reads.
+Organizer readers honor explicit legacy HTML encodings and retry a temporary
+network failure once. Certificate failures, robots denials and invalid content do
+not qualify, and failed reads never renew event verification.

@@ -1,4 +1,5 @@
 """Bounded readers for public organizer facts. No user accounts or private data."""
+import errno
 import hashlib
 import html
 import json
@@ -9,7 +10,7 @@ from datetime import date, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
-from source_policy import RejectRedirect, robots_policy
+from source_policy import RejectRedirect, robots_policy, decode_public
 from zoneinfo import ZoneInfo
 
 from organizer_exclusions import excluded
@@ -65,7 +66,8 @@ def _temporary_transport(error):
         return False
     reason = error.reason if isinstance(error, URLError) else error
     return (isinstance(reason, (TimeoutError, ConnectionResetError))
-            or isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN)
+            or isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN
+            or type(reason) is OSError and reason.errno in {errno.ETIMEDOUT, errno.ECONNRESET, errno.ECONNABORTED})
 
 
 def _read(url, binary=False):
@@ -80,8 +82,8 @@ def _read(url, binary=False):
                 body = response.read(limit + 1)
                 if len(body) > limit:
                     raise ValueError("Organizer response exceeded size limit")
-                return body if binary else body.decode(response.headers.get_content_charset() or "utf-8")
-        except (URLError, TimeoutError, ConnectionResetError) as error:
+                return body if binary else decode_public(body, response.headers)
+        except OSError as error:
             # Retry an idempotent read once; access, TLS identity and content
             # failures never qualify. Every attempt keeps the same safety limits.
             if attempt or not _temporary_transport(error):

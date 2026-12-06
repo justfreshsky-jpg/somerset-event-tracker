@@ -5,7 +5,7 @@ import re
 import unicodedata
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -25,6 +25,9 @@ def failure_details(error):
     if isinstance(error, HTTPError):
         endpoint = 'robots' if urlsplit(error.filename or '').path == '/robots.txt' else 'organizer page'
         return f'{detail} {error.code}; {endpoint}'
+    if isinstance(error, (URLError, TimeoutError, ConnectionResetError)):
+        from cloud_collect import source_gap
+        return detail + '; ' + source_gap(error, '').split(':')[0]
     safe_messages = {
         'Unexpected organizer redirect', 'Organizer response is too large',
         'On-site event section changed', 'Organizer venue changed',

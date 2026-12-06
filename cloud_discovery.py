@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -15,7 +16,7 @@ from functools import lru_cache
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy
+from source_policy import robots_policy, decode_public
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -130,14 +131,22 @@ class SafeRedirect(HTTPRedirectHandler):
 def read(url, limit=2_000_000):
     if url not in (FEED, APPROVAL_FEED):
         d.validate_public_url(url)
-    public_host(url)
     # Published Sheets can cache a fixed CSV URL after new rows arrive.
     target = url + '&cache=' + str(int(datetime.now(timezone.utc).timestamp()) // 60) if url in (FEED, APPROVAL_FEED) else url
-    with build_opener(SafeRedirect()).open(Request(target, headers={'User-Agent': AGENT}), timeout=8) as response:
-        raw = response.read(limit + 1)
-        if len(raw) > limit:
-            raise ValueError('Public response too large')
-        return raw.decode(response.headers.get_content_charset() or 'utf-8')
+    from public_sources import _temporary_transport
+    for attempt in range(2):
+        try:
+            public_host(url)
+            with build_opener(SafeRedirect()).open(Request(target, headers={'User-Agent': AGENT}), timeout=8) as response:
+                raw = response.read(limit + 1)
+                if len(raw) > limit:
+                    raise ValueError('Public response too large')
+                return decode_public(raw, response.headers)
+        except OSError as error:
+            if attempt or not _temporary_transport(error):
+                raise
+            time.sleep(1)
+
 
 
 def checked_redirect(source, target):
@@ -273,6 +282,19 @@ def native_intake(now, fetch=read, env=None):
     from health_status import entry, instant, REPOSITORY
     env = os.environ if env is None else env
     manual = env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+    if fetch is read and env.get('GITHUB_TOKEN'):
+        # Read one immutable status revision through the existing repository-only
+        # authorization, avoiding mixed or cached CDN receipts after recovery.
+        from health_status import api_client, content_bytes
+        api = api_client(env['GITHUB_TOKEN'])
+        revision = api('GET', '/git/ref/heads/health-status')['object']['sha']
+        if not re.fullmatch(r'[0-9a-f]{40}', revision):
+            raise ValueError('Invalid discovery status revision')
+        def fetch(url, limit=LIMIT):
+            name = urlsplit(url).path.rsplit('/', 1)[-1]
+            if not url.startswith(NATIVE_BASE) or name not in {'discovery.json', 'discovery-batch.json', 'discovery-manual-batch.json'}:
+                raise ValueError('Unexpected discovery status file')
+            return content_bytes(api, api('GET', '/contents/' + name + '?ref=' + revision), limit).decode('utf-8')
     suffix = ''
     if manual:
         run_id = env.get('GITHUB_RUN_ID')
@@ -643,13 +665,19 @@ def expand_observation(observation, now=None):
         return [], 1, set()
 
 
-def newly_approved_observations(now, original_scan):
+def newly_approved_observations(now, original_scan, observations=None):
     """Collect grants issued after the original scan without rewriting its receipt."""
     from mosque_affiliations import REGISTRY, approved
     from cloud_collect import collect, validate_result, MAX_SEEDS
+    def source_key(url):
+        parsed = urlsplit(d.canonical_url(url))
+        return (parsed.hostname.removeprefix('www.'), parsed.path.rstrip('/'), parsed.query)
+    observed = {source_key(item['source_url']) for item, _ in observations or [] if item.get('source_url')}
     sources = list(dict.fromkeys(d.canonical_url(p['source_urls'][-1])
         for p in REGISTRY['mosques'] if p.get('_directory_profile') and approved(p, now)
-        and original_scan < d.instant(p['reviewed_at']) <= now))
+        and d.instant(p['reviewed_at']) <= now
+        and (original_scan < d.instant(p['reviewed_at'])
+             or observations is not None and source_key(p['source_urls'][-1]) not in observed)))
     if not sources:
         return [], {}
     if len(sources) > MAX_SEEDS:
@@ -671,7 +699,7 @@ def load(now):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
-    additions, additional_gaps = newly_approved_observations(now, last_run)
+    additions, additional_gaps = newly_approved_observations(now, last_run, observations)
     observations.extend(additions)
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()

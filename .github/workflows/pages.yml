@@ -46,6 +46,8 @@ jobs:
           WORKSPACE_AUTOMATIC: ${{ needs.due.outputs.automatic }}
           PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
   discover:
+    outputs:
+      build: ${{ steps.build.outputs.build }}
     needs: due
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.due.outputs.refresh == 'true' || needs.due.outputs.discovery == 'true')
     runs-on: ubuntu-latest
@@ -74,6 +76,16 @@ jobs:
           SCHEDULE_EXPRESSION: ${{ needs.due.outputs.schedule }}
           WORKSPACE_AUTOMATIC: ${{ needs.due.outputs.automatic }}
           PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
+      - id: build
+        name: Give this publication a distinct Pages build identity
+        if: needs.due.outputs.refresh == 'true'
+        uses: actions/github-script@v7
+        with:
+          retries: 0
+          debug: false
+          script: |
+            const {createBuild} = require('./tools/deploy-pages.cjs');
+            await createBuild({github, core, context, attempt: process.env.GITHUB_RUN_ATTEMPT});
   due:
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -175,13 +187,14 @@ jobs:
         uses: actions/github-script@v7
         env:
           PAGES_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+          PAGES_BUILD_VERSION: ${{ needs.discover.outputs.build }}
         with:
           retries: 0
           debug: false
           script: |
             const deploy = require('./tools/deploy-pages.cjs');
             await deploy({github, core, context, artifactId: process.env.PAGES_ARTIFACT_ID,
-              attempt: process.env.GITHUB_RUN_ATTEMPT});
+              attempt: process.env.GITHUB_RUN_ATTEMPT, buildVersion: process.env.PAGES_BUILD_VERSION});
   receipt:
     needs: [due, verify, publish]
     if: always() && needs.due.outputs.refresh == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
