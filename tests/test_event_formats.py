@@ -84,6 +84,17 @@ class Formats(unittest.TestCase):
 if __name__=='__main__': unittest.main()
 
 class SourceFallbacks(unittest.TestCase):
+    def test_html_calendar_views_take_priority_over_export_feeds(self):
+        for path in ('/events/list?shortcode=123', '/events/month', '/event-calendar'):
+            url = 'https://example.org' + path
+            home = ('<html><body>Official community events and programs for families.'
+                    '<a href="/events?ical=1">Export</a><a href="' + path + '">Calendar</a></body></html>')
+            result, calls = self.collect({'https://example.org/': home,
+                url: '<html><body>Official current calendar. No upcoming events are scheduled.</body></html>'})
+            self.assertEqual(result['coverage']['successful'], 1)
+            self.assertIn(url, calls)
+            self.assertNotIn('https://example.org/events?ical=1', calls)
+
     def api_pages(self, events=None):
         root = 'https://example.org/wp-json/tribe/events/v1/'
         events = [] if events is None else events

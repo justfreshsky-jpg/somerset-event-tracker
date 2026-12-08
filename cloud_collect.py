@@ -312,7 +312,7 @@ def scan(seed, deadline):
     if links:
         def priority(u):
             feed = bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', u))
-            index = bool(re.search(r'/(?:events|calendar|events-calendar|ourevents|upcoming-events|programs)/?$', urlsplit(u).path))
+            index = bool(re.search(r'/(?:events?|calendar|event-calendar|events-calendar|ourevents|upcoming-events|programs)(?:/(?:list|month|day))?/?$', urlsplit(u).path))
             return 0 if index and not feed else 1 if feed else 2
         alternatives = sorted((u for u in links if d.canonical_url(u) != d.canonical_url(actual)), key=priority)
         failed = set()
