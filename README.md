@@ -112,6 +112,14 @@ When that sole link is broken, a calendar index from the organizer-declared site
 may supply the replacement; old occurrences still fail the normal date checks.
 HTML calendar indexes take priority over their export feeds. Denials and policy
 failures stay failures; an empty response alone never proves an empty calendar.
+If an official page links only calendar exports and explicitly advertises its
+Events Calendar API, the collector may read that namespace and its published GET
+collection instead (three content reads including the homepage). Complete,
+validated zero-event responses count as empty scans. Missing fields, partial
+pagination, denials and unreadable policies remain gaps. At most ten feed entries
+are examined and the existing three-lead limit remains; event facts still require
+the publisher's independent detail-page verification. No guessed endpoints or
+additional requests to unlinked services are allowed.
 A conservative denial guard supplements Python's first-match robots parser for
 blocked paths and wildcard/query restrictions. It can decline an allowed exception
 but never broadens access beyond the standard parser.
