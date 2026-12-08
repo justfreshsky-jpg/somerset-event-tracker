@@ -201,10 +201,10 @@ class ApprovalTests(unittest.TestCase):
         discovery = workflow.split('  discover:', 1)[1].split('  due:', 1)[0]
         publisher = workflow.split('\n  publish:', 1)[1].split('\n  receipt:', 1)[0]
         self.assertLess(discovery.index('python3 organizer_approvals.py'), discovery.index('python3 cloud_collect.py'))
-        self.assertIn('organizer_approvals.py --load-only', discovery)
+        self.assertNotIn('organizer_approvals.py --load-only', discovery)
         self.assertIn("needs.discover.result == 'success'", publisher)
         self.assertNotIn('contents: write', publisher)
-        self.assertEqual(workflow.count('cron:'), 6)
+        self.assertEqual(workflow.count('cron:'), 8)
 
 
 if __name__ == '__main__':

@@ -12,17 +12,18 @@ from health_status import api_client, entry, instant
 from workspace_clock import automatic, prepare, AUTOMATIC_EVENTS
 
 VIEWER = 'https://ummahnear.com/'
-SCHEDULES = {'0 4 * * *', '0 5 * * *', '30 7 * * *', '30 8 * * *',
-             '5 8 * * *', '5 9 * * *'}
+SCHEDULES = {'30 7 * * *', '30 8 * * *',
+             '5 8 * * *', '5 9 * * *', '0 6 * * *', '0 7 * * *', '0 21 * * *', '0 22 * * *'}
 
+LEGACY_SCHEDULES = {'0 4 * * *', '0 5 * * *'}
 
 def normalize_schedule(value):
-    """Accept only the existing six slots, with optional zero-padded hours."""
-    match = re.fullmatch(r'(0|5|30) 0?([4-9]) \* \* \*', value) if isinstance(value, str) else None
+    """Accept reviewed seasonal slots and prior receipts during cutover."""
+    match = re.fullmatch(r'(0|5|30) 0?([4-9]|21|22) \* \* \*', value) if isinstance(value, str) else None
     if not match:
         return None
     schedule = f'{match[1]} {match[2]} * * *'
-    return schedule if schedule in SCHEDULES else None
+    return schedule if schedule in SCHEDULES | LEGACY_SCHEDULES else None
 
 
 def already_updated(status, now, read):
@@ -78,13 +79,15 @@ def main():
     schedule, workspace = prepare(env, datetime.now(timezone.utc))
     env['SCHEDULE_EXPRESSION'] = schedule
     env['WORKSPACE_AUTOMATIC'] = str(workspace).lower()
-    discovery = automatic(env) and normalize_schedule(schedule) in {'0 4 * * *', '0 5 * * *'}
+    directory = automatic(env) and normalize_schedule(schedule) in {'0 21 * * *', '0 22 * * *'}
+    discovery = automatic(env) and normalize_schedule(schedule) in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'}
     if env.get('GITHUB_EVENT_NAME') == 'schedule' and env.get('SCHEDULE_OWNER') == 'workspace':
         discovery = False
         with open(env['GITHUB_OUTPUT'], 'a') as output:
-            output.write('refresh=false\ndiscovery=false\nautomatic=false\n')
+            output.write('refresh=false\ndiscovery=false\ndirectory=false\nautomatic=false\n')
         return
     with open(env['GITHUB_OUTPUT'], 'a') as output:
+        output.write('directory=' + str(directory).lower() + '\n')
         output.write('automatic=' + str(workspace).lower() + '\nschedule=' + schedule + '\ndiscovery=' + str(discovery).lower() + '\n')
     if automatic(env):
         if not in_refresh_window(datetime.now(timezone.utc), env.get('SCHEDULE_EXPRESSION', '')):

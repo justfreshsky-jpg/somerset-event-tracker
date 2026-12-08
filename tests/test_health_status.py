@@ -178,7 +178,7 @@ class StatusTests(unittest.TestCase):
         source = (Path(__file__).parents[1]/'.github/workflows/pages.yml').read_text()
         self.assertIn("cron: '30 07 * * *'", source)
         self.assertIn("cron: '5 09 * * *'", source)
-        self.assertEqual(source.count("cron:"), 6)
+        self.assertEqual(source.count("cron:"), 8)
         self.assertNotIn("timezone:", source)
         before, after = source.split('\n  receipt:', 1)
         discovery, publishing = before.split('\n  due:', 1)

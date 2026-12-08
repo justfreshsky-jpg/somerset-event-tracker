@@ -35,11 +35,17 @@ def verify(event, secret, now):
     if issued.tzinfo is None or not timedelta(0) <= now - issued <= timedelta(minutes=25):
         raise ValueError('Clock claim stale or future')
     local = issued.astimezone(ZoneInfo('America/New_York'))
-    if claim['date'] != local.date().isoformat() or claim['stage'] not in ('discovery', 'publication', 'recovery'):
+    if claim['date'] != local.date().isoformat() or claim['stage'] not in ('directory', 'discovery', 'publication', 'recovery'):
         raise ValueError('Clock day or stage invalid')
-    hour, minute = {'discovery': (0, 0), 'publication': (3, 30), 'recovery': (4, 5)}[claim['stage']]
+    hour, minute = {'directory': (17, 0), 'discovery': (2, 0), 'publication': (3, 30), 'recovery': (4, 5)}[claim['stage']]
     intended = local.replace(hour=hour, minute=minute, second=0, microsecond=0).astimezone(timezone.utc)
-    # Midnight exists once on both Eastern daylight-saving transition dates.
+    # Missing spring-forward 02:00 becomes 03:00. Retain old midnight claims
+    # during the producer/consumer cutover, without adding another owner.
+    if claim['stage'] == 'discovery':
+        legacy = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        if timedelta(0) <= issued - legacy <= timedelta(minutes=20):
+            intended = legacy
+    # Converting the nonexistent local hour through UTC resolves it to 03:00.
     if not timedelta(0) <= issued - intended <= timedelta(minutes=20):
         raise ValueError('Clock outside its target window')
     return f'{intended.minute} {intended.hour} * * *', claim['stage']

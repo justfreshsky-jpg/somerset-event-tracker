@@ -479,3 +479,25 @@ policies retain 128 KB. Non-mosque URLs are discarded. The 4,000-profile rotatio
 12,000-row guard, 8 MB Workspace handoff, pacing and schedules are unchanged.
 A larger readable directory does not approve an organizer or establish complete
 Sunni coverage; private eligibility and current official event evidence still apply.
+
+
+## Previous-evening preparation (December 8)
+
+The existing Workspace clock prepares the next morning's directory at 17:00
+Eastern. The private reviewer carries that publication cycle across midnight,
+checks all due profiles within the unchanged free runtime reserve, and verifies
+its minimal approval export. Only then may the clock start the 02:00 event scan
+(03:00 on spring-forward day). That scan synchronizes the latest approved
+organizers before collecting their event sources. The 03:30 publication and
+04:05 conditional recovery retain their existing times; NUI and monitoring keep
+their existing schedules and scopes. Unavailable sources remain pending evidence,
+not approvals. A missed preparation dependency prevents a new automatic publisher
+claim and is reported by existing failure-only monitoring.
+
+Directory receipts use the following publication date for the evening batch;
+original run IDs and actual timestamps are unchanged. The same registered
+Workspace clock is the sole active owner. Eight dormant GitHub seasonal candidates
+cover the four stages; old midnight expressions remain accepted only for receipt
+compatibility during cutover. A successful capacity test is not proof of a live
+cycle. Rolling quota is not reset or waived during activation, so the first
+transition can still defer when earlier work consumed that allowance.

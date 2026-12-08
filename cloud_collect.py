@@ -24,7 +24,7 @@ from workspace_clock import automatic, AUTOMATIC_EVENTS
 
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 8000, 24000, 16_000_000
-BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 4 * * *', '0 5 * * *'} else 180
+BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'} else 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
 
@@ -37,7 +37,7 @@ def target(day):
 
 def runtime_budget(now, env):
     # Never let a late discovery consume publication's window.
-    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 4 * * *', '0 5 * * *'}:
+    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'}:
         return 180
     local = now.astimezone(EASTERN)
     stop = local.replace(hour=3, minute=20, second=0, microsecond=0).astimezone(timezone.utc)
@@ -46,12 +46,18 @@ def runtime_budget(now, env):
 
 def scheduled_day(now, schedule):
     schedule = normalize_schedule(schedule)
-    if schedule not in {'0 4 * * *', '0 5 * * *'} | RECOVERY_SLOTS:
+    if schedule in {'0 21 * * *', '0 22 * * *'}:
+        local = now.astimezone(EASTERN)
+        intended = local.replace(hour=17, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        candidate = now.replace(hour=int(schedule.split()[1]), minute=0, second=0, microsecond=0)
+        return (local.date()+timedelta(days=1)).isoformat() if intended == candidate and intended <= now < intended+timedelta(hours=2) else None
+    if schedule not in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'} | RECOVERY_SLOTS:
         return None
     day = now.astimezone(EASTERN).date()
     local = datetime.combine(day, datetime.min.time(), EASTERN)
     recovery = schedule in RECOVERY_SLOTS
-    intended = local.replace(hour=4, minute=5).astimezone(timezone.utc) if recovery else target(day)
+    intended = (local.replace(hour=4, minute=5).astimezone(timezone.utc) if recovery else
+                local.replace(hour=2).astimezone(timezone.utc) if schedule in {'0 6 * * *', '0 7 * * *'} else target(day))
     candidate = now.replace(hour=int(schedule.split()[1]), minute=int(schedule.split()[0]), second=0, microsecond=0)
     deadline = local.replace(hour=4, minute=35) if recovery else local.replace(hour=3, minute=30)
     return day.isoformat() if intended == candidate and intended <= now < deadline else None
