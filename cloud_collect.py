@@ -127,7 +127,13 @@ def event_links(body, source):
     result = []
     for path in parser.urls:
         try:
-            url = d.canonical_url(urljoin(source, path))
+            linked = urljoin(source, path)
+            # Older same-site menus may still publish HTTP links. Only try the
+            # HTTPS equivalent; scan() still checks robots and every redirect.
+            if (urlsplit(source).scheme == 'https' and urlsplit(linked).scheme == 'http'
+                    and urlsplit(linked).netloc == urlsplit(source).netloc):
+                linked = 'https:' + linked[len('http:'):]
+            url = d.canonical_url(linked)
             if (urlsplit(url).hostname == urlsplit(source).hostname
                     and re.search(r'event|calendar|program|announcement|conference|convention|\.ics(?:$|\?)|ical=', urlsplit(url).path+'?'+urlsplit(url).query, re.I)
                     and not re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', urlsplit(url).path, re.I)):
