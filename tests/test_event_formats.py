@@ -84,6 +84,34 @@ class Formats(unittest.TestCase):
 if __name__=='__main__': unittest.main()
 
 class SourceFallbacks(unittest.TestCase):
+    def test_legacy_same_site_menu_recovers_empty_feed_over_https_only(self):
+        import cloud_collect as cc
+        home = ('<html><body>Official community events and programs for families.'
+                '<link type="text/calendar" href="/events/?ical=1">'
+                '<a href="http://example.org/communityevents/">Events</a></body></html>')
+        pages = {'https://example.org/': home, 'https://example.org/events?ical=1': '',
+                 'https://example.org/communityevents':
+                 '<html><body>Current official community calendar and event announcements.</body></html>'}
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage'], {'required': 1, 'successful': 1})
+        self.assertTrue(all(u.startswith('https://') for u in calls))
+        self.assertIn('https://example.org/communityevents', calls)
+        # A working transport is not permission: robots and HTTP denials still win.
+        for failure in ('robots', 'http'):
+            blocked = dict(pages)
+            if failure == 'robots':
+                blocked['robots'] = 'User-agent: *\nDisallow: /communityevents'
+            else:
+                blocked['https://example.org/communityevents'] = HTTPError(
+                    'https://example.org/communityevents', 403, 'denied', {}, None)
+            result, calls = self.collect(blocked)
+            self.assertEqual(result['coverage']['successful'], 0)
+            if failure == 'robots': self.assertNotIn('https://example.org/communityevents', calls)
+        links = ''.join('<a href="' + u + '">Events</a>' for u in [
+            'http://other.example/events', 'http://example.org:8080/events',
+            'http://user@example.org/events', 'http://example.org/events?token=secret'])
+        self.assertEqual(cc.event_links(links, 'https://example.org/'), [])
+
     def collect(self, responses):
         import cloud_collect as cc,time
         calls=[]
