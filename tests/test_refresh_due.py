@@ -107,7 +107,7 @@ class SeasonalCandidateTests(unittest.TestCase):
         from refresh_due import normalize_schedule, SCHEDULES
         source = (Path(__file__).parents[1]/'.github/workflows/pages.yml').read_text()
         registered = re.findall(r"cron: '([^']+)'", source)
-        self.assertEqual(len(registered), 6)
+        self.assertEqual(len(registered), 8)
         self.assertEqual({normalize_schedule(value) for value in registered}, SCHEDULES)
         self.assertIn("needs.due.outputs.discovery == 'true'", source)
 

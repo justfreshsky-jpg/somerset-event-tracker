@@ -1,11 +1,12 @@
 name: Refresh and publish events
 on:
   schedule:
-    # UTC candidates cover 00:00 discovery and 03:30/04:05 publication.
-    # Midnight is unambiguous across Eastern daylight-saving transitions.
-    # Equivalent hour spelling re-registers the same slots under the active owner.
-    - cron: '0 04 * * *'
-    - cron: '0 05 * * *'
+    # One owner: previous-evening directory, overnight events, morning publication.
+    # The Workspace owner disables these dormant native seasonal candidates.
+    - cron: '0 21 * * *'
+    - cron: '0 22 * * *'
+    - cron: '0 06 * * *'
+    - cron: '0 07 * * *'
     # The due gate rejects the nonmatching seasonal candidate before source reads.
     - cron: '30 07 * * *'
     - cron: '30 08 * * *'
@@ -28,7 +29,7 @@ jobs:
     needs: due
     # One bounded directory pass on the existing clock; no additional timer.
     # Keep expansion independent so an unavailable directory cannot stop known events.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.due.outputs.discovery == 'true' || needs.due.outputs.refresh == 'true')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.due.outputs.directory == 'true' || needs.due.outputs.refresh == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 95
     permissions:
@@ -60,15 +61,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify saved organizer policy and sync before publication
-        run: |
-          if [ "$PUBLICATION_DUE" = "true" ]; then
-            python3 organizer_approvals.py
-          else
-            python3 organizer_approvals.py --load-only
-          fi
+        run: python3 organizer_approvals.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          PUBLICATION_DUE: ${{ needs.due.outputs.refresh }}
       - name: Collect bounded public URL leads and save matching run evidence
         run: python3 cloud_collect.py
         env:
@@ -92,6 +87,7 @@ jobs:
     outputs:
       refresh: ${{ steps.check.outputs.refresh }}
       discovery: ${{ steps.check.outputs.discovery }}
+      directory: ${{ steps.check.outputs.directory }}
       schedule: ${{ steps.check.outputs.schedule }}
       automatic: ${{ steps.check.outputs.automatic }}
     steps:

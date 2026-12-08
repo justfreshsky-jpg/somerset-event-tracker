@@ -226,7 +226,7 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn('needs: [due, verify, discover]', publication)
         self.assertIn("!cancelled() && needs.verify.result == 'success'", publication)
         self.assertNotIn('contents: write', publication)
-        self.assertEqual(workflow.count('cron:'),6)
+        self.assertEqual(workflow.count('cron:'),8)
 
     def test_bounded_candidates_and_partial_coverage(self):
         urls = [f'https://example{i}.org/' for i in range(40)]

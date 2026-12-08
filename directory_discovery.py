@@ -354,8 +354,9 @@ def manifest(previous, result, run, env, now):
     verified = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success', PUBLISH_RECEIPT=digest,
                     PUBLISH_COVERAGE='2/2' if result is not None else '0/2')
     current = merge_status({}, run, verified, now)['latest_deployment']
-    day = d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
-    scheduled = {key: entry(v) for key, v in previous.get('scheduled', {}).items() if 0 <= (now.astimezone(EASTERN).date() - datetime.fromisoformat(key).date()).days < 7}
+    from cloud_collect import eligible_day
+    day = eligible_day(d.instant(run['created_at']), env) or d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
+    scheduled = {key: entry(v) for key, v in previous.get('scheduled', {}).items() if -1 <= (now.astimezone(EASTERN).date() - datetime.fromisoformat(key).date()).days < 7}
     latest_manual = entry(previous['latest_manual']) if previous.get('latest_manual') else None
     if automatic(env):
         if day in scheduled:
@@ -376,6 +377,8 @@ def runtime_budget(now, env):
     from cloud_collect import EASTERN, RECOVERY_SLOTS
     from refresh_due import normalize_schedule
     if env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+        return BUDGET
+    if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) in {'0 21 * * *', '0 22 * * *'}:
         return BUDGET
     if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) in RECOVERY_SLOTS:
         return 180  # A missing directory must not monopolize public recovery.
