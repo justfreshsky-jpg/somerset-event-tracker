@@ -190,6 +190,42 @@ class SourceFallbacks(unittest.TestCase):
             result=cc.collect(['https://example.org/'],budget=10)
         return result,calls
 
+    def test_several_removed_links_use_a_bounded_official_backup(self):
+        home = ('<html><body>Official community programs and events for all families.'
+                + ''.join('<a href="/event/link' + str(i) + '">Event</a>' for i in range(5))
+                + '</body></html>')
+        pages = {'https://example.org/': home}
+        for i in range(3):
+            url = 'https://example.org/event/link' + str(i)
+            pages[url] = HTTPError(url, 404, 'removed', {}, None)
+        backup = 'https://example.org/event/link3'
+        pages[backup] = '<html><body>Current official community program announcement with dates and details.</body></html>'
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'], 1)
+        self.assertEqual(len([u for u in calls if not u.endswith('robots.txt')]), 5)
+        self.assertIn(backup, [r['url'] for r in result['batch']['candidates']])
+        self.assertFalse(any(u.endswith('link4') for u in calls))
+        # Removed pages never leak back into URL leads, even after recovery.
+        self.assertFalse(any(r['url'].endswith(('link0', 'link1', 'link2'))
+                             for r in result['batch']['candidates']))
+        for count in (1, 2, 3):
+            shortened = dict(pages)
+            shortened['https://example.org/'] = ('<html><body>Official community programs and events for all families.'
+                + ''.join('<a href="/event/link' + str(i) + '">Event</a>' for i in range(count))
+                + '</body></html>')
+            result, _ = self.collect(shortened)
+            self.assertEqual(result['coverage']['successful'], 0)
+        for failure in [HTTPError(backup, 404, 'removed', {}, None), '',
+                        HTTPError('fixture', 403, 'denied', {}, None)]:
+            changed = dict(pages)
+            changed[backup if not isinstance(failure, HTTPError) or failure.code == 404
+                    else 'https://example.org/event/link1'] = failure
+            result, calls = self.collect(changed)
+            self.assertEqual(result['coverage']['successful'], 0)
+            self.assertFalse(any(u.endswith('link4') for u in calls))
+            if isinstance(failure, HTTPError) and failure.code == 403:
+                self.assertFalse(any(u.endswith('link2') for u in calls))
+
     def test_working_official_index_replaces_removed_event_link(self):
         home='<html><body>Official community programs and event information.<a href="/events">Events</a><a href="/programs">Programs</a></body></html>'
         result,calls=self.collect({'https://example.org/':home,'https://example.org/events':HTTPError('https://example.org/events',404,'gone',{},None),'https://example.org/programs':'<html><body>Current community program calendar. No upcoming events are scheduled.</body></html>'})

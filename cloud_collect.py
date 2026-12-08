@@ -211,7 +211,7 @@ def published_calendar_urls(root, source, get):
 
 
 def scan(seed, deadline):
-    """Two content reads, one bounded fallback, robots on every redirect."""
+    """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport
     from source_policy import same_organizer_url
@@ -316,9 +316,10 @@ def scan(seed, deadline):
             return 0 if index and not feed else 1 if feed else 2
         alternatives = sorted((u for u in links if d.canonical_url(u) != d.canonical_url(actual)), key=priority)
         failed = set()
-        # One additional official link may replace a removed page or empty feed.
-        # Denials, timeouts and policy failures stay failures; no unbounded retries.
-        for index in range(2):
+        # Try up to four already published official links. Old menu entries can
+        # be removed together; keep the same global deadline and access checks.
+        # Denials, timeouts and policy failures never advance to another link.
+        for index in range(4):
             if index >= len(alternatives): break
             second = alternatives[index]
             try:
@@ -328,13 +329,13 @@ def scan(seed, deadline):
                 candidates = [final] + event_links(page, final) + candidates
                 break
             except (HTTPError, ValueError) as error:
-                if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source') or index == 1:
+                if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source'):
                     raise
                 failed.add(d.canonical_url(second))
                 if len(alternatives) == 1 and sitemap_urls:
                     sitemap, _ = get(sitemap_urls[0])
                     alternatives.extend(u for u in calendar_sitemap_links(sitemap, actual) if d.canonical_url(u) not in failed and d.canonical_url(u) != d.canonical_url(actual))
-                if len(alternatives) == 1: raise
+                if index == 3 or index + 1 >= len(alternatives): raise
         candidates = [u for u in candidates if d.canonical_url(u) not in failed]
     # Canonical aliases must not consume two of the three bounded lead slots.
     unique = {}
