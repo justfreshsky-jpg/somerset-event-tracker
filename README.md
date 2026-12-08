@@ -467,3 +467,15 @@ through its existing GitHub authorization, avoiding stale or mixed CDN reads.
 Organizer readers honor explicit legacy HTML encodings and retry a temporary
 network failure once. Certificate failures, robots denials and invalid content do
 not qualify, and failed reads never renew event verification.
+
+### National directory feed capacity
+
+The December 8 mixed Prayers Connect sitemap measured 19,632,552 bytes and 62,862
+URLs, of which 3,379 were US mosque profile links. Its former 2 MB response guard
+stopped the directory scan. Only this exact national sitemap now has a 32 MB
+limit, with chunked reads checked against the existing deadline. Individual
+profiles and the other directory download retain their 2 MB limits; robots
+policies retain 128 KB. Non-mosque URLs are discarded. The 4,000-profile rotation,
+12,000-row guard, 8 MB Workspace handoff, pacing and schedules are unchanged.
+A larger readable directory does not approve an organizer or establish complete
+Sunni coverage; private eligibility and current official event evidence still apply.

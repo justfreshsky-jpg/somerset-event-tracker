@@ -60,6 +60,37 @@ class DirectoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.prayers_index(b'<!DOCTYPE x><urlset/>', NOW)
 
+    def test_mixed_national_sitemap_has_a_separate_limit(self):
+        raw = sitemap([URL, URL + '/events/123'])
+        raw = raw.replace(b'</urlset>', b' ' * (q.MAX_BYTES + 1) + b'</urlset>')
+        self.assertEqual(len(q.prayers_index(raw, NOW)), 1)
+        with patch.object(q, 'SITEMAP_BYTES', len(raw) - 1):
+            with self.assertRaisesRegex(ValueError, 'Invalid directory sitemap'):
+                q.prayers_index(raw, NOW)
+        with self.assertRaisesRegex(ValueError, 'profile too large'):
+            q.prayers_profile(raw, URL, NOW)
+
+    def test_reader_limits_only_the_exact_national_index_and_checks_deadline(self):
+        import time
+        bodies = {}
+        def opened(request, **kwargs):
+            url = request.full_url
+            return io.BytesIO(b'User-agent: *\nAllow: /' if url.endswith('/robots.txt') else bodies[url])
+        with patch('cloud_discovery.public_host'), patch.object(q, 'build_opener') as opener:
+            opener.return_value.open.side_effect = opened
+            for url, size, passes in [(q.SITEMAP, q.MAX_BYTES + 1, True),
+                                     (URL, q.MAX_BYTES + 1, False),
+                                     (q.DOWNLOAD, q.MAX_BYTES + 1, False)]:
+                bodies[url] = b'x' * size
+                fetch = q.reader(time.monotonic() + 10)
+                if passes: self.assertEqual(len(fetch(url)), size)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'too large'): fetch(url)
+            with patch.object(q, 'SITEMAP_BYTES', 100):
+                fetch = q.reader(time.monotonic() + 10)
+                with self.assertRaisesRegex(ValueError, 'too large'): fetch(q.SITEMAP)
+            with self.assertRaises(TimeoutError): q.reader(time.monotonic() - 1)
+
     def test_profile_exports_only_short_identity_facts_and_never_affiliation_or_contacts(self):
         row = q.prayers_profile(html(), URL, NOW)
         self.assertEqual(set(row), q.FIELDS)

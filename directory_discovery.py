@@ -34,6 +34,7 @@ DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
 # 4,000 profiles project to 68 minutes at the measured paced request rate.
 MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 4000, 5400
+SITEMAP_BYTES = 32_000_000  # One mixed national URL index; profiles remain at 2 MB.
 MANIFEST_BYTES = 8_000_000
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
@@ -99,7 +100,7 @@ def row(url, now, **facts):
 
 
 def prayers_index(raw, now):
-    if len(raw) > MAX_BYTES or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+    if len(raw) > SITEMAP_BYTES or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
         raise ValueError('Invalid directory sitemap')
     root = ET.fromstring(raw)
     if root.tag.rsplit('}', 1)[-1] != 'urlset':
@@ -200,11 +201,19 @@ def reader(deadline):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Directory budget exceeded')
+        limit = 128_000 if policy else SITEMAP_BYTES if url == SITEMAP else MAX_BYTES
         with opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=min(8, remaining)) as response:
-            raw = response.read((128_000 if policy else MAX_BYTES) + 1)
-        if len(raw) > (128_000 if policy else MAX_BYTES):
-            raise ValueError('Directory response too large')
-        return raw
+            raw = bytearray()
+            while True:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('Directory budget exceeded')
+                chunk = response.read(min(65_536, limit + 1 - len(raw)))
+                if not chunk:
+                    break
+                raw.extend(chunk)
+                if len(raw) > limit:
+                    raise ValueError('Directory response too large')
+        return bytes(raw)
     # Populate policy serially, before the bounded profile worker pool.
     for source in SOURCES:
         origin = 'https://' + urlsplit(source['url']).hostname
