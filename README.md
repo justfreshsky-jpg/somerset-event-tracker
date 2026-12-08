@@ -55,7 +55,7 @@ owns at most one batch per Eastern date. Its 24-worker event collector admits at
 most 8,000 already approved official seeds and 24,000 URL leads. This resource
 guard is separate from the 4,000-profile directory-discovery batch. Each seed
 normally uses two content reads (2 MB each, or NBIC's reviewed 8 MB limit), with
-one bounded official-link fallback when necessary. A removed sole calendar link
+up to three additional official-link fallbacks when necessary. A removed sole calendar link
 may also use one same-host sitemap explicitly declared in robots.txt; nested
 sitemap crawls and unrelated URLs are not followed. Requests have eight-second
 timeouts. Midnight collection has at most one hour and stops before 03:20 Eastern;
@@ -106,8 +106,11 @@ within the two-content-read bound, with robots and host checks on both reads. It
 executes no JavaScript. A fully parsed index with no current events is a healthy
 empty scan; missing or changed literal fields remain a source failure.
 
-When a linked event page is removed or a calendar feed is empty, discovery may
-read one additional organizer-linked calendar/program page within the same deadline.
+When linked event pages are removed or calendar feeds are empty, discovery may
+try up to four already linked official calendar/program pages in total, stopping
+at the first readable alternative within the same deadline. Normally only the
+homepage and one linked page are read. Even if several menu entries are broken,
+no more than five content pages are read, plus one declared sitemap when used.
 When that sole link is broken, a calendar index from the organizer-declared sitemap
 may supply the replacement; old occurrences still fail the normal date checks.
 HTML calendar indexes take priority over their export feeds. Denials and policy
@@ -127,8 +130,8 @@ but never broadens access beyond the standard parser.
 Discovery now shares the publisher's temporary-transport classification: a timeout,
 connection reset or temporary DNS failure may retry the same GET once after one
 second, within the existing overall deadline. HTTP errors (including 429), TLS
-failures, access policy failures and changed content are never retried. The two
-distinct content URLs, per-read size limits and process deadline stay bounded.
+failures, access policy failures and changed content are never retried. The bounded
+content reads, per-read size limits and process deadline stay unchanged on retries.
 Failed source scans retain only a finite error code and an opaque source hash in
 the existing batch gaps. Raw exceptions and response bodies are never exported.
 The December 3 ISNA scan passed a later read-only check; its earlier manual failure
