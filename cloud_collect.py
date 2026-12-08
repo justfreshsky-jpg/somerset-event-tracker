@@ -189,11 +189,17 @@ def published_calendar_urls(root, source, get):
     data = json.loads(get(endpoint)[0])
     events, total, pages = data.get('events'), data.get('total'), data.get('total_pages')
     rest = urlsplit(data.get('rest_url', ''))
+    query = parse_qs(rest.query)
+    today = datetime.now(EASTERN).date()
     if (not isinstance(events, list) or type(total) is not int or total != len(events)
             or not 0 <= total <= 10 or type(pages) is not int or pages != int(total > 0)
             or rest.scheme != 'https' or rest.netloc != urlsplit(endpoint).netloc
             or rest.path.rstrip('/') != urlsplit(endpoint).path
-            or parse_qs(rest.query).get('status') != ['publish']):
+            or query.get('status') != ['publish']
+            or len(query.get('start_date', [])) != 1 or len(query.get('end_date', [])) != 1):
+        raise ValueError('Unreadable source')
+    if not (datetime.fromisoformat(query['start_date'][0]).date() <= today
+            <= datetime.fromisoformat(query['end_date'][0]).date()):
         raise ValueError('Unreadable source')
     urls = []
     for event in events:

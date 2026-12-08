@@ -94,7 +94,7 @@ class SourceFallbacks(unittest.TestCase):
             '/tribe/events/v1/events': {'methods': ['GET'],
                 '_links': {'self': [{'href': root + 'events'}]}}}}
         data = {'events': events, 'total': len(events), 'total_pages': int(bool(events)),
-                'rest_url': root + 'events/?status=publish'}
+                'rest_url': root + 'events/?status=publish&start_date=2000-01-01&end_date=2100-01-01'}
         return {'https://example.org/': home, root: json.dumps(metadata),
                 root + 'events': json.dumps(data)}, root
 
@@ -113,6 +113,7 @@ class SourceFallbacks(unittest.TestCase):
         for bad in ('', '{}', json.dumps(dict(good, total=1)),
                     json.dumps(dict(good, total=True)), json.dumps(dict(good, total_pages=2)),
                     json.dumps(dict(good, rest_url=root + 'events/?status=draft')),
+                    json.dumps(dict(good, rest_url=root + 'events/?status=publish&start_date=2000-01-01&end_date=2000-02-01')),
                     json.dumps(dict(good, rest_url='https://other.example/events/?status=publish'))):
             result, _ = self.collect(dict(pages, **{root + 'events': bad}))
             self.assertEqual(result['coverage']['successful'], 0)
