@@ -115,10 +115,14 @@ class Links(HTMLParser):
     def __init__(self):
         super().__init__()
         self.urls = []
+        self.calendar_apis = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if (tag == 'a' or tag == 'link' and values.get('type') == 'text/calendar') and values.get('href'):
             self.urls.append(values['href'])
+        if (tag == 'link' and 'alternate' in values.get('rel', '').split()
+                and values.get('href', '').endswith('/wp-json/tribe/events/v1/')):
+            self.calendar_apis.append(values['href'])
 
 
 def event_links(body, source):
@@ -169,6 +173,35 @@ def readable_page(body):
     challenge = r'just a moment|verify you are human|checking your browser|access denied|complete the security check|(?:solve|complete) (?:the )?captcha'
     return (len(visible) >= 50 and re.search(r'<(?:html|main|body)\b', body, re.I)
             and not re.search(challenge, visible, re.I))
+
+
+def published_calendar_urls(root, source, get):
+    """Read one explicitly linked calendar API, without guessing routes or paging."""
+    from urllib.parse import parse_qs
+    from source_policy import same_organizer_url
+    metadata = json.loads(get(root)[0])
+    route = metadata.get('routes', {}).get('/tribe/events/v1/events', {})
+    links = route.get('_links', {}).get('self', [])
+    if (metadata.get('namespace') != 'tribe/events/v1' or 'GET' not in route.get('methods', [])
+            or len(links) != 1 or links[0].get('href') != root + 'events'):
+        raise ValueError('Unreadable source')
+    endpoint = links[0]['href']
+    data = json.loads(get(endpoint)[0])
+    events, total, pages = data.get('events'), data.get('total'), data.get('total_pages')
+    rest = urlsplit(data.get('rest_url', ''))
+    if (not isinstance(events, list) or type(total) is not int or total != len(events)
+            or not 0 <= total <= 10 or type(pages) is not int or pages != int(total > 0)
+            or rest.scheme != 'https' or rest.netloc != urlsplit(endpoint).netloc
+            or rest.path.rstrip('/') != urlsplit(endpoint).path
+            or parse_qs(rest.query).get('status') != ['publish']):
+        raise ValueError('Unreadable source')
+    urls = []
+    for event in events:
+        url = d.canonical_url(event.get('url'))
+        if not same_organizer_url(source, url):
+            raise ValueError('Unreadable source')
+        urls.append(url)
+    return list(dict.fromkeys(urls))
 
 
 def scan(seed, deadline):
@@ -260,6 +293,14 @@ def scan(seed, deadline):
     if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
     links = [u for u in event_links(body, actual) if same_organizer_url(actual, u)]
+    # Some calendar plugins emit a blank iCalendar download despite a working
+    # published API. Prefer that API only when there is no linked HTML index.
+    parser = Links()
+    parser.feed(body)
+    apis = [u for u in parser.calendar_apis if same_organizer_url(actual, u)]
+    if apis and links and all(re.search(r'\.ics(?:$|\?)|[?&]ical=', u) for u in links):
+        urls = published_calendar_urls(apis[0], actual, get)
+        return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
     if links:

@@ -84,6 +84,59 @@ class Formats(unittest.TestCase):
 if __name__=='__main__': unittest.main()
 
 class SourceFallbacks(unittest.TestCase):
+    def api_pages(self, events=None):
+        root = 'https://example.org/wp-json/tribe/events/v1/'
+        events = [] if events is None else events
+        home = ('<html><body>Official community calendar and programs for families.'
+                '<link type="text/calendar" href="/events?ical=1">'
+                '<link rel="alternate" href="' + root + '"></body></html>')
+        metadata = {'namespace': 'tribe/events/v1', 'routes': {
+            '/tribe/events/v1/events': {'methods': ['GET'],
+                '_links': {'self': [{'href': root + 'events'}]}}}}
+        data = {'events': events, 'total': len(events), 'total_pages': int(bool(events)),
+                'rest_url': root + 'events/?status=publish'}
+        return {'https://example.org/': home, root: json.dumps(metadata),
+                root + 'events': json.dumps(data)}, root
+
+    def test_published_calendar_api_distinguishes_empty_from_unreadable(self):
+        for events in ([], [{'url': 'https://example.org/events/family-night'}]):
+            pages, root = self.api_pages(events)
+            result, calls = self.collect(pages)
+            self.assertEqual(result['coverage'], {'required': 1, 'successful': 1})
+            self.assertEqual(len([u for u in calls if not u.endswith('robots.txt')]), 3)
+            self.assertNotIn('https://example.org/events?ical=1', calls)
+            if events: self.assertIn(events[0]['url'], [x['url'] for x in result['batch']['candidates']])
+
+    def test_calendar_api_never_treats_bad_or_incomplete_data_as_empty(self):
+        pages, root = self.api_pages()
+        good = json.loads(pages[root + 'events'])
+        for bad in ('', '{}', json.dumps(dict(good, total=1)),
+                    json.dumps(dict(good, total=True)), json.dumps(dict(good, total_pages=2)),
+                    json.dumps(dict(good, rest_url=root + 'events/?status=draft')),
+                    json.dumps(dict(good, rest_url='https://other.example/events/?status=publish'))):
+            result, _ = self.collect(dict(pages, **{root + 'events': bad}))
+            self.assertEqual(result['coverage']['successful'], 0)
+        pages, root = self.api_pages([{'url': 'https://other.example/events/night'}])
+        result, _ = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'], 0)
+
+    def test_calendar_api_preserves_robots_and_denial_boundaries(self):
+        pages, root = self.api_pages()
+        for changes in ({'robots': 'User-agent: *\nDisallow: /wp-json/'},
+                        {root: HTTPError(root, 403, 'denied', {}, None)},
+                        {root: json.dumps({'namespace': 'tribe/events/v1', 'routes': {}})}):
+            result, calls = self.collect(dict(pages, **changes))
+            self.assertEqual(result['coverage']['successful'], 0)
+            self.assertNotIn(root + 'events', calls)
+            self.assertNotIn('https://example.org/events?ical=1', calls)
+        pages, root = self.api_pages()
+        pages['https://example.org/'] = pages['https://example.org/'].replace(
+            'href="' + root, 'href="https://other.example/wp-json/tribe/events/v1/')
+        pages['https://example.org/events?ical=1'] = ''
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'], 0)
+        self.assertFalse(any('other.example' in u for u in calls))
+
     def test_legacy_same_site_menu_recovers_empty_feed_over_https_only(self):
         import cloud_collect as cc
         home = ('<html><body>Official community events and programs for families.'
