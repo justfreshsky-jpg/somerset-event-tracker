@@ -22,8 +22,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: public-calendar-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  # Expansion and event discovery must not hold the publication lock. Dormant
+  # native timers cannot replace a waiting Workspace-owned run either.
+  # Keep publication and its receipt together in one serialized workflow.
+  group: public-calendar-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'schedule' && vars.SCHEDULE_OWNER == 'workspace' && 'inactive-native-clock' || github.event_name == 'repository_dispatch' && (fromJSON(github.event.client_payload.claim).stage == 'directory' || fromJSON(github.event.client_payload.claim).stage == 'discovery') && fromJSON(github.event.client_payload.claim).stage || 'deploy' }}
   cancel-in-progress: false
+  queue: max
 jobs:
   directory-discover:
     needs: due

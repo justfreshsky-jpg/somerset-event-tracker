@@ -31,6 +31,14 @@ git diff --check
 Use a feature branch and pull request. Review the exact diff and passing checks
 before merging. Only `site/` is deployed to the existing GitHub Pages site.
 Source publication, deployment and unattended schedule success are separate evidence.
+
+The existing Workspace clock's directory and discovery runs use separate workflow
+concurrency groups. Inactive native timer checks have their own group, so they
+cannot replace a waiting automatic publication. Publication, source-push releases
+and their receipts remain serialized together. The bounded GitHub concurrency
+queue retains waiting runs instead of silently replacing the previous pending
+run. Signed claims, current-day gates and deadlines still reject stale work;
+this does not add retries, triggers or a second schedule owner.
 Do not rerun a publisher merely to test monitoring.
 
 The approved overnight targets are discovery 00:00, public 03:30, one conditional
