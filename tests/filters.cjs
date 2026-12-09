@@ -16,7 +16,7 @@ test('distant local programs are excluded even from all',()=>assert.equal(filter
 test('national gatherings can be outside the region',()=>assert.equal(filter([{...event,state:'CA',kind:'national'}],'national').length,1));
 test('online events do not need a state or coordinates',()=>{
   const online={...event,kind:'online',state:'',city:''};
-  assert.equal(filter([online],'online').length,1);assert.equal(filter([online]).length,0);
+  assert.equal(filter([online],'online').length,1);assert.equal(filter([online]).length,1);
 });
 test('past and cancelled listings disappear',()=>assert.equal(filter([{...event,end:'2026-11-28'},{...event,status:'cancelled'},{...event,status:'postponed'}]).length,0));
 test('Friday needs fresh source, expiry, Central Jersey venue and own view',()=>{
@@ -92,4 +92,18 @@ test('description search and Arabic/Urdu keyboard variants preserve other filter
  assert.equal(visibleEvents([{...item,status:'cancelled'}],[source],{...options,query:'notebook'}).length,0);
  assert.equal(visibleEvents([{...item,state:'CA'}],[source],{...options,query:'notebook'}).length,0);
  assert.equal(visibleEvents([item],[source],{...options,query:'missing'}).length,0);
+});
+
+test('online attendance ignores radius and missing location but preserves expiry and cancellation',()=>{
+ const online={...event,kind:'online',state:'CA',city:'Remote',coords:null,checked:now.toISOString(),expires_at:'2026-12-06T07:17:00Z'};
+ for(const center of [null,[40.5,-74.5],[34,-118]]){
+  const options={mode:'central',now,area:'nearby',center};
+  assert.equal(visibleEvents([online],[source],options).length,1);
+  assert.equal(visibleEvents([online],[source],{...options,format:'in-person'}).length,0);
+  assert.equal(visibleEvents([online],[source],{...options,format:'online'}).length,1);
+  assert.equal(visibleEvents([{...online,status:'cancelled'},{...online,expires_at:now.toISOString()}],[source],options).length,0);
+ }
+ assert.equal(visibleEvents([event,online],[source],{mode:'central',now,format:'online'}).length,1);
+ assert.equal(visibleEvents([event,online],[source],{mode:'central',now,format:'in-person'}).length,1);
+ assert.equal(visibleEvents([online],[source],{mode:'jummah',now}).length,0);
 });

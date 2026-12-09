@@ -10,7 +10,7 @@ label{display:grid;gap:6px;font-size:.95rem;font-weight:650}label input,label se
 
 .day-heading{grid-column:1/-1;margin:18px 0 0;font-size:1.2rem}.controls{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:850px){.controls{grid-template-columns:1fr 1fr}}
 
-.event-tabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;padding:.3rem 0 .8rem;border-bottom:1px solid #d8e2dc}.event-tabs button{white-space:normal;overflow-wrap:anywhere;border:1px solid #b9cec5;border-radius:10px;padding:.8rem 1.1rem;background:#fff;color:#214c40}.event-tabs button[aria-selected="true"]{background:#214c40;color:#fff;font-weight:750;box-shadow:inset 0 -4px 0 #e9c67c}.event-tabs button:focus-visible{outline:3px solid #c38b37;outline-offset:3px}
+.event-tabs{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;padding:.3rem 0 .8rem;border-bottom:1px solid #d8e2dc}.event-tabs button{white-space:normal;overflow-wrap:anywhere;border:1px solid #b9cec5;border-radius:10px;padding:.8rem 1.1rem;background:#fff;color:#214c40}.event-tabs button[aria-selected="true"]{background:#214c40;color:#fff;font-weight:750;box-shadow:inset 0 -4px 0 #e9c67c}.event-tabs button:focus-visible{outline:3px solid #c38b37;outline-offset:3px}
 
 /* Keep every category visible without horizontal scrolling. */
 .controls > *{min-width:0}.search{grid-column:1/-1}.event-tabs{min-width:0;width:100%;max-width:100%;}.event-tabs button{min-width:0;line-height:1.4;align-self:stretch}.controls>label{align-self:start}.controls>#clear{align-self:end}.result-heading{flex-wrap:wrap}#events>details{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}.event .where{overflow-wrap:anywhere}
@@ -96,3 +96,10 @@ geolocation{font-size:18px;min-height:52px;max-width:100%;border-radius:10px;pad
 /* Keep contact left and the brand right in every language. */
 footer.content-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 footer .copyright{margin-left:auto;text-align:right}
+
+/* Three primary views; online attendance is an event format. */
+.format-badge{display:inline-block;align-self:start;width:fit-content;padding:5px 10px;margin:0 0 10px;border:1px solid #28577c;border-radius:7px;background:#edf3fa;color:#234c70;font-weight:750}
+.controls>.filter-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:850px){.controls>.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#format-filter{grid-column:1/-1}}
+@media(max-width:600px){.event-tabs button:last-child{grid-column:1/-1}}
+@media(max-width:480px){.controls>.filter-grid{grid-template-columns:minmax(0,1fr)}}

@@ -3,6 +3,8 @@ const mode = {value: 'central'}, box = get('events');
 const tabs = [...document.querySelectorAll('[data-mode]')];
 function selectMode(value) {
   mode.value = value;
+  get('format').value = 'all';
+  get('format-filter').hidden = value !== 'central';
   for (const tab of tabs) {
     tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
     tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
@@ -87,7 +89,7 @@ function dateText(date) {
 }
 
 function matchingPrograms(now = new Date()) {
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, area:area.value, center:area.center});
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center});
   return Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -104,6 +106,7 @@ function render() {
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Within 20 miles') + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
+  if(mode.value==='central') get('view-title').textContent=t(get('format').value==='online'?'Online':'Events');
   renderLocationStatus();
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
   const events = matchingPrograms(now);
@@ -122,6 +125,7 @@ function render() {
     if (existing) { nextCards.set(key, existing); box.append(existing); continue; }
     const card = node('article', '', 'event');
     card.append(node('p', event.organizer, 'mosque-name original'));
+    if(event.kind==='online') card.append(node('span',t('Online'),'format-badge'));
     card.append(node('h3', eventText(event, 'title'), 'original'), eventSchedule(event));
     const lines=locationLines(event);
     if(lines.length) {
@@ -162,7 +166,7 @@ function render() {
   }
   if (!events.length) {
     const empty = node('div', '', 'empty');
-    empty.append(node('h3', ['period','audience','event-type','organizer'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
+    empty.append(node('h3', ['period','audience','event-type','organizer','format'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
     if (mode.value !== 'all') {
       const more = node('button', t('Clear filters'));
@@ -187,7 +191,7 @@ function updateFilters() {
   shown = 12;
   if (catalog) {
     const selected = get('organizer').value;
-    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, area:area.value, center:area.center});
+    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, format:get('format').value, area:area.value, center:area.center});
     get('organizer').replaceChildren(node('option', t('All organizers')));
     get('organizer').firstChild.value = 'all';
     for (const label of [...new Set(scoped.map(Tracker.organizerKey))].sort()) {
@@ -199,8 +203,9 @@ function updateFilters() {
   }
   render();
 }
-function clearFilters() { get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all';  get('audience').value='all'; updateFilters(); get('period').focus(); }
+function clearFilters() { get('format').value='all'; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all';  get('audience').value='all'; updateFilters(); get('period').focus(); }
 
+get('format').onchange=updateFilters;
 get('audience').onchange=updateFilters;
 get('event-type').onchange = updateFilters;
 get('organizer').onchange = updateFilters;
@@ -209,7 +214,7 @@ get('clear').onclick = clearFilters;
 get('show-more').onclick = () => { shown += 12; render(); if(get('show-more').hidden) box.focus(); };
 
 function renderLocationStatus() {
-  const independentScope = ['national','online'].includes(mode.value);
+  const independentScope = ['national','online'].includes(mode.value) || mode.value==='central' && get('format').value==='online';
   get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
   get('location-status').textContent = area.value === 'nearby' && independentScope
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
