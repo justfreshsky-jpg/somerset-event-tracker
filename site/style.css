@@ -99,7 +99,7 @@ footer .copyright{margin-left:auto;text-align:right}
 
 /* Three primary views; online attendance is an event format. */
 .format-badge{display:inline-block;align-self:start;width:fit-content;padding:5px 10px;margin:0 0 10px;border:1px solid #28577c;border-radius:7px;background:#edf3fa;color:#234c70;font-weight:750}
-.controls>.filter-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.controls>.filter-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 @media(max-width:850px){.controls>.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#format-filter{grid-column:1/-1}}
 @media(max-width:600px){.event-tabs button:last-child{grid-column:1/-1}}
 @media(max-width:480px){.controls>.filter-grid{grid-template-columns:minmax(0,1fr)}}
