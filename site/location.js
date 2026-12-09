@@ -22,6 +22,19 @@
     return data.cities.filter(row => fold(row[0]) === fold(match[1]) && row[1] === match[2].toUpperCase()).map(row => ({label:row[0]+', '+row[1], coords:row.slice(2)}));
   }
   const states = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
-  const api = {states, radiusMiles, earthMiles, validCoords, miles, intersects, lookup};
+  function nearestCity(data, coords) {
+    if (!validCoords(coords)) return null;
+    let closest = null, distance = radiusMiles;
+    for (const row of data.cities) {
+      if (!states[row[1]]) continue;
+      const candidate = miles(coords, row.slice(2));
+      if (candidate < distance) {
+        distance = candidate;
+        closest = {label: row[0] + ', ' + states[row[1]]};
+      }
+    }
+    return closest;
+  }
+  const api = {states, radiusMiles, earthMiles, validCoords, miles, intersects, lookup, nearestCity};
   if (typeof module !== 'undefined' && module.exports) module.exports=api; else root.Nearby=api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

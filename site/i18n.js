@@ -664,6 +664,10 @@ function applyLanguage() {
 }
 applyLanguage();
 
+Object.assign(Turkish, {"Near": "Yakınında:"});
+Object.assign(Arabic, {"Near": "بالقرب من"});
+Object.assign(Urdu, {"Near": "قریب:"});
+
 function eventText(event, field) {
   return (language !== 'en' && event.translations?.[language]?.[field]) || event[field] || '';
 }

@@ -2,6 +2,14 @@ const test=require('node:test'), assert=require('node:assert/strict'), fs=requir
 const N=require('../site/location.js'),T=require('../site/filters.js');
 const now=new Date('2026-12-01T12:00:00Z'),source={id:'a',last_success:now.toISOString()};
 const event={id:'a:1',source_id:'a',title:'Family night',organizer:'Mosque',start:'2026-12-02',end:'2026-12-02',tz:'America/New_York',state:'NY',city:'New York',kind:'local',coords:[40.7,-74],checked:now.toISOString(),expires_at:'2026-12-08T12:00:00Z'};
+test('device city confirmation uses the nearest bundled place and never labels a distant location',()=>{
+ const data=JSON.parse(fs.readFileSync('site/location-data.json'));
+ const somerset=N.lookup(data,'Somerset, NJ')[0];
+ assert.deepEqual(N.nearestCity(data,somerset.coords),{label:'Somerset, New Jersey'});
+ assert.equal(N.nearestCity(data,[0,0]),null);
+ assert.equal(N.nearestCity(data,[NaN,0]),null);
+ assert.deepEqual(N.nearestCity({cities:[['Farther','NJ',40,-74],['Closer','NY',40.1,-74]]},[40.1,-74]),{label:'Closer, New York'});
+});
 test('distance handles boundary, invalid positions and antimeridian',()=>{
  const edge=[20/N.earthMiles*180/Math.PI,0];
  assert.ok(Math.abs(N.miles([0,0],edge)-20)<1e-10);
