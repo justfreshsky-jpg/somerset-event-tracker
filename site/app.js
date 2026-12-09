@@ -214,7 +214,7 @@ function renderLocationStatus() {
   get('location-status').textContent = area.value === 'nearby' && independentScope
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
-    ? t('Within 20 miles') + ' · ' + (area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
+    ? t('Within 20 miles') + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
     : area.value === 'nearby' ? t('Enter a city and state or ZIP, or use your location.') : '';
 }
 async function jsonFile(path, limit=2000000, hash) {
@@ -264,7 +264,7 @@ async function loadNearby(request) {
 }
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;
-  Object.assign(area,{center:coords,label,approximate});locationMessage='';
+  Object.assign(area,{center:coords,label,approximate,deviceCity:false});locationMessage='';
   updateFilters();renderLocationStatus();loadNearby(request);
 }
 get('area').onchange=()=>{
@@ -362,6 +362,12 @@ function requestDeviceLocation(acquire){
       settled=true;clearTimeout(timeout);
       get('use-location').disabled=false;
       setCenter(coords,'',position.coords.accuracy>1609,request);
+      // Name the nearest bundled city locally; never send coordinates to a geocoder.
+      loadLocationData().then(data=>{
+        if(request!==locationRequest || area.value!=='nearby') return;
+        const city=Nearby.nearestCity(data,coords);
+        if(city) {area.label=city.label;area.deviceCity=true;renderLocationStatus();}
+      }).catch(()=>{}); // Nearby events still work when the city list is unavailable.
     },failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
   } catch { failed(); }
 }

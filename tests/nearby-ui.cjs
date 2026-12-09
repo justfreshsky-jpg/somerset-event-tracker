@@ -103,6 +103,32 @@ test('location click requests permission synchronously and accepts an in-memory 
  assert.equal(p.get('use-location').disabled,false);assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
  p.timeout();assert.equal(p.run('locationMessage'),'');
 });
+test('device location shows the nearest city and full state without transmitting coordinates',async()=>{
+ const requested=[];
+ const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5,longitude:-74.5,accuracy:50}});}}},async url=>{
+  requested.push(url);if(url==='events.json')return new Promise(()=>{});
+  assert.equal(url,'location-data.json');return json({cities:[['Somerset','NJ',40.5,-74.5]],zips:{}});
+ });
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();await flush();
+ assert.match(p.get('location-status').textContent,/Near Somerset, New Jersey/);
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
+ assert.deepEqual(requested,['events.json','location-data.json']);
+});
+test('a delayed city label cannot overwrite a newer manual choice',async()=>{
+ let finish;
+ const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5,longitude:-74.5,accuracy:50}});}}},url=>url==='events.json'?new Promise(()=>{}):new Promise(resolve=>{finish=resolve;}));
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+ p.run("setCenter([34,-118],'Los Angeles, CA',true,beginLocation(''))");
+ finish(json({cities:[['Somerset','NJ',40.5,-74.5]],zips:{}}));await flush();
+ assert.match(p.get('location-status').textContent,/Los Angeles, CA/);
+ assert.doesNotMatch(p.get('location-status').textContent,/Somerset/);
+});
+test('city lookup failure preserves the successful device location and nearby filtering',async()=>{
+ const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5,longitude:-74.5,accuracy:50}});}}},url=>url==='events.json'?new Promise(()=>{}):Promise.reject(Error('offline')));
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();await flush();
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
+ assert.match(p.get('location-status').textContent,/Within 20 miles.*Your location/);
+});
 test('unavailable, timeout, unsupported, thrown and invalid positions keep manual entry and retry usable',()=>{
  for(const failure of ['unavailable','timeout','unsupported','throw','invalid']) {
   const geo=failure==='unsupported'?{}:{geolocation:{getCurrentPosition(ok,fail){
