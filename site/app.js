@@ -271,7 +271,7 @@ get('area').onchange=()=>{
   locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
   get('location-controls').hidden=area.value!=='nearby';updateFilters();renderLocationStatus();
-  if(area.value==='nearby') get('location-state').focus();else {get('location-input').value='';get('location-state').value='';renderCityChoices();}
+  if(area.value!=='nearby') {get('location-input').value='';get('location-state').value='';renderCityChoices();}
 };
 function beginLocation(message) {
   const request=++locationRequest;area.center=null;area.label='';locationRetry='';nearbyPartial=false;
