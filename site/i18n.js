@@ -662,6 +662,9 @@ function applyLanguage() {
   document.getElementById('events').setAttribute('aria-label', t('Event results'));
   document.getElementById('language').value = language;
 }
+Object.assign(Turkish, {"Format":"Katılım", "All formats":"Tüm katılım türleri", "In person":"Yüz yüze"});
+Object.assign(Arabic, {"Format":"طريقة الحضور", "All formats":"جميع طرق الحضور", "In person":"حضوري"});
+Object.assign(Urdu, {"Format":"شرکت کا طریقہ", "All formats":"شرکت کے تمام طریقے", "In person":"بالمشافہ"});
 applyLanguage();
 
 Object.assign(Turkish, {"Near": "Yakınında:"});

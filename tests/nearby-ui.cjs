@@ -328,3 +328,14 @@ test('schedules separate dates, named sessions and prayer times without inventin
  p.context.fixture.end='2026-12-06';
  assert.match(p.run('eventSchedule(fixture)').children[1].textContent,/^Until /);
 });
+
+test('online format explains its independent scope and resets on clear or tab changes',()=>{
+ const p=page();p.get('format').value='online';
+ p.run("area.value='nearby';area.center=null;locationRetry='nearby';renderLocationStatus();");
+ assert.equal(p.get('location-status').textContent,'Online events are not limited by location.');
+ assert.equal(p.get('retry-location').hidden,true);
+ p.run('clearFilters()');assert.equal(p.get('format').value,'all');assert.equal(p.focused(),'period');
+ p.get('format').value='online';p.run("selectMode('jummah')");
+ assert.equal(p.get('format').value,'all');assert.equal(p.get('format-filter').hidden,true);
+ p.run("selectMode('central')");assert.equal(p.get('format-filter').hidden,false);
+});

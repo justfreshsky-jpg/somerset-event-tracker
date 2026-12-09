@@ -36,9 +36,10 @@
       const today = new Intl.DateTimeFormat('en-CA', {
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
-      if (nearby) {
-        if (!location || !location.validCoords(options.center) || event.kind === 'online' || location.miles(options.center,event.coords) > location.radiusMiles) return false;
+      if (nearby && event.kind !== 'online') {
+        if (!location || !location.validCoords(options.center) || location.miles(options.center,event.coords) > location.radiusMiles) return false;
       } else if (!relevant(event)) return false;
+      if (options.format === 'online' && event.kind !== 'online' || options.format === 'in-person' && event.kind === 'online') return false;
       const haystack=searchText([event.title, event.note, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));
       if (query && !query.split(/\s+/).every(word=>haystack.includes(word))) return false;
       if (options.town && options.town !== 'all' && event.city !== options.town) return false;
@@ -61,7 +62,7 @@
       if (mode === 'online') return event.kind === 'online';
       if (mode === 'national') return ['regional', 'national'].includes(event.kind);
       if (mode === 'all') return true;
-      if (event.kind === 'online') return false;
+      if (event.kind === 'online') return mode === 'central';
       return nearby || (isCentral(event) && !['regional', 'national'].includes(event.kind));
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }

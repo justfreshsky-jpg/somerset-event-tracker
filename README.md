@@ -6,6 +6,11 @@ gatherings and online programs. Coverage is selected and growing, not a census.
 The private family planner consumes a compatible public projection in one direction.
 No private records, credentials or account context belong in this repository.
 
+The public navigation is Events, ISNA & ICNA, and Jummah. Events includes online
+programs with a visible Online label and an attendance-format filter. Online
+attendance is independent of area and location permission; normal verification,
+expiry and cancellation rules still apply.
+
 ## Public address
 
 The primary public address is https://ummahnear.com/. The existing GitHub Pages
