@@ -48,6 +48,16 @@ function locationLines(event) {
   return lines;
 }
 
+function calendarLink(event) {
+  if (!globalThis.eventCalendar) return null;
+  const entry = eventCalendar(event, eventText(event, 'title'), locationLines(event).join(', '));
+  if (!entry) return null;
+  const a = node('a', t(entry.dateOnly ? 'Save date to calendar' : 'Add to calendar'), 'calendar-link');
+  a.download = 'UmmahNear-' + event.start + '.ics';
+  a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(entry.data);
+  return a;
+}
+
 function eventSchedule(event, dateLink) {
   const schedule = node('div', '', 'when');
   const date = node(dateLink ? 'a' : 'p', dateText(event.start), 'schedule-date');
@@ -152,12 +162,16 @@ function render() {
     link.href = event.url;
     link.rel = 'noreferrer';
     card.append(link);
+    const calendar = calendarLink(event);
+    if (calendar) card.append(calendar);
 
     if (event.occurrences.length > 1) {
       const dates = node('details');
       dates.append(node('summary', t('More dates') + ' (' + (event.occurrences.length - 1) + ')'));
       for (const occurrence of event.occurrences.slice(1)) {
         dates.append(eventSchedule({...event, ...occurrence}, occurrence.url));
+        const calendar = calendarLink(occurrence);
+        if (calendar) dates.append(calendar);
       }
       card.append(dates);
     }

@@ -105,3 +105,10 @@ footer .copyright{margin-left:auto;text-align:right}
 .event-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:25em){.event-tabs{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.controls>.filter-grid{grid-template-columns:minmax(0,1fr)}}
+
+.event a.calendar-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 48px; padding: .4em .8em; margin-block: .35em;
+  border: 1px solid var(--green); border-radius: 8px;
+  background: white; color: var(--green); font-weight: 650;
+}
