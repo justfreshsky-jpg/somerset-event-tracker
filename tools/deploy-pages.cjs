@@ -111,6 +111,15 @@ function loadPublication(site = 'site') {
     if (bytes.length > 16_000_000 || digest(bytes) !== hash) throw new Error('Publication asset hash mismatch');
     assets[name] = {hash, size: bytes.length};
   }
+  // Keep the existing receipt contract for private consumers. Verify the public
+  // entry point and icons against the same uploaded artifact before success.
+  for (const name of ['events/index.html', 'favicon.png', 'apple-touch-icon.png']) {
+    const bytes = readFileSync(`${site}/${name}`);
+    if (bytes.length > 1_000_000 || (name === 'events/index.html' && digest(bytes) !== assets['index.html'].hash)) {
+      throw new Error('Events entry point or icon mismatch');
+    }
+    assets[name] = {hash: digest(bytes), size: bytes.length};
+  }
   return {digest: digest(raw), assets};
 }
 

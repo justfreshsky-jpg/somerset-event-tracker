@@ -13,7 +13,12 @@ expiry and cancellation rules still apply.
 
 ## Public address
 
-The primary public address is https://ummahnear.com/. The existing GitHub Pages
+The primary public address is https://ummahnear.com/events/. The root address
+continues to serve the same event page for existing visitors and data consumers.
+The publisher copies the current page to `/events/` on each release; the root base
+URL keeps scripts, catalogs and location data shared. Prayer may use its own path
+under the same domain through its separate release process. The stable PNG favicon
+is crawlable for search engines; search-result updates depend on recrawling. The existing GitHub Pages
 publisher and overnight workflow remain unchanged. Cloudflare Free redirects
 `gatherings.live` and `www.gatherings.live` to the corresponding HTTPS path and
 query on UmmahNear; keep those redirects for older links and public-feed consumers.
