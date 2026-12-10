@@ -2,7 +2,7 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -57,6 +57,30 @@ class CatalogTests(unittest.TestCase):
         result = self.build([dict(EVENT, start="2026-12-11", status="rescheduled")], [old])
         self.assertEqual([e["start"] for e in result["events"]], ["2026-12-11"])
         self.assertEqual(result["events"][0]["status"], "rescheduled")
+
+    def test_retired_carteret_link_is_hidden_from_directories_but_remains_a_required_source(self):
+        from public_sources import SOURCES
+        from catalog_export import export
+        quba = next(s for s in SOURCES if s['id'] == 'quba-carteret')
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            site = Path(tmp)
+            output = site / 'events.json'
+            stack.enter_context(patch('refresh.OUTPUT', output))
+            clock = stack.enter_context(patch('refresh.datetime', wraps=datetime))
+            clock.now.return_value = datetime(2026, 12, 10, tzinfo=timezone.utc)
+            stack.enter_context(patch('organizer_approvals.install_remote'))
+            stack.enter_context(patch('refresh.previous_catalogs', return_value=([], True)))
+            stack.enter_context(patch('public_sources.SOURCES', [quba]))
+            stack.enter_context(patch('public_sources.fetch_events', side_effect=OSError('unavailable')))
+            stack.enter_context(patch('mosque_coverage.review', return_value={}))
+            main()
+            export(site)
+            for path in [output, site / 'catalog/us-NJ.json']:
+                ids = {m['id'] for m in json.loads(path.read_text())['mosques']}
+                self.assertTrue(ids)
+                self.assertNotIn(quba['id'], ids)
+            sources = json.loads(output.read_text())['sources']
+            self.assertEqual([(s['id'], s['status']) for s in sources], [(quba['id'], 'error')])
 
     def test_source_failure_preserves_dates_and_stable_id(self):
         old = self.build([EVENT], now=NOW-timedelta(days=1))

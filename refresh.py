@@ -418,7 +418,10 @@ def main():
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     from central_mosques import MOSQUES
-    catalog['mosques'] = [{key: m[key] for key in ('id','name','url','city','address')} for m in approved_roster(MOSQUES, now)]
+    catalog['mosques'] = [
+        {key: mosque[key] for key in ('id', 'name', 'url', 'city', 'address')}
+        for mosque in approved_roster(MOSQUES, now) if not mosque.get('directory_link_retired')
+    ]
     # Pass the same verified approval snapshot to the state exporter across build steps.
     from catalog_export import directory_rows
     from mosque_affiliations import REGISTRY
