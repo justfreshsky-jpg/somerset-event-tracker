@@ -179,3 +179,20 @@ footer.site-footer {
   .filter-grid label { min-width: 0; overflow: clip; padding: 3px; margin: -3px; }
   .filter-grid select:focus-visible { outline-offset: -3px; }
 }
+/* Let enlarged type reflow inside the available card width. */
+.events-mast h1, .mast h1, .site-footer > *, .prayer-actions button, .schedule h2 { overflow-wrap: anywhere; }
+.prayer-actions, .hero-time { flex-wrap: wrap; max-width: 100%; }
+.unified .hero-content { min-width: 0; }
+.unified .hero-time strong { font-size: clamp(2rem, 12vw, 3.65rem); }
+.schedule { container-type: inline-size; }
+@container (max-width: 13em) {
+  .time-row { grid-template-columns: minmax(0,1fr) auto; gap: 2px 6px; }
+  .time-row > .icon { display: none; }
+  .time-row strong { overflow-wrap: anywhere; }
+  .time-row time { grid-column: 2; grid-row: 1; }
+  .time-row .next-tag { grid-column: 1/-1; grid-row: 2; }
+  .time-row .next-tag:empty { display: none; }
+}
+@media (max-width: 680px) {
+  .prayer-page .columns { grid-template-columns: minmax(0,1fr); }
+}
