@@ -38,6 +38,7 @@ FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'tit
 PART_FIELDS = (FIELDS - set(d.URL_FIELDS)) | {'website_host', 'identity_path', 'event_host', 'event_path'}
 REPORT = {}
 UNAVAILABLE_URLS = set()
+SKIPPED_MOSQUE_SOURCES = set()
 CANCELLED_EVENTS = []
 
 
@@ -326,7 +327,11 @@ def native_intake(now, fetch=read, env=None):
     writer.writerow(['run_started_at', 'public_event_batch_json'])
     writer.writerow([current['started_at'], raw])
     observations, started, gaps = intake(output.getvalue(), now)
+    from cloud_collect import skipped_sources
+    skipped = skipped_sources(json.loads(raw))
+    SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['native_coverage'] = current['coverage']
+    REPORT['native_mosque_skips'] = len(skipped)
     return observations, started, gaps
 
 
@@ -685,6 +690,11 @@ def newly_approved_observations(now, original_scan, observations=None):
     # The existing publication step owns this bounded pass. It creates neither a
     # new timer nor automatic discovery proof and never admits pending identities.
     result = validate_result(collect(sources, budget=120))
+    from cloud_collect import mark_mosque_skips, skipped_sources
+    mark_mosque_skips(result, now)
+    skipped = skipped_sources(result['batch'])
+    SKIPPED_MOSQUE_SOURCES.update(skipped)
+    REPORT['new_organizer_mosque_skips'] = len(skipped)
     REPORT['new_organizer_coverage'] = result['coverage']
     return [(item, now) for item in result['batch']['candidates']], dict(
         Counter(gap.split(':')[0] for gap in result['batch']['gaps']))
@@ -695,12 +705,14 @@ def load(now):
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
     UNAVAILABLE_URLS.clear()
+    SKIPPED_MOSQUE_SOURCES.clear()
     CANCELLED_EVENTS.clear()
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
     additions, additional_gaps = newly_approved_observations(now, last_run, observations)
     observations.extend(additions)
+    observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
     with ThreadPoolExecutor(max_workers=24) as pool:
@@ -712,6 +724,8 @@ def load(now):
         initial_unavailable.update(unavailable)
     pending = state.merge(clean, state.load(), now)
     def check(item):
+        if item['source_url'] in SKIPPED_MOSQUE_SOURCES:
+            return [], 'source_unavailable'
         if excluded(item):
             return [], 'invalid_candidate'
         try:

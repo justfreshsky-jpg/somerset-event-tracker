@@ -229,7 +229,8 @@
     {
       "id": "quba-carteret",
       "name": "Masjid Quba\u2019a Carteret",
-      "official_host": "mqcnj.org",
+      "official_host": "masjidqubanj.org",
+      "aliases": ["Masjid Quba"],
       "source_ids": [
         "quba-carteret"
       ],

@@ -281,20 +281,27 @@ def build_catalog(sources, fetcher, catalogs, now):
             record.update(last_success=checked, status="ok")
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
-                from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT
+                from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
                 for row in CANCELLED_EVENTS:
                     remember_cancellation(cancellations, row, source, now)
                 retained = [normalize(row, source, row['checked'])
                             for row in previous.get(source['id'], {}).get('events', [])
-                            if discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS
+                            if (discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES)
                             and not excluded(row) and discovery.eligible(row, now)]
                 if retained:
                     events.extend(retained)
-                    record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
+                    if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
+                        record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
                 REPORT['retained_after_outage'] = len(retained)
-                coverages = [REPORT.get(key) for key in ('native_coverage', 'new_organizer_coverage')]
-                if any(c and c['successful'] != c['required'] for c in coverages):
-                    record.update(status='partial', message='Discovery source coverage is incomplete.')
+                for prefix in ('native', 'new_organizer'):
+                    coverage = REPORT.get(prefix + '_coverage')
+                    if not coverage:
+                        continue
+                    skips = REPORT.get(prefix + '_mosque_skips', 0)
+                    # The native receipt pairs each source scan with an identity check.
+                    scan_count = coverage['required'] / 2 if prefix == 'native' else coverage['required']
+                    if coverage['successful'] + skips != coverage['required'] or skips >= scan_count:
+                        record.update(status='partial', message='Discovery source coverage is incomplete.')
         except Exception as error:
             failure = failure_details(error)
             print(f"{source['id']}: check failed ({failure}); retaining original verification dates.")

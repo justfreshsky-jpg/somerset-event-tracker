@@ -40,6 +40,29 @@ class DiscoveryTests(unittest.TestCase):
         result['batch']['candidates'] = [{'source_url':'https://example.org/', 'url':'https://example.org/events'}]
         return env, run, now, result
 
+    def test_mark_and_defer_only_individual_approved_mosque_reads(self):
+        import mosque_affiliations as m
+        from unittest.mock import patch
+        good='https://fixture.example/events'
+        national='https://national.example/'
+        def unavailable(url, deadline):
+            raise TimeoutError()
+        result=c.collect([good,national],unavailable)
+        with patch.object(m,'REGISTRY',{'mosques':[{'official_host':'fixture.example'}]}), patch.object(m,'approved',return_value=True):
+            c.mark_mosque_skips(result,NOW)
+        self.assertEqual(c.skipped_sources(result['batch']),{good})
+        self.assertEqual(result['coverage'],{'required':2,'successful':0})
+        calls=[]
+        def recovered(url,deadline):
+            calls.append(url)
+            return []
+        c.recover_collection(result,[good,national],recovered)
+        self.assertEqual(calls,[national])
+        calls.clear()
+        tomorrow=c.collect([good,national],recovered)
+        self.assertCountEqual(calls,[good,national])
+        self.assertEqual(tomorrow['coverage']['successful'],2)
+
     def test_manual_proof_leaves_scheduled_evidence_and_batch_untouched(self):
         scheduled, automatic_files = c.proof({}, RUN, ENV, NOW, RESULT)
         env, run, now, result = self.manual_fixture()

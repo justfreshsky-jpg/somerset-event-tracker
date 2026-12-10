@@ -132,7 +132,7 @@ def apply(catalog, now=None):
         if p.get('approval_state') == 'approved' and not approved(p, now)]
     kept = []
     for event in catalog['events']:
-        if not excluded(event) and (organizer_profile(event, now) or (evidence(event, now) and event.get('kind') not in {'regional', 'national', 'online'} and event.get('source_id') != 'darulislah')):
+        if not excluded(event) and (organizer_profile(event, now) or (evidence(event, now) and event.get('kind') not in {'regional', 'national'} and event.get('source_id') != 'darulislah')):
             # Eligibility evidence stays in the publisher, including on fallback
             # reads of older catalogs that carried these fields.
             event.pop('affiliation_url', None)

@@ -579,23 +579,23 @@
   },
   {
     "id": "quba-carteret",
-    "directory_link_retired": true,
     "name": "Masjid Quba’a Carteret",
-    "url": "https://mqcnj.org/",
+    "url": "https://masjidqubanj.org/",
     "city": "Carteret",
     "address": "70 Essex Street",
-    "identity": "70 Essex",
+    "identity": "70 Essex Street, Carteret",
     "published_category": "Sunni (Traditional)",
     "evidence_url": "https://www.zabihah.com/mosques/1384e983-776a-11ef-95ae-6045bdeb9f57/masjid-quba-carteret-nj",
     "public_social_urls": [],
     "audit_pages": [
-      "https://mqcnj.org/Calendar/",
-      "https://mqcnj.org/Event/"
+      "https://masjidqubanj.org/prayer-times",
+      "https://masjidqubanj.org/quran-classes"
     ],
     "extra_pages": [
-      "https://mqcnj.org/Calendar/",
-      "https://mqcnj.org/Event/"
-    ]
+      "https://masjidqubanj.org/quran-classes"
+    ],
+    "read_url": "https://masjidqubanj.org/prayer-times",
+    "friday_pattern": "(First Jumu['’]ah \\d{1,2}:\\d{2} PM)\\s+(Second Jumu['’]ah \\d{1,2}:\\d{2} PM)"
   },
   {
     "id": "carteret-islamic",
