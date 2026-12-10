@@ -165,7 +165,7 @@ test('old served bytes never count as success or trigger another deployment', as
 
 test('signed-out checks require exact health and assets on both domains', async () => {
   const {createHash} = require('node:crypto');
-  const assets = Object.fromEntries(['health.json', 'events.json'].map(name => [name,
+  const assets = Object.fromEntries(['health.json', 'events.json', 'events/index.html', 'favicon.png'].map(name => [name,
     {hash: createHash('sha256').update(name).digest('hex'), size: Buffer.byteLength(name)}]));
   const publication = {digest: 'd'.repeat(64), assets};
   let calls = [];
@@ -179,6 +179,11 @@ test('signed-out checks require exact health and assets on both domains', async 
   };
   assert.equal(await deploy.verifyPublication(publication, fetcher), true);
   assert.ok(calls.some(u => u.startsWith('https://gatherings.live/events.json')));
+  assert.ok(calls.some(u => u.startsWith('https://ummahnear.com/events/index.html')));
+  assert.equal(await deploy.verifyPublication(publication, async u => {
+    const name = new URL(u).pathname.slice(1);
+    return new Response(name === 'events/index.html' ? 'old entry point' : name);
+  }), false);
   assert.equal(await deploy.verifyPublication(publication, async () => new Response('old')), false);
   assert.equal(await deploy.verifyPublication(publication, async () => new Response(null,
     {status: 301, headers: {Location: 'https://private.example/health.json'}})), false);

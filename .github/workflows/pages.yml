@@ -169,6 +169,8 @@ jobs:
           key: event-translations-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Export compatible and nationwide public catalogs
         run: python3 catalog_export.py
+      - name: Publish the Events address with the same current page
+        run: mkdir -p site/events && cp site/index.html site/events/index.html
       - id: health
         run: python3 health_receipt.py
       - uses: actions/cache/save@v4
