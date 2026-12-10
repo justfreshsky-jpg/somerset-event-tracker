@@ -57,6 +57,19 @@ class SourcePolicyTests(unittest.TestCase):
             denied = robots_policy('User-agent: *\nDisallow: /', url)
             self.assertFalse(denied.can_fetch('FreshSkyEventTracker', 'https://isna.net/upcoming-events'))
 
+    def test_reviewed_asset_fingerprints_change_without_accepting_other_markup(self):
+        body, _ = self.empty_shell_fixture()
+        body = body.replace('/assets/app.js', '/assets/index-AbCd1234.js', 1)
+        body += '<link href="/assets/index-ZyXw9876.css">'
+        normalized = body.replace('a' * 24, 'NONCE').replace('AbCd1234', 'ASSET').replace('ZyXw9876', 'ASSET')
+        with patch.object(source_policy, 'ISNA_EMPTY_ROBOTS_SHA256', hashlib.sha256(normalized.encode()).hexdigest()):
+            self.assertTrue(source_policy.reviewed_empty_robots(body, 'https://isna.net/robots.txt'))
+            self.assertTrue(source_policy.reviewed_empty_robots(body.replace('AbCd1234', 'New_1234'), 'https://isna.net/robots.txt'))
+            for changed in (body + 'User-agent: *\nDisallow: /', body.replace('root', 'challenge'),
+                            body.replace('/assets/index-', 'https://other.example/index-'),
+                            body.replace('AbCd1234', 'invalid.long')):
+                self.assertFalse(source_policy.reviewed_empty_robots(changed, 'https://isna.net/robots.txt'))
+
     def test_reviewed_isna_policy_is_shared_by_all_three_event_readers(self):
         body, digest = self.empty_shell_fixture()
         url = 'https://isna.net/events/'
