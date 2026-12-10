@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from catalog_export import export
+from catalog_export import directory_rows, export
 from refresh import build_catalog
 
 class CatalogTests(unittest.TestCase):
@@ -21,6 +21,30 @@ class CatalogTests(unittest.TestCase):
             for state in index['states']:
                 self.assertEqual(hashlib.sha256((site/state['url']).read_bytes()).hexdigest(),state['sha256'])
             self.assertEqual(index['states'][0]['bounds'],[34,-118,34,-118])
+
+    def test_mosque_only_state_without_event_coordinates_has_no_radius_bounds(self):
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        profile = dict(id='directory-one', name='Example Mosque', address='10 Example Lane',
+                       city='Example City', state='MI', identity_url='https://example.org/',
+                       reviewed_at='2026-11-29T12:00:00Z', expires_at='2026-12-28T12:00:00Z',
+                       approval_state='approved', source_ids=[], evidence_revision='private-proof',
+                       _directory_profile=True)
+        directory = directory_rows([], [profile, {**profile, 'id':'held', '_approval_hold':True},
+                                        {**profile, 'id':'old', 'expires_at':'2026-12-01T00:00:00Z'}], now)
+        self.assertEqual([m['id'] for m in directory], ['directory-one'])
+        self.assertEqual(set(directory[0]), {'id','name','address','city','state','url','expires_at'})
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            (site / 'events.json').write_text(json.dumps(dict(
+                version=2, generated_at=now.isoformat(), sources=[], events=[],
+                mosques=[], state_directory=directory)))
+            index = export(site)
+            self.assertIsNone(index['states'][0]['bounds'])
+            shard = json.loads((site / index['states'][0]['url']).read_bytes())
+            self.assertEqual(shard['mosques'], directory)
+            compatible = json.loads((site / 'events.json').read_bytes())
+            self.assertNotIn('state_directory', compatible)
+            self.assertEqual(compatible['mosques'], [])
 
     def test_universal_expiry_survives_outage_and_stops_stale_future_events(self):
         source=dict(id='s',name='Source',url='https://example.org',state='NJ',tz='America/New_York')
