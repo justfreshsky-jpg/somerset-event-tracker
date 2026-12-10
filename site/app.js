@@ -230,7 +230,9 @@ async function jsonFile(path, limit=2000000, hash) {
   });
   try {
     return await Promise.race([timeout, (async () => {
-      const response=await fetch(path,{cache:'no-cache',signal:controller.signal});
+      const source = document.documentElement?.dataset?.unified === 'true'
+        ? new URL(path, 'https://events.ummahnear.com/').href : path;
+      const response=await fetch(source,{cache:'no-cache',signal:controller.signal,credentials:'omit'});
       if(!response.ok) throw Error('Unavailable');
       const bytes=await response.arrayBuffer();
       if(bytes.byteLength>limit) throw Error('Too large');
@@ -306,6 +308,20 @@ get('location-state').onchange=async()=>{
   try {await loadLocationData();if(request===locationRequest) {renderCityChoices();locationMessage='Choose a city';renderLocationStatus();}}
   catch {if(request===locationRequest){locationMessage='City list could not load. Try again or enter a ZIP.';locationRetry='cities';renderLocationStatus();}}
 };
+function setManualCenter(match,request) {
+  setCenter(match.coords,match.label,true,request);
+  if (document.documentElement.hasAttribute('data-unified') && request === locationRequest) {
+    let label = match.label;
+    if (/^\d{5}$/.test(label)) {
+      const nearest = Nearby.nearestCity(locationData,match.coords);
+      if (!nearest) return;
+      const state = Object.entries(Nearby.states).find(([,name])=>nearest.label.endsWith(', '+name));
+      if (!state) return;
+      label = nearest.label.slice(0,-state[1].length)+state[0];
+    }
+    globalThis.dispatchEvent(new CustomEvent('ummahnear-manual-place',{detail:{coords:match.coords,label}}));
+  }
+}
 get('location-city').onchange=()=>{
   const request=beginLocation('Choose a city');
   const city=get('location-city').value,state=get('location-state').value;
@@ -313,7 +329,7 @@ get('location-city').onchange=()=>{
   if(!city || !locationData) return;
   const matches=Nearby.lookup(locationData,city+', '+state);
   if(matches.length!==1) {locationMessage='More than one place matches. Please use a ZIP.';renderLocationStatus();get('location-input').focus();return;}
-  setCenter(matches[0].coords,matches[0].label,true,request);
+  setManualCenter(matches[0],request);
 };
 renderCityChoices();
 get('location-form').onsubmit=async event=>{
@@ -326,7 +342,7 @@ get('location-form').onsubmit=async event=>{
     const matches=Nearby.lookup(locationData,get('location-input').value);
     if(request!==locationRequest) return;
     if(matches.length!==1) {locationMessage=matches.length ? 'More than one place matches. Please use a ZIP.' : 'Location not found. Use a five-digit ZIP or city, state abbreviation.';renderLocationStatus();return;}
-    setCenter(matches[0].coords,matches[0].label,true,request);
+    setManualCenter(matches[0],request);
   } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';locationRetry='lookup';renderLocationStatus();}}
 };
 get('retry-location').onclick=()=>{

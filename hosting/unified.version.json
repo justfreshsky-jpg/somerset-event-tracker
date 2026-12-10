@@ -1,0 +1,65 @@
+{
+  "config": {
+    "headers": [
+      {
+        "glob": "**",
+        "headers": {
+          "Cache-Control": "public, max-age=60",
+          "X-Content-Type-Options": "nosniff"
+        }
+      }
+    ],
+    "redirects": [
+      {
+        "glob": "/events.json",
+        "location": "https://events.ummahnear.com/events.json",
+        "statusCode": 301
+      },
+      {
+        "glob": "/health.json",
+        "location": "https://events.ummahnear.com/health.json",
+        "statusCode": 301
+      },
+      {
+        "glob": "/catalog-index.json",
+        "location": "https://events.ummahnear.com/catalog-index.json",
+        "statusCode": 301
+      },
+      {
+        "glob": "/location-data.json",
+        "location": "https://events.ummahnear.com/location-data.json",
+        "statusCode": 301
+      },
+      {
+        "glob": "/catalog/:path*",
+        "location": "https://events.ummahnear.com/catalog/:path",
+        "statusCode": 301
+      },
+      {
+        "glob": "/app.js",
+        "location": "https://events.ummahnear.com/app.js",
+        "statusCode": 301
+      },
+      {
+        "glob": "/filters.js",
+        "location": "https://events.ummahnear.com/filters.js",
+        "statusCode": 301
+      },
+      {
+        "glob": "/style.css",
+        "location": "https://events.ummahnear.com/style.css",
+        "statusCode": 301
+      },
+      {
+        "glob": "/location.js",
+        "location": "https://events.ummahnear.com/location.js",
+        "statusCode": 301
+      },
+      {
+        "glob": "/i18n.js",
+        "location": "https://events.ummahnear.com/i18n.js",
+        "statusCode": 301
+      }
+    ]
+  }
+}
