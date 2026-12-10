@@ -13,11 +13,12 @@ class RejectRedirect(HTTPRedirectHandler):
         raise ValueError('Organizer redirect requires renewed access review')
 
 
-# Reviewed on 2026-12-02: ISNA's 200 /robots.txt response is its application
+# Reviewed on 2026-12-10: ISNA's 200 /robots.txt response is its application
 # shell, with no robots rules or access challenge. RFC 9309 sections 2.2.1 and
 # 2.3.1.5 permit following the parseable rules (none in this exact response).
-# Only Rocket Loader's repeated, hex-only nonce varies; every other byte is pinned.
-ISNA_EMPTY_ROBOTS_SHA256 = '8e2312c08352f7250d6074e4a419b44196fcf152e1a28821476c75aa464b2948'
+# Only Rocket Loader's nonce and the two build asset fingerprints vary.
+# All other bytes remain pinned: changed rules/challenges still fail closed.
+ISNA_EMPTY_ROBOTS_SHA256 = '96d70fa35bbbd8b618788d4ce07e9b6eaadc317a34c8ee967090d5fdcb69261a'
 
 
 def reviewed_empty_robots(body, url):
@@ -32,6 +33,11 @@ def reviewed_empty_robots(body, url):
         return False
     normalized = re.sub(r'(type=")' + nonce + r'(-(?:text/javascript|module)")', r'\1NONCE\2', body)
     normalized = normalized.replace(setting, 'data-cf-settings="NONCE-|')
+    # Build hashes change when ISNA republishes its app; they are not access rules.
+    for suffix in ('js', 'css'):
+        pattern = r'(/assets/index-)[A-Za-z0-9_-]{8}(\.' + suffix + r')'
+        if len(re.findall(pattern, normalized)) == 1:
+            normalized = re.sub(pattern, r'\1ASSET\2', normalized)
     return hashlib.sha256(normalized.encode('utf-8')).hexdigest() == ISNA_EMPTY_ROBOTS_SHA256
 
 
