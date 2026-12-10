@@ -209,3 +209,19 @@ test('signed-out checks require exact health and assets on both domains', async 
   assert.equal(await deploy.verifyPublication(publication, async u => new Response(
     u.includes('/events.json') ? 'x'.repeat(100) : 'health.json')), false);
 });
+
+test('unified root serves its own page and still must deliver matching feeds', async () => {
+  const {createHash} = require('node:crypto');
+  const assets = Object.fromEntries(['health.json','index.html','events.json','catalog/us-NJ.json'].map(name =>
+    [name, {hash:createHash('sha256').update(name).digest('hex'),size:name.length}]));
+  const publication = {assets, digest:'e'.repeat(64), origins:['https://events.ummahnear.com','https://ummahnear.com','https://gatherings.live']};
+  const request = stale => async url => {
+    const {origin, pathname} = new URL(url);
+    if (origin === 'https://ummahnear.com' && pathname === '/index.html') return new Response('Prayer');
+    return new Response(url.startsWith(stale) ? 'stale' : pathname.slice(1));
+  };
+  assert.equal(await deploy.verifyPublication(publication, request('never')), true);
+  for (const path of ['https://events.ummahnear.com/index.html','https://ummahnear.com/catalog/us-NJ.json','https://gatherings.live/events.json']) {
+    assert.equal(await deploy.verifyPublication(publication, request(path)), false);
+  }
+});

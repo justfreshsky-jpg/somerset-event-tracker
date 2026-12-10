@@ -161,7 +161,12 @@ async function verifyPublication(publication, fetcher = fetch, deadline = Date.n
     if (![...PUBLIC_ORIGINS, 'https://gatherings.live'].includes(origin)) return false;
     // Do not fetch every asset while the old receipt is still being served.
     if (!await matches(origin, 'health.json')) return false;
-    const names = Object.keys(publication.assets).filter(name => name !== 'health.json');
+    // The unified root hosts its own UI. Its JSON compatibility URLs still
+    // have to deliver the exact current catalog, index and state shards.
+    const unifiedRoot = origin === 'https://ummahnear.com' &&
+      publication.origins?.[0] === 'https://events.ummahnear.com';
+    const names = Object.keys(publication.assets).filter(name =>
+      name !== 'health.json' && (!unifiedRoot || name.endsWith('.json')));
     let cursor = 0, ok = true;
     await Promise.all(Array.from({length: Math.min(4, names.length)}, async () => {
       while (ok && cursor < names.length) if (!await matches(origin, names[cursor++])) ok = false;

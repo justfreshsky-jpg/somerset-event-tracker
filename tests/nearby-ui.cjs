@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),vm=require(
 const {webcrypto}=require('node:crypto');
 function page(navigator={},fetch=()=>new Promise(()=>{}),native=false) {
  const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
- const document={visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
+ const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
  function element(tag='div',id='') {
   return {tagName:tag,id,value:'',textContent:'',hidden:false,children:[],parentNode:null,
    classList:{add(){},remove(){}},setAttribute(){},

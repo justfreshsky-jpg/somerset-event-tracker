@@ -218,3 +218,18 @@ jobs:
           PUBLISH_RESULT: ${{ needs.publish.result }}
           PUBLISH_RECEIPT: ${{ needs.publish.outputs.receipt }}
           PUBLISH_COVERAGE: ${{ needs.publish.outputs.coverage }}
+  unified-interface:
+    needs: [publish, receipt]
+    if: always() && needs.publish.result == 'success' && vars.UNIFIED_UI_REVISION != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the public Prayer, Mosques and Events release
+        env:
+          UNIFIED_UI_REVISION: ${{ vars.UNIFIED_UI_REVISION }}
+        run: python3 hosting/verify_root.py

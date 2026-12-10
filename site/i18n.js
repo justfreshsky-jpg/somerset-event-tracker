@@ -647,6 +647,9 @@ Object.assign(Urdu, {
 });
 let language = 'en';
 try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
+Object.assign(Turkish, {Prayer:'Namaz', Mosques:'Camiler'});
+Object.assign(Arabic, {Prayer:'الصلاة', Mosques:'المساجد'});
+Object.assign(Urdu, {Prayer:'نماز', Mosques:'مساجد'});
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
 const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory', ur: 'ur-PK-u-ca-gregory'}[language]);
 const originalText = new Map();
