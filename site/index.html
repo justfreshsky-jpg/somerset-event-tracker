@@ -15,7 +15,7 @@
   <link rel="canonical" href="https://events.ummahnear.com/">
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=20261209-three-tabs">
+  <link rel="stylesheet" href="style.css?v=20261210-location">
 </head>
 <body>
 <main>
@@ -30,17 +30,24 @@
   <section id="find" class="controls" aria-label="Find events">
     <div class="area-controls">
       <label for="area"><span data-i18n>Choose area</span><select id="area"><option value="central" data-i18n>Central Jersey</option><option value="nearby" data-i18n>Near me · 20 miles</option></select></label>
-      <div id="location-controls" hidden>
-        <div class="location-pickers">
-          <label for="location-state"><span data-i18n>State</span><select id="location-state"><option value="" data-i18n>Choose a state</option></select></label>
-          <label for="location-city"><span data-i18n>City or town</span><select id="location-city" disabled aria-describedby="location-status"><option value="">Choose a state first</option></select></label>
-        </div>
-        <form id="location-form"><label for="location-input"><span data-i18n>Or enter a ZIP or city, state</span><input id="location-input" type="text" autocomplete="off" maxlength="100" aria-describedby="location-help" placeholder="Somerset, NJ or 08873"></label><button type="submit" data-i18n>Find nearby</button></form>
-        <geolocation id="device-location" accuracymode="approximate" hidden></geolocation>
-        <button id="use-location" type="button" aria-describedby="location-permission-help" data-i18n>Use my location</button>
-        <p id="location-permission-help" data-i18n>Choose whether to share your location, or enter a city or ZIP.</p>
-        <p id="location-help" data-i18n>20 miles in a straight line. City and ZIP locations are approximate. Your exact location stays in this browser.</p>
-      </div>
+      <details id="location-editor" hidden>
+        <summary id="location-summary" data-i18n>Set or change location</summary>
+        <form id="location-form">
+          <label for="location-input"><span data-i18n>City or ZIP code</span><input id="location-input" type="text" autocomplete="off" maxlength="100" required dir="auto" placeholder="Somerset, NJ · 08873"></label>
+          <button type="submit" data-i18n>Find nearby</button>
+        </form>
+        <geolocation id="device-location" aria-describedby="device-location-note" accuracymode="approximate" hidden></geolocation>
+        <button id="use-location" type="button" aria-describedby="device-location-note" data-i18n>Use my location</button>
+        <p id="device-location-note" data-i18n>Device location stays in this tab.</p>
+        <details id="location-browse">
+          <summary data-i18n>Browse by state and city</summary>
+          <div class="location-pickers">
+            <label for="location-state"><span data-i18n>State</span><select id="location-state"><option value="" data-i18n>Choose a state</option></select></label>
+            <label for="location-city"><span data-i18n>City or town</span><select id="location-city" disabled aria-describedby="location-status"><option value="">Choose a state first</option></select></label>
+          </div>
+        </details>
+        <button id="clear-location" type="button" hidden data-i18n>Clear saved city</button>
+      </details>
       <p id="location-status" role="status" aria-live="polite"></p>
       <button id="retry-location" type="button" hidden data-i18n>Try again</button>
     </div>
@@ -68,9 +75,9 @@
   <footer class="content-note" dir="ltr"><a href="mailto:info@ummahnear.com" dir="auto" data-i18n>Contact</a><span class="copyright">© 2026 UmmahNear Events</span></footer>
 </main>
 
-<script src="location.js?v=20261203-mobile-maps"></script>
+<script src="location.js?v=20261210-location"></script>
 <script src="filters.js?v=20261209-three-tabs"></script>
-<script src="i18n.js?v=ummahnear-events"></script>
-<script src="app.js?v=20261209-three-tabs"></script>
+<script src="i18n.js?v=20261210-location"></script>
+<script src="app.js?v=20261210-location"></script>
 </body>
 </html>

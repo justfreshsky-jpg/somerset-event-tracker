@@ -526,7 +526,12 @@ Object.assign(Urdu, {
   "Online events are not limited by location.": "آن لائن تقریبات مقام تک محدود نہیں ہیں۔"
 });
 Object.assign(Turkish, {
-  "Or enter a ZIP or city, state": "Veya posta kodu ya da şehir, eyalet girin",
+  "Device location stays in this tab.": "Cihazınızın konumu yalnızca bu sekmede kullanılır.",
+  "Set or change location": "Konumu seç veya değiştir",
+  "City or ZIP code": "Şehir veya posta kodu",
+  "Browse by state and city": "Eyalet ve şehre göre seç",
+  "Clear saved city": "Kayıtlı şehri sil",
+  "More than one place matches. Add a state or use a ZIP.": "Birden fazla yer bulundu. Eyaleti ekleyin veya posta kodu girin.",
   "State": "Eyalet",
   "City or town": "Şehir veya kasaba",
   "Choose a state": "Eyalet seçin",
@@ -536,7 +541,12 @@ Object.assign(Turkish, {
   "City list could not load. Try again or enter a ZIP.": "Şehir listesi yüklenemedi. Yeniden deneyin veya posta kodu girin."
 });
 Object.assign(Arabic, {
-  "Or enter a ZIP or city, state": "أو أدخل الرمز البريدي أو المدينة والولاية",
+  "Device location stays in this tab.": "يبقى موقع جهازك في علامة التبويب هذه.",
+  "Set or change location": "اختيار الموقع أو تغييره",
+  "City or ZIP code": "المدينة أو الرمز البريدي",
+  "Browse by state and city": "اختيار الولاية والمدينة",
+  "Clear saved city": "مسح المدينة المحفوظة",
+  "More than one place matches. Add a state or use a ZIP.": "يوجد أكثر من مكان بهذا الاسم. أضف الولاية أو أدخل الرمز البريدي.",
   "State": "الولاية",
   "City or town": "المدينة أو البلدة",
   "Choose a state": "اختر ولاية",
@@ -546,7 +556,12 @@ Object.assign(Arabic, {
   "City list could not load. Try again or enter a ZIP.": "تعذر تحميل قائمة المدن. حاول مجددًا أو أدخل الرمز البريدي."
 });
 Object.assign(Urdu, {
-  "Or enter a ZIP or city, state": "یا ZIP یا شہر، ریاست درج کریں",
+  "Device location stays in this tab.": "آلے کا مقام صرف اسی ٹیب میں رہتا ہے۔",
+  "Set or change location": "مقام منتخب یا تبدیل کریں",
+  "City or ZIP code": "شہر یا زپ کوڈ",
+  "Browse by state and city": "ریاست اور شہر سے منتخب کریں",
+  "Clear saved city": "محفوظ شہر ہٹائیں",
+  "More than one place matches. Add a state or use a ZIP.": "اس نام کی ایک سے زیادہ جگہیں ہیں۔ ریاست کا نام شامل کریں یا زپ کوڈ درج کریں۔",
   "State": "ریاست",
   "City or town": "شہر یا قصبہ",
   "Choose a state": "ریاست منتخب کریں",

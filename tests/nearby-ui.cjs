@@ -339,3 +339,36 @@ test('online format explains its independent scope and resets on clear or tab ch
  assert.equal(p.get('format').value,'all');assert.equal(p.get('format-filter').hidden,true);
  p.run("selectMode('central')");assert.equal(p.get('format-filter').hidden,false);
 });
+
+test('shared city restores a compact nearby view and clearing cancels late GPS without clearing language',()=>{
+ let gps;
+ const p=page({geolocation:{getCurrentPosition(ok){gps=ok;}}});
+ const prefs={language:'tr',manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
+ const listeners=new Map(),area=p.get('area');
+ Object.assign(p.context,{
+   location:{search:''},URLSearchParams,
+   readPreferences:()=>({...prefs}),updatePreferences:change=>Object.assign(prefs,change),
+   addEventListener:(name,fn)=>listeners.set(name,fn)
+ });
+ p.document.querySelector=()=>({});
+ p.get('language').addEventListener=()=>{};
+ area.addEventListener=(name,fn)=>listeners.set('area-'+name,fn);
+ const section=fs.readFileSync('hosting/section.js','utf8').replace(/^import .*?;\n/,'');
+ p.run(section);
+ assert.equal(area.value,'nearby');assert.equal(p.get('location-editor').open,false);
+ assert.equal(p.get('location-input').value,'Sammamish, WA');
+ assert.equal(p.get('clear-location').hidden,false);
+ area.value='central';area.onchange();listeners.get('area-change')();
+ area.value='nearby';area.onchange();listeners.get('area-change')();
+ assert.deepEqual(Array.from(p.run('area.center')),[47.6,-122]);
+ p.get('use-location').onclick();p.get('clear-location').onclick();
+ gps({coords:{latitude:40,longitude:-74,accuracy:50}});
+ assert.equal(p.run('area.center'),null);assert.equal(area.value,'central');
+ assert.equal(prefs.manualLocation,null);assert.equal(prefs.language,'tr');
+ assert.equal(p.focused(),'area');assert.equal(p.get('clear-location').hidden,true);
+ prefs.manualLocation={city:'New York',state:'NY',lat:40.7,lon:-74};
+ listeners.get('pageshow')({persisted:true});
+ assert.match(p.get('location-status').textContent,/New York, NY/);
+ prefs.manualLocation=null;listeners.get('storage')({key:'ummahnear.preferences.v1'});
+ assert.equal(area.value,'central');assert.equal(p.run('area.center'),null);
+});
