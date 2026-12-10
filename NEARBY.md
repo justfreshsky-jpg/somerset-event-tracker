@@ -1,22 +1,24 @@
 # Public nearby browsing
 
-Central Jersey remains the default. Visitors can choose a city and two-letter
-state abbreviation or a five-digit ZIP area, or explicitly request browser
-location. Coordinates stay in browser memory and are cleared when switching
-back to Central Jersey. No location is put in URLs or browser storage.
+Central Jersey is the default for first-time visitors. The Nearby location form
+accepts a city name, city and state, or a ZIP. It also offers an optional
+state/city list and an explicit device-location button. On the unified site, a
+chosen manual city is saved locally for Prayer, Mosques and Events. Clear saved
+city removes that preference and returns Events to Central Jersey. Device
+coordinates stay in tab memory and are cleared on return to Central Jersey.
 The host receives ordinary static-file requests, including the relevant state
 catalog filename; it does not receive the precise location or search string.
 
 Distances are straight-line Haversine miles with a fixed 20-mile boundary.
 Manual selection uses an approximate representative Census place/ZCTA point.
-Not all USPS ZIP codes have a Census ZIP area. Ambiguous cities require ZIP.
+Not all USPS ZIP codes have a Census ZIP area. Ambiguous cities require a state or ZIP.
 No city centroid is substituted for missing event venue coordinates.
 Online and ISNA/ICNA tabs retain their independent national scope.
 
 `tools/build_locations.py` produces the checked-in offline lookup from the 2026
 Census Gazetteer public downloads; source URLs and downloaded ZIP hashes are
 recorded in the JSON. Regenerate deliberately, not at every daily event build.
-The lookup loads only on manual search. No external geocoder or paid API is used.
+The lookup loads for a place search or to label a requested device position. No external geocoder or paid API is used.
 
 The publisher's catalog-index.json has version 1 and states with `state`, `url`, `sha256`,
 and `bounds: [south, west, north, east]`. Each relative catalog/us-XX.json is a version 2

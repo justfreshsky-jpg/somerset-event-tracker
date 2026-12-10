@@ -37,7 +37,12 @@ test('offline real Census lookup preserves ZIP zeros and disambiguates city/stat
  assert.ok(data.cities.length>30000);assert.ok(Object.keys(data.zips).length>33000);
  assert.equal(N.lookup(data,'08873')[0].label,'08873');assert.equal(N.lookup(data,'8873').length,0);
  assert.equal(N.lookup(data,'Somerset, NJ')[0].label,'Somerset, NJ');
- assert.equal(N.lookup(data,'Springfield').length,0);
+ assert.ok(N.lookup(data,'Springfield').length>1);
+ for (const input of ['Sammamish','Sammamish Washington','Sammamish, WA','Sammamish، Washington'])
+   assert.equal(N.lookup(data,input)[0].label,'Sammamish, WA');
+ assert.deepEqual(N.lookup(data,'٠٨٨٧٣'),N.lookup(data,'08873'));
+ assert.deepEqual(N.lookup(data,'۰۸۸۷۳-۱۲۳۴'),N.lookup(data,'08873'));
+ assert.equal(N.lookup(data,'Somerset, ZZ').length,0);
  assert.ok(N.lookup(data,'New York, NY').length);assert.equal(N.lookup(data,'nonsense, NJ').length,0);
 });
 

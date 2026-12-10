@@ -234,7 +234,7 @@ function renderLocationStatus() {
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
     ? t('Within 20 miles') + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
-    : area.value === 'nearby' ? t('Enter a city and state or ZIP, or use your location.') : '';
+    : '';
 }
 async function jsonFile(path, limit=2000000, hash) {
   const controller = new AbortController();
@@ -286,12 +286,20 @@ async function loadNearby(request) {
 function setCenter(coords,label,approximate,request) {
   if(request!==locationRequest || area.value!=='nearby' || !Nearby.validCoords(coords)) return;
   Object.assign(area,{center:coords,label,approximate,deviceCity:false});locationMessage='';
+  const editor = get('location-editor');
+  const returnFocus = editor.open && editor.contains(document.activeElement);
+  editor.open = false;
+  get('location-browse').open = false;
+  if (returnFocus) get('location-summary').focus();
   updateFilters();renderLocationStatus();loadNearby(request);
 }
 get('area').onchange=()=>{
   locationRequest++;area.value=get('area').value;area.center=null;area.label='';locationMessage='';locationRetry='';nearbyPartial=false;
   get('use-location').disabled=false;
-  get('location-controls').hidden=area.value!=='nearby';updateFilters();renderLocationStatus();
+  get('location-editor').hidden = area.value !== 'nearby';
+  get('location-editor').open = area.value === 'nearby';
+  get('location-browse').open = false;
+  updateFilters();renderLocationStatus();
   if(area.value!=='nearby') {get('location-input').value='';get('location-state').value='';renderCityChoices();}
 };
 function beginLocation(message) {
@@ -328,10 +336,10 @@ function setManualCenter(match,request) {
     let label = match.label;
     if (/^\d{5}$/.test(label)) {
       const nearest = Nearby.nearestCity(locationData,match.coords);
-      if (!nearest) return;
-      const state = Object.entries(Nearby.states).find(([,name])=>nearest.label.endsWith(', '+name));
-      if (!state) return;
-      label = nearest.label.slice(0,-state[1].length)+state[0];
+      if (nearest) {
+        const state = Object.entries(Nearby.states).find(([,name])=>nearest.label.endsWith(', '+name));
+        if (state) label = nearest.label.slice(0,-state[1].length)+state[0];
+      }
     }
     globalThis.dispatchEvent(new CustomEvent('ummahnear-manual-place',{detail:{coords:match.coords,label}}));
   }
@@ -342,27 +350,29 @@ get('location-city').onchange=()=>{
   get('location-input').value='';
   if(!city || !locationData) return;
   const matches=Nearby.lookup(locationData,city+', '+state);
-  if(matches.length!==1) {locationMessage='More than one place matches. Please use a ZIP.';renderLocationStatus();get('location-input').focus();return;}
+  if(matches.length!==1) {locationMessage='More than one place matches. Please use a ZIP.';get('location-editor').open=true;renderLocationStatus();get('location-input').focus();return;}
   setManualCenter(matches[0],request);
 };
 renderCityChoices();
 get('location-form').onsubmit=async event=>{
   event.preventDefault();
   if(!get('location-input').value.trim() && get('location-city').value) {get('location-city').onchange();return;}
+  const input = get('location-input').value;
   const request=beginLocation('Finding your area…');
   get('location-state').value='';renderCityChoices();
   try {
     await loadLocationData();
-    const matches=Nearby.lookup(locationData,get('location-input').value);
+    const matches=Nearby.lookup(locationData,input);
     if(request!==locationRequest) return;
-    if(matches.length!==1) {locationMessage=matches.length ? 'More than one place matches. Please use a ZIP.' : 'Location not found. Use a five-digit ZIP or city, state abbreviation.';renderLocationStatus();return;}
+    if(matches.length!==1) {locationMessage=matches.length ? 'More than one place matches. Add a state or use a ZIP.' : 'Location not found. Use a five-digit ZIP or city, state abbreviation.';renderLocationStatus();return;}
     setManualCenter(matches[0],request);
   } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';locationRetry='lookup';renderLocationStatus();}}
 };
 get('retry-location').onclick=()=>{
   const action=locationRetry;locationRetry='';renderLocationStatus();
+  get('location-editor').open = true;
   get('location-input').focus();
-  if(action==='cities') {get('location-state').focus();get('location-state').onchange();}
+  if(action==='cities') {get('location-browse').open=true;get('location-state').focus();get('location-state').onchange();}
   else if(action==='lookup') get('location-form').requestSubmit();
   else if(action==='nearby') loadNearby(++locationRequest);
 };
@@ -386,7 +396,7 @@ function requestDeviceLocation(acquire){
     locationMessage=error?.code===1 ? 'Location was not shared. Try again or enter a city or ZIP.'
       : error?.code===3 ? 'Location took too long. Try again or enter a city or ZIP.'
       : 'Location unavailable. Check device Location Services, or enter a city or ZIP.';
-    renderLocationStatus();get('location-input').focus();
+    get('location-editor').open=true;renderLocationStatus();get('location-input').focus();
   }};
   if(!navigator.geolocation || globalThis.isSecureContext===false) return failed();
   try {

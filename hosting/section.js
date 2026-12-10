@@ -21,19 +21,54 @@ function connectEventsPreferences() {
     updatePreferences({language});
     linkLanguage();
   });
-  const place = shared.manualLocation;
-  if (place && Nearby.states[place.state] && Nearby.validCoords([place.lat,place.lon])) {
-    get('area').value = 'nearby';
+  let savedCity = shared.manualLocation;
+  const clearCity = get('clear-location');
+  function changeArea(value) {
+    get('area').value = value;
     get('area').onchange();
-    setCenter([place.lat,place.lon], place.city + ', ' + place.state, true, locationRequest);
   }
+  function restoreCity() {
+    const place = savedCity;
+    if (!place || !Nearby.states[place.state] || !Nearby.validCoords([place.lat,place.lon])) return;
+    changeArea('nearby');
+    const label = place.city + ', ' + place.state;
+    get('location-input').value = label;
+    setCenter([place.lat,place.lon], label, true, locationRequest);
+  }
+  function writeCity(place) {
+    updatePreferences({manualLocation:place});
+    savedCity = place;
+    clearCity.hidden = !place;
+  }
+  clearCity.hidden = !savedCity;
+  restoreCity();
+  get('area').addEventListener('change', () => {
+    if (area.value === 'nearby') restoreCity();
+  });
+  clearCity.onclick = () => {
+    writeCity(null);
+    changeArea('central');
+    get('area').focus();
+  };
   globalThis.addEventListener('ummahnear-manual-place', event => {
     const {coords,label} = event.detail;
     const match = /^(.+), ([A-Z]{2})$/.exec(label);
-    if (!match || !Nearby.states[match[2]] || !Nearby.validCoords(coords)) return;
-    const [lat,lon] = coords;
-    const place = manualPlace(match[1],match[2],lat,lon);
-    if (place) updatePreferences({language, manualLocation:place});
+    const place = match && Nearby.states[match[2]] && Nearby.validCoords(coords)
+      ? manualPlace(match[1],match[2],...coords) : null;
+    writeCity(place);
+  });
+  // Navigation history can restore the old document after another section changed the city.
+  const syncSavedCity = () => {
+    const place = readPreferences().manualLocation;
+    if (JSON.stringify(savedCity || null) === JSON.stringify(place || null)) return;
+    savedCity = place;
+    clearCity.hidden = !place;
+    if (place) restoreCity();
+    else if (area.value === 'nearby') changeArea('central');
+  };
+  globalThis.addEventListener('pageshow', event => { if (event.persisted) syncSavedCity(); });
+  globalThis.addEventListener('storage', event => {
+    if (event.key === 'ummahnear.preferences.v1' || event.key === null) syncSavedCity();
   });
 }
 
