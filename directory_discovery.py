@@ -1,5 +1,6 @@
 from workspace_clock import automatic
 """Daily public directory links and bounded identity leads; never organizer approval."""
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
@@ -122,6 +123,10 @@ def prayers_index(raw, now):
     return list(rows.values())
 
 
+class ExcludedProfileKind(ValueError):
+    """A matched, public US directory profile outside the mosque intake."""
+
+
 def prayers_profile(raw, url, now):
     if len(raw) > MAX_BYTES:
         raise ValueError('Directory profile too large')
@@ -131,8 +136,13 @@ def prayers_profile(raw, url, now):
     value = json.loads(match[1])['props']['pageProps']['mosque']
     identifier = re.search(r'/mosques/([0-9]+)-', url)
     if (not identifier or str(value.get('id')) != identifier[1] or value.get('country') != 'United States'
-            or value.get('hidden') is True or str(value.get('kind', '')).lower() not in ('mosque', 'islamic-center', 'islamic_center')):
+            or value.get('hidden') is True):
         raise ValueError('Directory identity mismatch')
+    kind = str(value.get('kind', '')).lower()
+    if value.get('hidden') is False and kind in {'school', 'commercial-place', 'jumuah-only', 'non-jami'}:
+        raise ExcludedProfileKind(kind)
+    if kind not in {'mosque', 'islamic-center', 'islamic_center'}:
+        raise ValueError('Unknown directory profile kind')
     tz = value.get('timezone')
     try:
         ZoneInfo(tz)
@@ -254,15 +264,25 @@ def collect(cursor, now, fetch=None, budget=BUDGET):
     start = cursor % len(queue)
     selected = [queue[(start + i) % len(queue)] for i in range(min(BATCH_SIZE, len(queue)))]
     def enrich(value):
+        url = value['directory_url']
         try:
-            return (prayers_profile(fetch(value['directory_url']), value['directory_url'], now)
-                    if urlsplit(value['directory_url']).hostname == 'prayersconnect.com' else value)
+            return prayers_profile(fetch(url), url, now), None
+        except ExcludedProfileKind as exclusion:
+            return None, str(exclusion)
         except Exception:
-            return None  # Failed profile reads never receive a successful checked_at.
+            return None, None  # Unreadable or unrecognized profiles remain unverified.
+
+    batch = []
+    exclusions = Counter()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        batch = [r for r in pool.map(enrich, selected) if r is not None]
+        for candidate, excluded_kind in pool.map(enrich, selected):
+            if candidate is not None:
+                batch.append(candidate)
+            elif excluded_kind:
+                exclusions[excluded_kind] += 1
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
-            'profile_checks': {'required': len(selected), 'successful': len(batch)},
+            'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
+            'profile_exclusions': dict(exclusions),
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -336,7 +356,7 @@ def bootstrap(result, observed_at):
     inventory, batch, files = inventory_files(result, observed_at)
     return finish_files({'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(observed_at),
         'inventory': inventory, 'batch': batch, 'cursor': 0, 'queue_order': QUEUE_ORDER, 'scheduled': {}, 'latest_manual': None,
-        'profile_checks': result['profile_checks']}, files)
+        'profile_checks': result['profile_checks'], 'profile_exclusions': result['profile_exclusions']}, files)
 
 
 def manifest(previous, result, run, env, now):
@@ -369,7 +389,8 @@ def manifest(previous, result, run, env, now):
     value = {'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(now), 'inventory': inventory,
              'batch': batch, 'cursor': cursor, 'queue_order': QUEUE_ORDER if result is not None else previous.get('queue_order'),
              'scheduled': scheduled, 'latest_manual': latest_manual,
-             'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0}}
+             'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0},
+             'profile_exclusions': result['profile_exclusions'] if result else {}}
     return finish_files(value, files)
 
 

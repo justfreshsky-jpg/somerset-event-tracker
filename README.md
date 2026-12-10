@@ -481,6 +481,12 @@ not qualify, and failed reads never renew event verification.
 
 ### National directory feed capacity
 
+The directory receipt records completed profile checks and aggregate exclusions by
+provider category. A matched, visible US school, commercial place, jumuah-only
+site or non-jami site completes its check and contributes no exported candidate.
+Unknown kinds, hidden profiles, mismatched identities and failed reads remain
+incomplete. Earlier receipts counted exported candidates as successful checks.
+
 The December 8 mixed Prayers Connect sitemap measured 19,632,552 bytes and 62,862
 URLs, of which 3,379 were US mosque profile links. Its former 2 MB response guard
 stopped the directory scan. Only this exact national sitemap now has a 32 MB
