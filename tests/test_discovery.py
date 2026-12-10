@@ -34,6 +34,16 @@ def rows(events=None, now=NOW):
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_accounted_individual_skip_preserves_fact_age(self):
+        import cloud_discovery as cloud
+        old=build_catalog([d.SOURCE], lambda *_:rows(), [], NOW)
+        for skips, successful, expected in [(1,7,'ok'),(1,6,'partial'),(4,4,'partial')]:
+            report={'native_coverage':{'required':8,'successful':successful},'native_mosque_skips':skips}
+            with patch.object(cloud,'SKIPPED_MOSQUE_SOURCES',{EVENT['source_url']}),patch.object(cloud,'REPORT',report):
+                new=build_catalog([d.SOURCE],lambda *_:[],[old],NOW+timedelta(days=1))
+                self.assertEqual(new['sources'][0]['status'],expected)
+                self.assertEqual(new['events'][0]['checked'],old['events'][0]['checked'])
+
     def test_partial_discovery_outage_retains_only_original_unexpired_verification(self):
         before = build_catalog([d.SOURCE], lambda *_: rows(), [], NOW)
         with patch('cloud_discovery.UNAVAILABLE_URLS', {EVENT['evidence_url']}):

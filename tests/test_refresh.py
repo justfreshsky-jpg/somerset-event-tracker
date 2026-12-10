@@ -90,7 +90,9 @@ class CatalogTests(unittest.TestCase):
             for path in [output, site / 'catalog/us-NJ.json']:
                 ids = {m['id'] for m in json.loads(path.read_text())['mosques']}
                 self.assertTrue(ids)
-                self.assertNotIn(quba['id'], ids)
+                self.assertIn(quba['id'], ids)
+                directory = json.loads(path.read_text())['mosques']
+                self.assertEqual(next(m['url'] for m in directory if m['id'] == quba['id']), 'https://masjidqubanj.org/')
             sources = json.loads(output.read_text())['sources']
             self.assertEqual([(s['id'], s['status']) for s in sources], [(quba['id'], 'error')])
 

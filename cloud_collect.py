@@ -371,6 +371,35 @@ GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
                        'source_unavailable'})
 
 
+MOSQUE_OUTAGES = {'access_blocked', 'http_error', 'timeout', 'network_unavailable',
+                 'robots_unreadable', 'unreadable_source'}
+SKIP_CODES = {'mosque_skip_' + reason for reason in MOSQUE_OUTAGES}
+
+
+def mark_mosque_skips(result, now):
+    """Mark only individually attempted reads of currently approved mosque sites."""
+    from mosque_affiliations import REGISTRY, approved, matches_organizer_urls
+    hosts = {}
+    for profile in REGISTRY['mosques']:
+        if approved(profile, now):
+            hosts.setdefault(profile['official_host'].removeprefix('www.'), []).append(profile)
+    batch = result['batch']
+    keys = {hashlib.sha256(c['source_url'].encode()).hexdigest()[:16] for c in batch['candidates']
+            if c['url'] == c['source_url'] and any(matches_organizer_urls(profile, c)
+                for profile in hosts.get(urlsplit(c['source_url']).hostname.removeprefix('www.'), []))}
+    for i, gap in enumerate(batch['gaps']):
+        reason, _, key = gap.partition(':')
+        if reason in MOSQUE_OUTAGES and key in keys:
+            batch['gaps'][i] = 'mosque_skip_' + gap
+
+
+def skipped_sources(batch):
+    keys = {gap.split(':')[1] for gap in batch['gaps']
+            if ':' in gap and gap.split(':')[0] in SKIP_CODES}
+    return {c['source_url'] for c in batch['candidates'] if c['url'] == c['source_url'] and
+            hashlib.sha256(c['source_url'].encode()).hexdigest()[:16] in keys}
+
+
 def source_gap(error, seed):
     """Retain only an allowlisted reason and opaque source key, never error text."""
     reason = error.reason if isinstance(error, URLError) else error
@@ -420,7 +449,7 @@ def validate_result(result):
             or len(batch['candidates']) > MAX_CANDIDATES or not isinstance(batch['gaps'], list)
             or len(batch['gaps']) > MAX_SEEDS
             or any(not isinstance(gap, str) or not re.fullmatch(
-                '(?:' + '|'.join(sorted(GAP_CODES)) + r')(?:\:[0-9a-f]{16})?', gap)
+                '(?:' + '|'.join(sorted(GAP_CODES | SKIP_CODES)) + r')(?:\:[0-9a-f]{16})?', gap)
                 for gap in batch['gaps'])
             or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS * 2
             or not coverage['required']):
@@ -446,7 +475,7 @@ def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
     keys = [gap.split(':')[-1] for gap in gaps]
     if len(set(keys)) != len(keys) or len(gaps) > coverage['required'] - coverage['successful']:
         raise ValueError('Ambiguous recovery coverage')
-    retry = sorted({by_hash[key] for key in keys if key in by_hash})
+    retry = sorted({by_hash[key] for key in keys if key in by_hash} - skipped_sources(batch))
     if not retry:
         return previous
     result = collect(retry, scan_fn, budget)
@@ -590,6 +619,7 @@ def main():
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
             result = recovery or {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
+    mark_mosque_skips(result, now)
     if not recovery:
         result = include_identity_roles(result, now)
     publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result, manual=manual),

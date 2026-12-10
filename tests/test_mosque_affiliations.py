@@ -68,8 +68,13 @@ class MosqueScopeTests(unittest.TestCase):
         self.assertIsNotNone(mcnj)
         self.assertIsNone(m.evidence({'source_id': 'community-discovery', 'venue': 'Unknown mosque'}))
 
+    def test_reviewed_mosque_online_event_survives_publication(self):
+        row={'source_id':'daily-discovery','source_url':'https://mcmcnj.org/','kind':'online'}
+        self.assertEqual(m.apply({'events':[dict(row)]})['events'][0]['organizer_id'],'mcmc')
+        self.assertFalse(m.apply({'events':[dict(row,source_url='https://unknown.example/')]})['events'])
+
     def test_new_directory_organizers_allow_exact_official_discovery_hosts_only(self):
-        for host in ('mqcnj.org', 'nbic.org', 'mcmcnj.org'):
+        for host in ('masjidqubanj.org', 'nbic.org', 'mcmcnj.org'):
             self.assertIsNotNone(m.evidence({'source_id':'daily-discovery','source_url':'https://'+host+'/events/'}))
             self.assertIsNone(m.evidence({'source_id':'daily-discovery','source_url':'https://'+host+'.fake.example/events/'}))
         for host in ('themasjidapp.org', 'prayersconnect.com', 'zabihah.com'):
