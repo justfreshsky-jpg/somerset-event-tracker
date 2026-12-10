@@ -280,7 +280,8 @@ test('simple cards keep source links and organized addresses without duplicate z
  assert.equal(schedule.children.at(-1).textContent,'5:30 - 8PM EST');
  assert.ok(!schedule.children.some(node=>node.className==='schedule-label'));
  const address=card.children.find(node=>node.className==='where event-location').children.find(node=>node.tagName==='a');
- assert.deepEqual(address.children.map(node=>node.textContent),['3050 Bristol St.','Costa Mesa, CA','Open in Maps ↗']);
+ assert.equal(address.textContent,'3050 Bristol St., Costa Mesa, CA');
+ assert.equal(card.children.find(node=>node.className==='where event-location').children[0].textContent,'Click for location:');
  const destination=new URL(address.href);assert.equal(destination.origin,'https://www.google.com');assert.equal(destination.searchParams.get('api'),'1');
  assert.equal(destination.searchParams.get('query'),'3050 Bristol St., Costa Mesa, CA');assert.equal(address.rel,'noopener noreferrer');
  assert.deepEqual(card.children.filter(node=>node.tagName==='a').map(node=>node.href),['https://example.org/event']);
