@@ -136,6 +136,32 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(again['cursor'], 48)
         self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
 
+    def test_verified_exclusions_complete_checks_without_exporting_candidates(self):
+        kinds = ['mosque', 'school', 'commercial-place', 'jumuah-only', 'non-jami',
+                 'unknown-kind', 'school', 'school', 'school', 'school']
+        urls = [URL.replace('84000001', str(84000001 + i)) for i in range(len(kinds))]
+        def fetch(url):
+            if url == q.SITEMAP:
+                return sitemap(urls)
+            if url == q.DOWNLOAD:
+                return archive()
+            index = urls.index(url)
+            facts = dict(kind=kinds[index], id=84000001 + index)
+            if index == 6: facts['id'] = 1
+            if index == 7: facts['hidden'] = True
+            if index == 8: facts['country'] = 'Canada'
+            if index == 9: raise TimeoutError('Unavailable')
+            return html(**facts)
+
+        result = q.collect(0, NOW, fetch)
+        env, run = identity()
+        status, files = q.manifest({}, result, run, env, NOW)
+        self.assertEqual(status['profile_checks'], {'required': 10, 'successful': 5})
+        self.assertEqual(status['profile_exclusions'],
+                         {'school': 1, 'commercial-place': 1, 'jumuah-only': 1, 'non-jami': 1})
+        payload = json.loads(files['directory-payload.json'])
+        self.assertEqual([r['directory_url'] for r in payload['batch']['candidates']], [urls[0]])
+
     def test_state_suffix_prefers_west_virginia_over_virginia(self):
         urls = [URL.replace('new-jersey', state) for state in ['west-virginia', 'virginia', 'new-york']]
         self.assertEqual([row['state'] for row in q.prayers_index(sitemap(urls), NOW)], ['WV', 'VA', 'NY'])
