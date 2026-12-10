@@ -653,7 +653,7 @@ const originalText = new Map();
 function applyLanguage() {
   document.documentElement.lang = language;
   document.documentElement.dir = ['ar', 'ur'].includes(language) ? 'rtl' : 'ltr';
-  document.title = 'UmmahNear · ' + t('Muslim Community Calendar');
+  document.title = 'UmmahNear Events · ' + t('Muslim Community Calendar');
   document.querySelectorAll('[data-i18n]').forEach(element => {
     if (!originalText.has(element)) originalText.set(element, element.textContent);
     element.textContent = t(originalText.get(element));

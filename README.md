@@ -1,4 +1,4 @@
-# UmmahNear Muslim Community Calendar
+# UmmahNear Events
 
 A free, anonymous event finder with Central Jersey as the default audience.
 Reviewed mosque programs and Friday schedules share a public pipeline with ISNA/ICNA
