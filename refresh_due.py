@@ -12,6 +12,7 @@ from health_status import api_client, entry, instant
 from workspace_clock import automatic, prepare, AUTOMATIC_EVENTS
 
 VIEWER = 'https://ummahnear.com/'
+PUBLISHER = 'https://events.ummahnear.com/'
 SCHEDULES = {'30 7 * * *', '30 8 * * *',
              '5 8 * * *', '5 9 * * *', '0 6 * * *', '0 7 * * *', '0 21 * * *', '0 22 * * *'}
 
@@ -51,7 +52,15 @@ def already_updated(status, now, read):
 
 
 def read_public(name):
-    with urlopen(VIEWER + name, timeout=15) as response:
+    # The unified site serves its own interface and forwards catalog JSON.
+    raw = read_asset(PUBLISHER, name)
+    if name.endswith('.json') and read_asset(VIEWER, name) != raw:
+        raise ValueError('Visitor catalog differs from publication')
+    return raw
+
+
+def read_asset(origin, name):
+    with urlopen(origin + name, timeout=15) as response:
         raw = response.read(8 * 1024 * 1024 + 1)
         if len(raw) > 8 * 1024 * 1024:
             raise ValueError('Public asset too large')

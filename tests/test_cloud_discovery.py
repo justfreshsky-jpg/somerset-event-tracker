@@ -103,6 +103,25 @@ class CloudTests(ReviewedFixtures, unittest.TestCase):
         result = c.verify(online, NOW, lambda url: body if url == item['evidence_url'] else BODY)
         self.assertEqual(result[0]['venue'], 'Online — check organizer')
 
+    def test_online_formats_survive_collection_and_verification(self):
+        lead = {'source_url': EVENT['source_url'], 'url': EVENT['url']}
+        event = {'@type': 'Event', 'name': EVENT['title'], 'startDate': '2026-12-04T19:00:00-05:00'}
+        calendar = ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Family Night\n'
+                    'DTSTART;TZID=America/New_York:20261204T190000\nLOCATION:Online\n'
+                    'END:VEVENT\nEND:VCALENDAR')
+        bodies = [calendar]
+        for kind in ('VirtualLocation', 'https://schema.org/VirtualLocation', 'http://schema.org/VirtualLocation'):
+            facts = dict(event, location={'@type': kind})
+            bodies.append('<script type="application/ld+json">' + json.dumps(facts) + '</script>')
+        for body in bodies:
+            with self.subTest(body=body):
+                def read(url):
+                    return body if url == lead['url'] else BODY
+                candidate, = c.structured_candidates(lead, read, NOW)
+                verified, = c.verify(candidate, NOW, read)
+                self.assertEqual((verified['kind'], verified['url']), ('online', EVENT['url']))
+        self.assertEqual(c.structured_candidates(lead, lambda _: calendar.replace('LOCATION:Online', 'LOCATION:Online registration only'), NOW), [])
+
     def test_only_exact_official_structured_cancellation_can_suppress_other_copies(self):
         facts = {'@type': 'Event', 'name': EVENT['title'], 'url': EVENT['url'],
                  'startDate': '2026-12-04T19:00:00-05:00', 'endDate': '2026-12-04T20:00:00-05:00',

@@ -25,6 +25,20 @@ class RecoveryTests(unittest.TestCase):
     def check(self):
         return already_updated(self.status, self.now, self.assets.__getitem__)
 
+    def test_recovery_checks_publisher_ui_and_both_catalog_destinations(self):
+        from unittest.mock import patch
+        from refresh_due import PUBLISHER, VIEWER, read_public
+        with patch('refresh_due.read_asset') as read:
+            read.side_effect = lambda origin, name: b'home' if origin == VIEWER else b'events'
+            self.assertEqual(read_public('index.html'), b'events')
+            read.assert_called_once_with(PUBLISHER, 'index.html')
+            for name in ('health.json', 'events.json', 'catalog/us-NJ.json'):
+                with self.assertRaisesRegex(ValueError, 'differs'):
+                    read_public(name)
+            read.return_value = b'matching'
+            read.side_effect = None
+            self.assertEqual(read_public('events.json'), b'matching')
+
     def test_eastern_window_across_dst(self):
         from refresh_due import in_refresh_window
         for day, hours in [('2026-12-01', [8, 9]), ('2027-03-14', [7, 8]), ('2027-11-07', [8, 9])]:
