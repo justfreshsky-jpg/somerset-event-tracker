@@ -24,6 +24,22 @@ publisher and overnight workflow remain unchanged. Cloudflare Free redirects
 query on UmmahNear; keep those redirects for older links and public-feed consumers.
 The private planner is not hosted on or exposed through either public domain.
 
+### Events subdomain migration
+
+The owner-selected target is `https://events.ummahnear.com/`. The deployment
+verifier accepts either exact Pages hostname during the transition and checks the
+actual primary plus both old public domains. Redirects must retain each exact
+asset path and remain on the two approved HTTPS hosts; an API success alone is
+not delivery. The existing receipt shape, source schedules and private data stay
+unchanged.
+
+Do not switch the Pages hostname or the old root's traffic until HTTPS is ready
+and private consumers are compatible: NUI's current destination verifier reads
+`https://ummahnear.com/health.json` with redirects disabled. A bare root-domain
+redirect would break it. Update and test that deployed consumer and the Workspace
+checker before cutover, or preserve the root's direct 200 feed responses. Keep the
+old root and www DNS records intact until those dependencies are resolved.
+
 ## Source checks and publication
 
 Run fixture tests without contacting organizers or changing live data:
