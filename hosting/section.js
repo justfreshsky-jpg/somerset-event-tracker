@@ -7,8 +7,12 @@ function connectEventsPreferences() {
     document.querySelector('.section-links a[href^="/mosques/"]').href = '/mosques/' + suffix;
     document.querySelector('.section-links a:first-child').href = '/' + suffix;
   }
-  if (['en','tr','ar','ur'].includes(shared.language)) {
-    language = shared.language;
+  const supported = ['en','tr','ar','ur'];
+  const requested = new URLSearchParams(location.search).get('lang');
+  const selected = supported.includes(requested) ? requested : shared.language;
+  if (supported.includes(selected)) {
+    language = selected;
+    if (selected !== shared.language) updatePreferences({language});
     applyLanguage();
     if (catalog) updateFilters();
   }
