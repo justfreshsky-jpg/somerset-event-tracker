@@ -12,19 +12,66 @@ ASSETS = ('app.js', 'filters.js', 'location.js', 'i18n.js', 'style.css',
 NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css">'
 
 
-def align_prayer_navigation(destination):
-    # Keep the translated labels, links and current-page marker from the Prayer bundle.
+LANGUAGE_NAMES = {
+    'en': ('Language', 'Contact'), 'tr': ('Dil', 'İletişim'),
+    'ar': ('اللغة', 'تواصل معنا'), 'ur': ('زبان', 'رابطہ'),
+}
+
+
+def required(pattern, html):
+    matches = list(re.finditer(pattern, html, re.DOTALL))
+    if len(matches) != 1:
+        raise ValueError(f'Expected one {pattern!r} in public section, found {len(matches)}')
+    return matches[0]
+
+
+def masthead(nav, lang='en', dynamic=False):
+    label = LANGUAGE_NAMES[lang][0]
+    home = '/' if lang == 'en' else '/' + lang + '.html'
+    translate = ' data-i18n' if dynamic else ''
+    options = ''.join(
+        f'<option value="{code}" lang="{code}"' + (' selected' if code == lang else '') + f'>{name}</option>'
+        for code, name in [('en', 'English'), ('tr', 'Türkçe'), ('ar', 'العربية'), ('ur', 'اردو')]
+    )
+    return (
+        '<header class="site-header"><div class="site-bar">'
+        f'<a class="site-brand" href="{home}"><span aria-hidden="true">✵</span><bdi>UmmahNear</bdi></a>'
+        f'<label class="site-language"><span{translate}>{label}</span><select id="language">{options}</select></label>'
+        f'</div>{nav}</header>'
+    )
+
+
+def footer(lang='en', about='', dynamic=False):
+    translate = ' data-i18n' if dynamic else ''
+    return (f'<footer class="site-footer" dir="ltr"><a href="mailto:info@ummahnear.com" dir="auto"{translate}>'
+            f'{LANGUAGE_NAMES[lang][1]}</a>{about}<span>© 2026 UmmahNear</span></footer>')
+
+
+def align_prayer_sections(destination):
     for section in (destination, destination / 'mosques'):
-        for filename in ('index.html', 'tr.html', 'ar.html', 'ur.html'):
-            path = section / filename
+        for lang in LANGUAGE_NAMES:
+            path = section / ('index.html' if lang == 'en' else lang + '.html')
             html = path.read_text()
-            menus = list(re.finditer(r'<nav aria-label="[^"]+">.*?</nav>', html, re.DOTALL))
-            if len(menus) != 1 or html.count('<header>') != 1 or html.count('</head>') != 1:
-                raise ValueError(f'Unexpected navigation in {path.relative_to(destination)}')
-            menu = menus[0]
-            nav = menu.group().replace('<nav ', '<nav class="section-links" ', 1)
-            html = html[:menu.start()] + html[menu.end():]
-            html = html.replace('<header>', nav + '\n    <header>')
+            original = required(r'<header>.*?</header>', html)[0]
+            nav = required(r'<nav aria-label="[^"]+">.*?</nav>', original)[0]
+            nav = nav.replace('<nav ', '<nav class="section-links" ', 1)
+            actions = required(r'</select\s*>(.*?</button>)[\s]*</div>', original)[1].strip()
+            html = html.replace(original, masthead(nav, lang))
+            # Reminders and calculation settings belong with the prayer schedule.
+            method = required(r'<button class="method" id="method-open">.*?</button>', html)[0]
+            html = html.replace(method, '<div class="schedule-options">' + method + '<div class="prayer-actions">' + actions + '</div></div>')
+            old_footer = required(r'<footer>.*?</footer>', html)[0]
+            about = required(r'<button id="about-open">.*?</button>', old_footer)[0]
+            html = html.replace(old_footer, footer(lang, about))
+            if section != destination:
+                # Put the directory within reach even when there are no nearby Friday times yet.
+                directory = required(r'<section class="card mosque-directory".*?</section>', html)[0]
+                friday = required(r'<section id="friday".*?</section>', html)[0]
+                friday_title = required(r'<h2>([^<]+)</h2>', friday)[1]
+                html = html.replace(directory, '').replace(friday, directory + friday)
+                link = f'<a class="friday-shortcut" href="#friday">{friday_title}</a>'
+                location = required(r'<button class="location" id="location-open">.*?</button>', html)[0]
+                html = html.replace(location, location + link)
             path.write_text(html.replace('</head>', NAV_STYLES + '\n  </head>'))
 
 
@@ -44,10 +91,16 @@ def build(destination):
               '<a href="/events/" aria-current="page" data-i18n>Events</a></nav>')
     html = html.replace('<html lang="en">', '<html lang="en" data-unified="true">')
     html = html.replace('https://events.ummahnear.com/', 'https://ummahnear.com/events/')
-    html = html.replace('<main>', navbar + '\n<main>')
+    original = required(r'<main>\s*<header>.*?</header>', html)[0]
+    title = required(r'<h1[^>]*>.*?</h1>', original)[0]
+    intro = required(r'<p class="intro"[^>]*>.*?</p>', original)[0]
+    jump = '<a class="results-shortcut" href="/events/#view-title" data-i18n>Browse events</a>'
+    html = html.replace(original, masthead(navbar, dynamic=True) + '\n<main class="events-main">'
+                        + f'<div class="events-mast">{title}{jump}{intro}</div>')
+    html = html.replace('id="view-title"', 'id="view-title" tabindex="-1"')
+    original_footer = required(r'<footer class="content-note".*?</footer>\s*</main>', html)[0]
+    html = html.replace(original_footer, '</main>' + footer(dynamic=True))
     html = html.replace('</head>', NAV_STYLES + '\n</head>')
-    html = html.replace('href="/events/"><span class="brand-mark"', 'href="/"><span class="brand-mark"')
-    html = html.replace('dir="ltr">UmmahNear Events</bdi>', 'dir="ltr">UmmahNear</bdi>')
     for name in ASSETS:
         for attr in ('href', 'src'):
             html = html.replace(f'{attr}="{name}?', f'{attr}="/events-assets/{name}?')
@@ -56,7 +109,7 @@ def build(destination):
     html = html.replace('<script src="/events-assets/app.js', '<script src="/events-assets/calendar.js"></script>\n<script src="/events-assets/app.js')
     copyfile(Path(__file__).with_name('section-nav.css'), assets / 'section-nav.css')
     if (destination / 'index.html').exists():
-        align_prayer_navigation(destination)
+        align_prayer_sections(destination)
     copyfile(Path(__file__).with_name('section.js'), assets / 'section.js')
     html = html.replace('</body>', '<script type="module" src="/events-assets/section.js"></script>\n</body>')
     (page / 'index.html').write_text(html)

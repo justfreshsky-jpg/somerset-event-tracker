@@ -2,6 +2,10 @@ import {manualPlace, readPreferences, updatePreferences} from '/prayer-assets/pr
 // Runs only on the combined public site, after the shared preferences module loads.
 function connectEventsPreferences() {
   const shared = readPreferences();
+  // The page's base URL serves the shared catalog. Keep this jump inside the current locale and filters.
+  const resultsLink = document.querySelector('.results-shortcut');
+  resultsLink.href = location.href;
+  resultsLink.hash = 'view-title';
   function linkLanguage() {
     const suffix = language === 'en' ? '' : language + '.html';
     document.querySelector('.section-links a[href^="/mosques/"]').href = '/mosques/' + suffix;
