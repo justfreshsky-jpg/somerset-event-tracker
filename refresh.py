@@ -1,6 +1,7 @@
 """Build a public catalog while retaining each organizer's last verified snapshot."""
 import hashlib
 import json
+import os
 import re
 import unicodedata
 from datetime import date, datetime, timezone, timedelta
@@ -400,6 +401,12 @@ def coverage(catalog, previous):
     }
 
 
+def require_current_discovery(catalog):
+    source = next((s for s in catalog['sources'] if s['id'] == discovery.SOURCE['id']), {})
+    if source.get('status') not in {'ok', 'partial'} or source.get('snapshot_at') != catalog['generated_at']:
+        raise RuntimeError('Current automatic discovery batch unavailable; preserving the published catalog.')
+
+
 def main():
     import organizer_approvals as approvals
     from public_sources import SOURCES, fetch_events
@@ -412,6 +419,9 @@ def main():
     sources = publication_sources(SOURCES, now)
     catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_events), previous, now)
     from cloud_discovery import REPORT
+    from workspace_clock import AUTOMATIC_EVENTS
+    if os.environ.get('GITHUB_EVENT_NAME') in AUTOMATIC_EVENTS:
+        require_current_discovery(catalog)
     catalog['discovery'] = dict(REPORT)
     from mosque_affiliations import apply
     apply(catalog, now)
