@@ -66,10 +66,14 @@ function eventSchedule(event, dateLink) {
   if (event.end && event.end !== event.start) schedule.append(node('p', t('Until') + ' ' + dateText(event.end), 'schedule-end'));
   const time = String(event.time || '').trim();
   if (!time) return schedule;
-  const zone = new Intl.DateTimeFormat('en-US', {timeZone:event.tz, timeZoneName:'short'})
+  const zone = event.tz && new Intl.DateTimeFormat('en-US', {timeZone:event.tz, timeZoneName:'short'})
     .formatToParts(new Date(event.start + 'T12:00:00Z')).find(part => part.type === 'timeZoneName').value;
   const hasZone = /\b(?:[ECMP][DS]?T|AK[DS]T|H[DS]T|UTC|GMT)\b/i.test(time);
-  schedule.append(node('p', t('Time') + (hasZone ? '' : ' · ' + zone), 'schedule-label'));
+  function withZone(value) {
+    if (!zone || hasZone) return value;
+    // Place the zone after the clock or range, ahead of any organizer note.
+    return value.replace(/\b(?:\d{1,2}:\d{2}(?:\s*[AP]M)?|\d{1,2}\s*[AP]M)(?=$|\s+[—–-]\s+[^\d])/i, '$& ' + zone);
+  }
   for (const part of time.split(/\s*·\s*/)) {
     const session = part.match(/^(First|Second|Third):\s*(.+)$/i);
     if (session) schedule.append(node('h4', t({first:'First session',second:'Second session',third:'Third session'}[session[1].toLowerCase()]), 'schedule-session'));
@@ -82,12 +86,12 @@ function eventSchedule(event, dateLink) {
         const values = pair[2].split(/,\s*|\s+and\s+/);
         // Split only explicit clock lists; never guess a missing AM/PM or alter source wording.
         const times = values.every(value => /^\d{1,2}:\d{2}\s*[AP]M$/i.test(value)) ? values : [pair[2]];
-        for (const value of times) row.append(node('dd', value, 'schedule-value original'));
+        for (const value of times) row.append(node('dd', withZone(value), 'schedule-value original'));
         schedule.append(row);
       } else {
         const prayer = item.match(/^After (Fajr|Isha|Maghrib|Maghreb|Asr)(?: — confirm with organizer)?$/i);
         const value = prayer ? t('After ' + ({fajr:'Fajr',isha:'Isha',maghrib:'Maghrib',maghreb:'Maghrib',asr:'Asr'}[prayer[1].toLowerCase()])) : t(item);
-        schedule.append(node('p', value, 'schedule-value original'));
+        schedule.append(node('p', withZone(value), 'schedule-value original'));
       }
     }
   }

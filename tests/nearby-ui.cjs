@@ -278,7 +278,7 @@ test('simple cards keep source links and organized addresses without duplicate z
  const card=p.get('events').children.find(node=>node.tagName==='article');assert.ok(card);
  const schedule=card.children.find(node=>node.className==='when');
  assert.equal(schedule.children.at(-1).textContent,'5:30 - 8PM EST');
- assert.equal(schedule.children.find(node=>node.className==='schedule-label').textContent,'Time');
+ assert.ok(!schedule.children.some(node=>node.className==='schedule-label'));
  const address=card.children.find(node=>node.className==='where event-location').children.find(node=>node.tagName==='a');
  assert.deepEqual(address.children.map(node=>node.textContent),['3050 Bristol St.','Costa Mesa, CA','Open in Maps ↗']);
  const destination=new URL(address.href);assert.equal(destination.origin,'https://www.google.com');assert.equal(destination.searchParams.get('api'),'1');
@@ -311,18 +311,25 @@ test('schedules separate dates, named sessions and prayer times without inventin
  p.context.fixture={start:'2026-12-04',end:'2026-12-04',tz:'America/New_York',time:'First: talk 12:00 PM, khutbah 12:25 PM, iqamah 12:30 PM · Second: talk 1:00 PM, khutbah 1:25 PM, iqamah 1:30 PM'};
  let schedule=p.run('eventSchedule(fixture)');
  assert.deepEqual(schedule.children.filter(n=>n.tagName==='h4').map(n=>n.textContent),['First session','Second session']);
- assert.deepEqual(schedule.children.filter(n=>n.tagName==='dl').map(n=>n.children.map(c=>c.textContent)),[['Talk','12:00 PM'],['Khutbah','12:25 PM'],['Iqamah','12:30 PM'],['Talk','1:00 PM'],['Khutbah','1:25 PM'],['Iqamah','1:30 PM']]);
- assert.equal(schedule.children.find(n=>n.className==='schedule-label').textContent,'Time · EST');
+ assert.deepEqual(schedule.children.filter(n=>n.tagName==='dl').map(n=>n.children.map(c=>c.textContent)),[['Talk','12:00 PM EST'],['Khutbah','12:25 PM EST'],['Iqamah','12:30 PM EST'],['Talk','1:00 PM EST'],['Khutbah','1:25 PM EST'],['Iqamah','1:30 PM EST']]);
+ assert.ok(!schedule.children.some(n=>n.className==='schedule-label'));
  p.context.fixture.time='First Adhan: 1:05 PM · Khutbah: 1:10 PM · Iqamah: 1:35 PM';
  schedule=p.run('eventSchedule(fixture)');
  assert.equal(schedule.children.filter(n=>n.tagName==='h4').length,0);
  assert.equal(schedule.children.find(n=>n.tagName==='dl').children[0].textContent,'First adhan');
  p.context.fixture.time='Khutbah at 12:00 PM, 1:00 PM and 1:45 PM';
- assert.deepEqual(p.run('eventSchedule(fixture)').children.at(-1).children.map(n=>n.textContent),['Khutbah','12:00 PM','1:00 PM','1:45 PM']);
- for(const time of ['12:40 & 1:40 · confirm with organizer','7:00 PM — confirm end time','<img src=x onerror=alert(1)>']) {
+ assert.deepEqual(p.run('eventSchedule(fixture)').children.at(-1).children.map(n=>n.textContent),['Khutbah','12:00 PM EST','1:00 PM EST','1:45 PM EST']);
+ for(const [time,expected] of [['12:40 & 1:40 · confirm with organizer','12:40 & 1:40 EST · confirm with organizer'],['<img src=x onerror=alert(1)>','<img src=x onerror=alert(1)>']]) {
   p.context.fixture.time=time;schedule=p.run('eventSchedule(fixture)');
-  assert.equal(schedule.children.filter(n=>n.className==='schedule-value original').map(n=>n.textContent).join(' · '),time);
+  assert.equal(schedule.children.filter(n=>n.className==='schedule-value original').map(n=>n.textContent).join(' · '),expected);
  }
+ for (const [time, expected] of [['6:00 PM','6:00 PM EST'],['7:00–8:30 PM','7:00–8:30 PM EST'],['7:00 PM — confirm end time','7:00 PM EST — confirm end time'],['6:00 PM PST','6:00 PM PST']]) {
+  p.context.fixture.time=time;
+  assert.equal(p.run('eventSchedule(fixture)').children.at(-1).textContent,expected);
+ }
+ p.context.fixture.start='2026-07-04';
+ p.context.fixture.time='6:00 PM';
+ assert.equal(p.run('eventSchedule(fixture)').children.at(-1).textContent,'6:00 PM EDT');
  p.context.fixture.time='After Isha — confirm with organizer';
  assert.equal(p.run('eventSchedule(fixture)').children.at(-1).textContent,'After Isha');
  p.context.fixture.end='2026-12-06';
