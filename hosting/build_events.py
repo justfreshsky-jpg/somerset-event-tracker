@@ -34,6 +34,8 @@ def build(destination):
     copyfile(Path(__file__).with_name('section.js'), assets / 'section.js')
     html = html.replace('</body>', '<script type="module" src="/events-assets/section.js"></script>\n</body>')
     (page / 'index.html').write_text(html)
+    verification = Path(__file__).with_name('googlef2bb048b400574bf.html')
+    copyfile(verification, destination / verification.name)
 
 
 if __name__ == '__main__':
