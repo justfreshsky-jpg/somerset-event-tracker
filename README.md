@@ -13,27 +13,9 @@ expiry and cancellation rules still apply.
 
 ## Public address
 
-The primary public address is https://events.ummahnear.com/. The title and
-favicon identify UmmahNear Events. The root and `/events/` entry points serve the
-same event page; the root base URL keeps scripts, catalogs and location data shared.
-Prayer has its own separately managed address and release process. Search-result
-icons depend on search-engine recrawling.
+Visitors use the unified site at https://ummahnear.com/. Prayer, Mosques and Events share language and manual place preferences. The Events UI is at https://ummahnear.com/events/. Its versioned static files live on the existing Firebase host. The nightly GitHub Pages publisher independently updates event data at https://events.ummahnear.com/. Browser visits to the old Events homepage open the unified Events section, retaining query parameters and fragments. The old gatherings.live domains continue to send requests to the Events host. Public JSON URLs and state shards remain readable at their existing paths.
 
-GitHub Pages hosts Events. The existing Firebase Spark redirect host preserves
-HTTPS paths and queries from `ummahnear.com`, `www.ummahnear.com`, `gatherings.live`
-and `www.gatherings.live`. Keep these old links for visitors and public-feed
-consumers. NUI is not hosted on or exposed through these public domains.
-
-### Domain release verification
-
-Deploy only after the new and legacy HTTPS certificates are ready. The deployment
-verifier accepts the exact old or new Pages hostname, then checks the actual
-primary and both legacy public domains against the uploaded artifact. Redirects
-must retain the asset path and remain on the approved HTTPS hosts. Private NUI
-and Workspace monitoring accept one exact old-to-new HTTPS hop with the same
-path and query, without forwarding credentials. Those compatibility changes must
-be deployed before moving old-domain traffic. Schedules, private sharing and the
-public receipt schema remain unchanged.
+The Firebase assembly uses the reviewed static Prayer bundle and `hosting/build_events.py`; the bundle contains interface files only. The publisher verifies the Events artifact and legacy feed hashes. The existing release workflow also reads the root interface and all files recorded in the public manifest against the configured `UNIFIED_UI_REVISION` SHA-256. Update that value only after independently verifying the new Firebase release. Revert the host version and its digest together on rollback.
 
 ## Source checks and publication
 

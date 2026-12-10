@@ -170,7 +170,7 @@ jobs:
       - name: Export compatible and nationwide public catalogs
         run: python3 catalog_export.py
       - name: Publish the Events address with the same current page
-        run: mkdir -p site/events && cp site/index.html site/events/index.html
+        run: python3 tools/pages-entry.py
       - id: health
         run: python3 health_receipt.py
       - uses: actions/cache/save@v4
