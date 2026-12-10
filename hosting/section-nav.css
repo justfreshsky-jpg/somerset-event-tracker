@@ -1,0 +1,35 @@
+/* The same page-level navigation is served on all three public sections. */
+.section-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 1192px;
+  margin: 0 auto;
+  padding: 8px clamp(16px, 4.5vw, 64px);
+  font: 650 large/1.45 system-ui, sans-serif;
+}
+.section-links a {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 6px;
+  border: 1px solid #9eb5a9;
+  border-radius: 8px;
+  background: #fffef9;
+  color: #194d40;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.section-links a:hover { text-decoration: underline; }
+.section-links a[aria-current="page"] {
+  background: #194d40;
+  border-color: #194d40;
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.section-links a:focus-visible {
+  outline: 3px solid #865500;
+  outline-offset: 1px;
+}
