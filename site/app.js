@@ -146,11 +146,11 @@ function render() {
       const location=node('div','','where event-location');
       if(event.kind!=='online' && /^\d/.test(lines[0])) {
         const addressText=lines.join(', ');
-        location.append(node('span',t('Click for location:'),'location-label'));
+        location.append(node('span',t('Open in Google Maps:'),'location-label'));
         const address=node('a',addressText,'map-address original');
         address.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(addressText);
         address.target='_blank';address.rel='noopener noreferrer';
-        address.setAttribute('aria-label',t('Open in Maps')+': '+addressText);
+        address.setAttribute('aria-label',t('Open in Google Maps:')+' '+addressText);
         location.append(address);
       } else {
         location.append(node('span',t('Location'),'location-label'));
