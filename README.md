@@ -13,32 +13,27 @@ expiry and cancellation rules still apply.
 
 ## Public address
 
-The primary public address is https://ummahnear.com/events/. The root address
-continues to serve the same event page for existing visitors and data consumers.
-The publisher copies the current page to `/events/` on each release; the root base
-URL keeps scripts, catalogs and location data shared. Prayer may use its own path
-under the same domain through its separate release process. The stable PNG favicon
-is crawlable for search engines; search-result updates depend on recrawling. The existing GitHub Pages
-publisher and overnight workflow remain unchanged. Cloudflare Free redirects
-`gatherings.live` and `www.gatherings.live` to the corresponding HTTPS path and
-query on UmmahNear; keep those redirects for older links and public-feed consumers.
-The private planner is not hosted on or exposed through either public domain.
+The primary public address is https://events.ummahnear.com/. The title and
+favicon identify UmmahNear Events. The root and `/events/` entry points serve the
+same event page; the root base URL keeps scripts, catalogs and location data shared.
+Prayer has its own separately managed address and release process. Search-result
+icons depend on search-engine recrawling.
 
-### Events subdomain migration
+GitHub Pages hosts Events. The existing Firebase Spark redirect host preserves
+HTTPS paths and queries from `ummahnear.com`, `www.ummahnear.com`, `gatherings.live`
+and `www.gatherings.live`. Keep these old links for visitors and public-feed
+consumers. NUI is not hosted on or exposed through these public domains.
 
-The owner-selected target is `https://events.ummahnear.com/`. The deployment
-verifier accepts either exact Pages hostname during the transition and checks the
-actual primary plus both old public domains. Redirects must retain each exact
-asset path and remain on the two approved HTTPS hosts; an API success alone is
-not delivery. The existing receipt shape, source schedules and private data stay
-unchanged.
+### Domain release verification
 
-Do not switch the Pages hostname or the old root's traffic until HTTPS is ready
-and private consumers are compatible: NUI's current destination verifier reads
-`https://ummahnear.com/health.json` with redirects disabled. A bare root-domain
-redirect would break it. Update and test that deployed consumer and the Workspace
-checker before cutover, or preserve the root's direct 200 feed responses. Keep the
-old root and www DNS records intact until those dependencies are resolved.
+Deploy only after the new and legacy HTTPS certificates are ready. The deployment
+verifier accepts the exact old or new Pages hostname, then checks the actual
+primary and both legacy public domains against the uploaded artifact. Redirects
+must retain the asset path and remain on the approved HTTPS hosts. Private NUI
+and Workspace monitoring accept one exact old-to-new HTTPS hop with the same
+path and query, without forwarding credentials. Those compatibility changes must
+be deployed before moving old-domain traffic. Schedules, private sharing and the
+public receipt schema remain unchanged.
 
 ## Source checks and publication
 
