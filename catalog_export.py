@@ -14,9 +14,27 @@ def encoded(value):
     return body
 
 
+def directory_rows(roster, profiles, now):
+    """Only current public mosque identities; keep grant details out of the payload."""
+    from mosque_affiliations import approved
+    active = [p for p in profiles if approved(p, now)]
+    local_grants = {key: p for p in active if not p.get('_directory_profile')
+                    for key in (p['id'], *p['source_ids'])}
+    rows = [{**{key: m[key] for key in ('id', 'name', 'address', 'city', 'url')},
+             'state': 'NJ', 'expires_at': local_grants[m['id']]['expires_at']}
+            for m in roster if m['id'] in local_grants]
+    for p in active:
+        if p.get('_directory_profile'):
+            rows.append({**{key: p[key] for key in ('id', 'name', 'address', 'city', 'state', 'expires_at')},
+                         'url': p['identity_url']})
+    return sorted(rows, key=lambda m: (m['state'], m['name'].casefold(), m['id']))
+
+
 def export(site):
     catalog = json.loads((site / 'events.json').read_text())
-    states = sorted({e['state'] for e in catalog['events'] if e.get('state') and e['kind'] != 'online'})
+    directory = catalog.pop('state_directory', [])
+    states = sorted({m['state'] for m in directory} |
+                    {e['state'] for e in catalog['events'] if e.get('state') and e['kind'] != 'online'})
     from discovery import STATES
     if any(state not in STATES for state in states):
         raise ValueError('Unexpected public state')
@@ -25,17 +43,19 @@ def export(site):
     for state in states:
         events = [e for e in catalog['events'] if e['state'] == state and e['kind'] != 'online']
         coords = [e['coords'] for e in events if e.get('coords') is not None]
-        if not coords:
+        mosques = [m for m in directory if m['state'] == state]
+        if not coords and not mosques:
             continue
         source_ids = {e['source_id'] for e in events}
         shard = {**catalog, 'events': events, 'sources': [s for s in catalog['sources'] if s['id'] in source_ids]}
         for key in ('mosques', 'mosque_source_coverage', 'coverage', 'discovery'):
             shard.pop(key, None)
+        shard['mosques'] = mosques
         name = f'catalog/us-{state}.json'
         outputs[name] = encoded(shard)
         index['states'].append({'state': state, 'url': name,
             'sha256': hashlib.sha256(outputs[name]).hexdigest(),
-            'bounds': [min(p[0] for p in coords), min(p[1] for p in coords), max(p[0] for p in coords), max(p[1] for p in coords)]})
+            'bounds': [min(p[0] for p in coords), min(p[1] for p in coords), max(p[0] for p in coords), max(p[1] for p in coords)] if coords else None})
     public = {**catalog, 'events': [e for e in catalog['events'] if relevant(e)]}
     from mosque_affiliations import REGISTRY, ORGANIZERS
     compatible_ids = {p['id'] for p in REGISTRY['mosques'] + ORGANIZERS if not p.get('_directory_profile')}
