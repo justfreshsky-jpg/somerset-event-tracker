@@ -52,6 +52,8 @@ def build(destination):
         for attr in ('href', 'src'):
             html = html.replace(f'{attr}="{name}?', f'{attr}="/events-assets/{name}?')
             html = html.replace(f'{attr}="/{name}"', f'{attr}="/events-assets/{name}"')
+    copyfile(Path(__file__).with_name('calendar.js'), assets / 'calendar.js')
+    html = html.replace('<script src="/events-assets/app.js', '<script src="/events-assets/calendar.js"></script>\n<script src="/events-assets/app.js')
     copyfile(Path(__file__).with_name('section-nav.css'), assets / 'section-nav.css')
     if (destination / 'index.html').exists():
         align_prayer_navigation(destination)
