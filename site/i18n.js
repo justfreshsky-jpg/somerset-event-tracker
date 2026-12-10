@@ -597,9 +597,9 @@ Object.assign(Urdu, {
 Object.assign(Turkish, {"Location":"Konum"});
 Object.assign(Arabic, {"Location":"الموقع"});
 Object.assign(Urdu, {"Location":"مقام"});
-Object.assign(Turkish, {"Click for location:":"Konum için tıklayın:","Choose area":"Bölge seçin","Open in Maps":"Haritada aç"});
-Object.assign(Arabic, {"Click for location:":"اضغط لعرض الموقع:","Choose area":"اختر المنطقة","Open in Maps":"افتح في الخرائط"});
-Object.assign(Urdu, {"Click for location:":"مقام دیکھنے کے لیے کلک کریں:","Choose area":"علاقہ منتخب کریں","Open in Maps":"نقشے میں کھولیں"});
+Object.assign(Turkish, {"Open in Google Maps:":"Google Haritalar’da aç:","Choose area":"Bölge seçin"});
+Object.assign(Arabic, {"Open in Google Maps:":"افتح في خرائط Google:","Choose area":"اختر المنطقة"});
+Object.assign(Urdu, {"Open in Google Maps:":"گوگل میپس میں کھولیں:","Choose area":"علاقہ منتخب کریں"});
 Object.assign(Turkish, {
   "Language": "Dil",
   "Muslim events": "Müslüman etkinlikleri",
