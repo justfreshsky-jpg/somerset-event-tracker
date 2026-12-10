@@ -76,8 +76,11 @@ def calendar_events(body):
         except (ValueError, KeyError): continue
         status = scalar('STATUS')
         if status not in ('', 'CONFIRMED', 'CANCELLED'): continue
+        location = scalar('LOCATION').strip()
+        place = ({'@type': 'VirtualLocation'} if location.casefold() in ('online', 'virtual', 'zoom', 'webinar')
+                 else {'@type': 'Place', 'address': location})
         result.append({'@type':'Event','name':scalar('SUMMARY'),'startDate':first,'endDate':last,
-                       'location':{'@type':'Place','address':scalar('LOCATION')},'url':scalar('URL'),
+                       'location':place,'url':scalar('URL'),
                        'description':scalar('DESCRIPTION'),'eventStatus':'https://schema.org/EventCancelled' if status=='CANCELLED' else 'https://schema.org/EventScheduled'})
     return result
 
@@ -115,6 +118,8 @@ def normalize_location(event, profile):
     """Resolve a string address only when it explicitly matches the approved venue."""
     place = event.get('location')
     if not isinstance(place, dict): return event
+    if place.get('@type') in ('http://schema.org/VirtualLocation', 'https://schema.org/VirtualLocation'):
+        return {**event, 'location': {**place, '@type': 'VirtualLocation'}}
     address = place.get('address')
     if isinstance(address, dict):
         address = dict(address)

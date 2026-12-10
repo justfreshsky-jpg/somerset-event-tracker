@@ -242,6 +242,19 @@ class SourceFallbacks(unittest.TestCase):
         result,_=self.collect({'https://example.org/':home.replace('<a href="/program/night">Program</a>',''),'https://example.org/feed.ics':''})
         self.assertEqual(result['coverage']['successful'],0)
 
+    def test_removed_seed_requires_an_official_sitemap_index(self):
+        origin = 'https://example.org/'
+        pages = {'robots': 'User-agent: *\nAllow: /\nSitemap: ' + origin + 'sitemap.xml',
+                 origin + 'sitemap.xml': '<urlset><url><loc>' + origin + 'events</loc></url></urlset>',
+                 origin + 'events': '<html><body>Official community calendar. No upcoming events scheduled.</body></html>'}
+        for status in (404, 403):
+            pages[origin] = HTTPError(origin, status, 'unavailable', {}, None)
+            result, calls = self.collect(pages)
+            self.assertEqual(result['coverage']['successful'], int(status == 404))
+            self.assertEqual(origin + 'sitemap.xml' in calls, status == 404)
+            if status == 404:
+                self.assertEqual(result['batch']['candidates'], [{'source_url': origin + 'events', 'url': origin + 'events'}])
+
     def test_published_sitemap_recovers_a_removed_calendar_without_a_nested_crawl(self):
         home='<html><body>Official community events and programs for families.<a href="/events">Events</a></body></html>'
         responses={'robots':'User-agent: *\nAllow: /\nSitemap: https://example.org/sitemap.xml',

@@ -280,7 +280,20 @@ def scan(seed, deadline):
                 if attempt or not _temporary_transport(error) or time.monotonic() + 1 >= deadline:
                     raise
                 time.sleep(1)
-    body, actual = get(seed)
+    try:
+        body, actual = get(seed)
+    except HTTPError as error:
+        # A removed calendar may have a replacement listed by the same organizer.
+        # Only its declared sitemap can nominate a new index. Preserve denials
+        # and never substitute another page for a dedicated adapter.
+        if error.code not in {404, 410} or not sitemap_urls or seed in {MCMC_FEED, 'https://isna.net/upcoming-events'}:
+            raise
+        sitemap, _ = get(sitemap_urls.pop(0))
+        indexes = [url for url in calendar_sitemap_links(sitemap, seed)
+                   if d.canonical_url(url) != d.canonical_url(seed)]
+        if not indexes:
+            raise
+        body, actual = get(indexes[0])
     if actual == 'https://isna.net/upcoming-events':
         from isna_source import fetch_isna
         # The official list is literal data in one linked asset, not visible HTML.

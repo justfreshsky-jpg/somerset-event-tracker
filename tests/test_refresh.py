@@ -18,6 +18,18 @@ EVENT = {"id": "gathering", "title": "Community gathering", "start": "2026-12-04
 
 
 class CatalogTests(unittest.TestCase):
+    def test_publication_needs_current_completed_discovery(self):
+        import discovery
+        from refresh import require_current_discovery
+        today = NOW.isoformat()
+        catalog = {'generated_at': today, 'sources': []}
+        source = {'id': discovery.SOURCE['id'], 'snapshot_at': today, 'status': 'ok'}
+        for rows in ([], [dict(source, status='error')], [dict(source, snapshot_at='yesterday')]):
+            with self.assertRaises(RuntimeError):
+                require_current_discovery(dict(catalog, sources=rows))
+        for status in ('ok', 'partial'):
+            require_current_discovery(dict(catalog, sources=[dict(source, status=status)]))
+
     def test_coverage_separates_occurrences_from_programs_and_new_additions(self):
         item = dict(EVENT, source_id='nbic', organizer='New Brunswick Islamic Center')
         old = {'version': 2, 'generated_at': NOW.isoformat(), 'events': [item]}
