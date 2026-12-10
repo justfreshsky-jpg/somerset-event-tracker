@@ -1,35 +1,181 @@
-/* The same page-level navigation is served on all three public sections. */
+/* Shared by the three public sections, including their translated entry points. */
+:root {
+  --page-width: 1160px;
+  --gutter: clamp(14px, 4vw, 48px);
+  --ink: #173c33;
+  --muted: #495f55;
+  --green: #185744;
+  --line: #c6d2c7;
+  --paper: #f6f6ef;
+  --surface: #fffef9;
+  --serif: 'Iowan Old Style', Baskerville, Georgia, serif;
+  font-size: 112.5%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+.site-header { background: var(--surface); border-bottom: 1px solid var(--line); }
+.site-bar, .section-links, main#today, main.events-main, footer.site-footer {
+  box-sizing: border-box;
+  max-width: var(--page-width);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.site-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 6px;
+}
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  color: var(--ink);
+  text-decoration: none;
+  font: 750 1.14rem/1.3 system-ui, sans-serif;
+  letter-spacing: -.04em;
+  direction: ltr;
+}
+.site-brand span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #f0d697;
+  font: 27px/1 Georgia, serif;
+}
+.site-language { position: relative; display: block; margin: 0; }
+.site-language span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.site-language #language {
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  color: var(--green);
+  font: 600 1rem/1.4 system-ui, sans-serif;
+}
 .section-links {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-  max-width: 1192px;
-  margin: 0 auto;
-  padding: 8px clamp(16px, 4.5vw, 64px);
-  font: 650 large/1.45 system-ui, sans-serif;
+  padding-block: 0 8px;
+  font: 650 1rem/1.45 system-ui, sans-serif;
 }
 .section-links a {
   display: grid;
   place-items: center;
   min-height: 48px;
-  padding: 6px;
-  border: 1px solid #9eb5a9;
+  padding: 6px 4px;
+  border: 1px solid #a4b9ac;
   border-radius: 8px;
-  background: #fffef9;
-  color: #194d40;
+  background: var(--surface);
+  color: var(--green);
   text-align: center;
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.section-links a:hover { text-decoration: underline; }
-.section-links a[aria-current="page"] {
-  background: #194d40;
-  border-color: #194d40;
+.section-links a:hover, .site-brand:hover { text-decoration: underline; }
+.site-header .section-links a[aria-current="page"] {
+  background: var(--green);
+  border: 1px solid var(--green);
   color: white;
   text-decoration: underline;
-  text-underline-offset: .2em;
+  text-underline-offset: .22em;
 }
-.section-links a:focus-visible {
-  outline: 3px solid #865500;
-  outline-offset: 1px;
+:focus-visible { outline: 3px solid #865500; outline-offset: 2px; }
+
+main.events-main { padding-block: 0; }
+.mast, .events-mast { padding-block: 20px 12px; }
+.mast { align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.mast > div:first-child { margin-inline-end: auto; }
+.mast h1, .events-mast h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 clamp(2rem, 5vw, 3rem)/1.15 var(--serif);
+  letter-spacing: -.035em;
+}
+html[dir="rtl"] .mast h1, html[dir="rtl"] .events-mast h1 { letter-spacing: normal; }
+.events-mast .intro { flex-basis: 100%; max-width: none; margin: 4px 0 0; color: var(--muted); font-size: 1rem; }
+#location-hint { margin-block: 0 12px; }
+#location-open, .friday-shortcut, .prayer-actions button, .day-controls button,
+.mosque-directory :is(input,select), .unified dialog :is(button,input[type="search"],select) { min-height: 48px; }
+#location-open { font-size: 1rem; border-radius: 9px; }
+.unified dialog .plain, .prayer-actions .plain, .day-controls button { min-width: 48px; }
+.prayer-actions { display: flex; align-items: center; gap: 4px; }
+.schedule .card-heading { flex-wrap: wrap; }
+.schedule .card-heading > :first-child { margin-inline-end: auto; }
+.mosques-page #location-hint { display: none; }
+.friday-shortcut { display: inline-flex; align-items: center; font-weight: 600; }
+.mosques-page .saved-mosque:has(#forget-mosque[hidden]):not(:focus-within) { display: none; }
+.mosque-directory { margin-block: 4px 16px; }
+.mosque-directory :is(input,select) {
+  width: 100%; min-width: 0; margin-block: 4px 10px; padding: 8px;
+  color: var(--ink); background: white; border: 1px solid #9db0a1; border-radius: 8px;
+}
+.mosque-directory label { font-weight: 650; }
+.card, .events-main .controls, .events-main .event {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+}
+.events-main .controls { gap: 12px; padding: clamp(12px, 2vw, 20px); }
+.events-main .area-controls { background: transparent; padding: 0; border: 0; }
+.events-main .event-tabs { gap: 4px; padding: 0; border: 0; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.events-main .event-tabs button {
+  grid-column: auto; min-height: 52px; padding: 6px 3px; border-width: 1px;
+  font-size: 1rem; background: white; color: var(--green); border-color: #9bb3a6;
+}
+.events-main .event-tabs [aria-selected="true"] { color: white; background: var(--green); }
+.events-main .event .mosque-name { color: var(--green); background: #eaf1e9; }
+.events-main .event .when { color: var(--ink); background: #edf2eb; }
+.events-main .event .where { color: var(--ink); }
+.events-main .filter-help { color: var(--muted); }
+.events-main .status:empty { display: none; }
+.events-main .result-heading { margin-block: 16px 8px; }
+.events-main .result-heading h2 { margin: 0; }
+footer.site-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 4px 16px; padding-block: 12px 20px; margin-block: 20px 0;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: 1rem;
+}
+.site-footer :is(button,a) {
+  display: inline-flex; align-items: center; min-height: 48px;
+  color: var(--green); text-decoration: underline; text-underline-offset: 3px;
+}
+.site-footer span { margin-inline: auto 0; }
+@media (max-width: 680px) {
+  .filter-grid #format-filter { grid-column: auto; }
+  .controls .filter-grid select { padding-inline: 5px; }
+  .controls > #clear { width: auto; }
+  .controls .filter-help { font-size: .92rem; }
+  .mosque-directory > p:first-of-type { margin-block: 8px; }
+}
+@media (max-width: 21rem) {
+  .events-main .event-tabs button { font-size: .94rem; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.schedule-options { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; }
+.schedule-options .method { padding-block: 6px; min-height: 48px; }
+@media (max-width: 680px) {
+  .events-main .controls { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+  .events-main .controls > .filter-grid { display: contents; }
+  .events-main .controls > #clear { grid-column: auto; justify-self: stretch; }
+}
+.events-mast { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; }
+.results-shortcut { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; }
+@media (max-width: 680px) {
+  /* Contain the platform picker's unselected long options on iOS. */
+  .filter-grid label { min-width: 0; overflow: clip; padding: 3px; margin: -3px; }
+  .filter-grid select:focus-visible { outline-offset: -3px; }
 }
