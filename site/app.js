@@ -144,16 +144,18 @@ function render() {
     const lines=locationLines(event);
     if(lines.length) {
       const location=node('div','','where event-location');
-      location.append(node('span',t('Location'),'location-label'));
       if(event.kind!=='online' && /^\d/.test(lines[0])) {
-        const address=node('a','','map-address original');
-        address.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lines.join(', '));
+        const addressText=lines.join(', ');
+        location.append(node('span',t('Click for location:'),'location-label'));
+        const address=node('a',addressText,'map-address original');
+        address.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(addressText);
         address.target='_blank';address.rel='noopener noreferrer';
-        address.setAttribute('aria-label',t('Open in Maps')+': '+lines.join(', '));
-        for(const line of lines) address.append(node('span',line,'location-line'));
-        address.append(node('span',t('Open in Maps')+' ↗','map-label'));
+        address.setAttribute('aria-label',t('Open in Maps')+': '+addressText);
         location.append(address);
-      } else for(const line of lines) location.append(node('span',line,'location-line original'));
+      } else {
+        location.append(node('span',t('Location'),'location-label'));
+        for(const line of lines) location.append(node('span',line,'location-line original'));
+      }
       card.append(location);
     }
     if (language !== 'en' && event.translations?.[language]?.title) {
