@@ -54,12 +54,24 @@ test('accepts canonical UmmahNear Pages responses and always emits HTTPS', async
     assert.deepEqual(f.outputs, [['page_url', 'https://ummahnear.com/']]);
     assert.equal(f.posts().length, 1);
   }
-  for (const page_url of ['https://gatherings.live/', 'https://ummahnear.com.evil.example/', 'http://ummahnear.com/']) {
+  for (const page_url of ['https://gatherings.live/', 'https://events.ummahnear.com.evil.example/', 'http://ummahnear.com/']) {
     const f = fixture(); f.creation.page_url = page_url;
     await assert.rejects(deploy(f.args), /Invalid Pages creation response/);
     assert.equal(f.posts().length, 1);
     assert.deepEqual(f.outputs, []);
   }
+});
+
+test('Events hostname verifies the primary plus legacy domains without another deployment', async () => {
+  const f = fixture();
+  f.creation.page_url = 'https://events.ummahnear.com/';
+  f.args.verify = async publication => {
+    assert.deepEqual(publication.origins, ['https://events.ummahnear.com', 'https://ummahnear.com', 'https://gatherings.live']);
+    return true;
+  };
+  await deploy(f.args);
+  assert.equal(f.posts().length, 1);
+  assert.deepEqual(f.outputs, [['page_url', 'https://events.ummahnear.com/']]);
 });
 
 test('rejects malformed input identity before token or requests', async () => {
@@ -184,6 +196,13 @@ test('signed-out checks require exact health and assets on both domains', async 
     const name = new URL(u).pathname.slice(1);
     return new Response(name === 'events/index.html' ? 'old entry point' : name);
   }), false);
+  const redirected = async url => {
+    const u = new URL(url);
+    if (u.hostname !== 'events.ummahnear.com') return new Response(null, {status: 301,
+      headers: {Location: `https://events.ummahnear.com${u.pathname}${u.search}`}});
+    return new Response(u.pathname.slice(1));
+  };
+  assert.equal(await deploy.verifyPublication({...publication, origins: ['https://events.ummahnear.com', 'https://ummahnear.com', 'https://gatherings.live']}, redirected), true);
   assert.equal(await deploy.verifyPublication(publication, async () => new Response('old')), false);
   assert.equal(await deploy.verifyPublication(publication, async () => new Response(null,
     {status: 301, headers: {Location: 'https://private.example/health.json'}})), false);

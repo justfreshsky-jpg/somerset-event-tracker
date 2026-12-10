@@ -1,6 +1,7 @@
 'use strict';
 const {readFileSync} = require('node:fs');
 const {createHash} = require('node:crypto');
+const PUBLIC_ORIGINS = ['https://ummahnear.com', 'https://events.ummahnear.com'];
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Use the upload action's ID, avoiding deploy-pages' separate Twirp artifact index.
@@ -67,9 +68,11 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     {artifact_id: id, pages_build_version: build.sha, oidc_token: token},
     'Pages creation was not confirmed; reconcile the deployment before any retry.');
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(String(deployment?.id ?? '')) ||
-      !['https://ummahnear.com/', 'https://ummahnear.com', 'ummahnear.com', 'ummahnear.com/'].includes(deployment?.page_url)) {
+      !PUBLIC_ORIGINS.flatMap(origin => [origin, origin + '/', origin.slice(8), origin.slice(8) + '/']).includes(deployment?.page_url)) {
     throw new Error('Invalid Pages creation response; reconcile the deployment before any retry.');
   }
+  const primary = new URL(deployment.page_url.startsWith('https://') ? deployment.page_url : 'https://' + deployment.page_url).origin;
+  publication = {...publication, origins: [...new Set([primary, 'https://ummahnear.com', 'https://gatherings.live'])]};
   const deadline = now() + 600000;
   for (let check = 0; check < 120 && now() < deadline; check++) {
     const result = await request('GET /repos/{owner}/{repo}/pages/deployments/{deployment_id}',
@@ -77,7 +80,7 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     if (result?.status === 'succeed') {
       // API success alone is not delivery. Only read while waiting; never redeploy.
       if (await verify(publication, undefined, Date.now() + Math.min(60000, deadline - now()))) {
-        core.setOutput('page_url', 'https://ummahnear.com/');
+        core.setOutput('page_url', primary + '/');
         return;
       }
       await sleep(15000);
@@ -136,7 +139,7 @@ async function verifyPublication(publication, fetcher = fetch, deadline = Date.n
         if ([301, 302, 303, 307, 308].includes(r.status)) {
           await r.body?.cancel();
           const next = new URL(r.headers.get('location'), url);
-          if (next.origin !== 'https://ummahnear.com' || next.pathname !== `/${name}` || next.username || next.password) return false;
+          if (!PUBLIC_ORIGINS.includes(next.origin) || next.pathname !== `/${name}` || next.username || next.password) return false;
           url = next.href;
           continue;
         }
@@ -154,7 +157,8 @@ async function verifyPublication(publication, fetcher = fetch, deadline = Date.n
     } catch { return false; }
     finally { clearTimeout(timer); }
   }
-  for (const origin of ['https://ummahnear.com', 'https://gatherings.live']) {
+  for (const origin of publication.origins ?? ['https://ummahnear.com', 'https://gatherings.live']) {
+    if (![...PUBLIC_ORIGINS, 'https://gatherings.live'].includes(origin)) return false;
     // Do not fetch every asset while the old receipt is still being served.
     if (!await matches(origin, 'health.json')) return false;
     const names = Object.keys(publication.assets).filter(name => name !== 'health.json');
