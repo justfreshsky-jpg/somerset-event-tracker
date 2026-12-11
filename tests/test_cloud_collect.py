@@ -87,6 +87,25 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(intake.native_intake(now, read, dict(ENV, GITHUB_EVENT_NAME=event))[0], [])
             self.assertEqual(requested, [intake.NATIVE_BASE+'discovery.json', intake.NATIVE_BASE+'discovery-batch.json'])
 
+    def test_code_release_can_recheck_todays_recovery_without_granting_scheduled_credit(self):
+        env, run, now, result = self.manual_fixture()
+        status, files = c.proof({},run,env,now,result,manual=True)
+        push = dict(env, GITHUB_EVENT_NAME='push', GITHUB_TOKEN='fixture')
+        workflow = dict(run, repository={'full_name':REPOSITORY},status='completed',conclusion='success')
+        def fetch(url):
+            return files[url.rsplit('/',1)[-1]]
+        with patch('health_status.api_client',return_value=lambda method,path:workflow):
+            rows, started, _ = intake.native_intake(now,fetch,push)
+            self.assertTrue(rows)
+            self.assertEqual(started, datetime.fromisoformat(run['run_started_at'].replace('Z','+00:00')))
+            for event in ('schedule','repository_dispatch'):
+                with self.assertRaises((KeyError,ValueError)):
+                    intake.native_intake(now,fetch,dict(push,GITHUB_EVENT_NAME=event))
+            workflow['conclusion']='failure'
+            with self.assertRaises(ValueError):
+                intake.native_intake(now,fetch,push)
+        self.assertEqual(status['scheduled'],{})
+
     def test_manual_proof_rejects_wrong_api_identity_or_rerun(self):
         env, run, now, result = self.manual_fixture()
         for changed_env in (dict(env,GITHUB_RUN_ATTEMPT='2'), dict(env,GITHUB_SHA='b'*40),
