@@ -63,11 +63,18 @@ def scheduled_day(now, schedule):
     return day.isoformat() if intended == candidate and intended <= now < deadline else None
 
 
-def eligible_day(now, env):
+def eligible_day(now, env, *, publication_scan=False):
     schedule = normalize_schedule(env.get('SCHEDULE_EXPRESSION'))
     if (not automatic(env) or env.get('GITHUB_RUN_ATTEMPT') != '1'
             or (schedule in RECOVERY_SLOTS
                 and env.get('PUBLIC_RECOVERY_DUE') != 'true')):
+        return None
+    if publication_scan and schedule in {'30 7 * * *', '30 8 * * *'}:
+        local = now.astimezone(EASTERN)
+        target = local.replace(hour=3, minute=30, second=0, microsecond=0).astimezone(timezone.utc)
+        if (env.get('PUBLIC_RECOVERY_DUE') == 'true' and target.hour == int(schedule.split()[1])
+                and target <= now < target + timedelta(minutes=35)):
+            return local.date().isoformat()
         return None
     return scheduled_day(now, schedule)
 
@@ -503,7 +510,7 @@ def recovery_allowed(previous, run, env):
 
 
 def proof(previous, run, env, now, result, *, manual=False):
-    day = eligible_day(instant(run['created_at']), env)
+    day = eligible_day(instant(run['created_at']), env, publication_scan=True)
     if manual:
         if env.get('GITHUB_EVENT_NAME') != 'workflow_dispatch' or env.get('GITHUB_RUN_ATTEMPT') != '1':
             raise ValueError('Not original manual discovery')
@@ -566,7 +573,7 @@ def main():
     import base64
     env = os.environ
     now = datetime.now(timezone.utc)
-    day = eligible_day(now, env)
+    day = eligible_day(now, env, publication_scan=True)
     manual = env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
     if not day and not manual:
         print('Discovery not due for this clock event.')

@@ -32,6 +32,20 @@ class ApprovalTests(unittest.TestCase):
             'id': str(int(START.timestamp() * 1000)) + '-123', 'trigger_source': a.TRIGGER,
             'started_at': iso(START), 'completed_at': iso(completed)}, 'approvals': rows}
 
+    def test_incomplete_queue_requires_fresh_native_transfer_before_publication(self):
+        batch = self.snapshot()
+        floor = batch['automatic_run']['completed_at']
+        for minimum in (floor, iso(START)):
+            result = self.sync(self.seed, self.csv(batch), floor=minimum)
+            self.assertEqual(result['latest_snapshot_at'], floor)
+        with self.assertRaises(ValueError):
+            self.sync(self.seed, self.csv(batch), floor=iso(NOW))
+        with self.assertRaises(ValueError):
+            self.sync(self.seed, error=OSError('offline'), floor=floor)
+        batch['automatic_run']['trigger_source'] = 'APPS_SCRIPT_OWNER_MANUAL'
+        with self.assertRaises(ValueError):
+            self.sync(self.seed, self.csv(batch), floor=floor)
+
     def test_explicit_owner_manual_approval_keeps_manual_provenance(self):
         value = self.snapshot()
         value['automatic_run']['trigger_source'] = 'APPS_SCRIPT_OWNER_MANUAL'
@@ -61,7 +75,7 @@ class ApprovalTests(unittest.TestCase):
             return {'encoding': 'base64', 'content': base64.b64encode(files[name].encode()).decode()}
         return call, files, calls
 
-    def sync(self, previous, body=None, error=None):
+    def sync(self, previous, body=None, error=None, floor=None):
         api, files, calls = self.api(previous)
         writes = []
         def save(client, path, update, message):
@@ -73,7 +87,7 @@ class ApprovalTests(unittest.TestCase):
                 raise error
             return body
         with patch('health_status.publish_files', side_effect=save):
-            result = a.sync(api, read, self.profiles, NOW)
+            result = a.sync(api, read, self.profiles, NOW, floor)
         self.assertEqual(set(writes[0]), {a.STATE_FILE, a.MARKER_FILE})
         self.assertNotIn('discovery.json', writes[0])
         return result

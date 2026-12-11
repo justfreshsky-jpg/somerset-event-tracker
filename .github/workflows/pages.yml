@@ -67,6 +67,7 @@ jobs:
       - name: Verify saved organizer policy and sync before publication
         run: python3 organizer_approvals.py
         env:
+          MIN_VERIFIED_APPROVAL_AT: ${{ needs.due.outputs.approval_floor }}
           GITHUB_TOKEN: ${{ github.token }}
       - name: Collect bounded public URL leads and save matching run evidence
         run: python3 cloud_collect.py
@@ -94,6 +95,7 @@ jobs:
       directory: ${{ steps.check.outputs.directory }}
       schedule: ${{ steps.check.outputs.schedule }}
       automatic: ${{ steps.check.outputs.automatic }}
+      approval_floor: ${{ steps.check.outputs.approval_floor }}
     steps:
       - uses: actions/checkout@v4
       - id: check

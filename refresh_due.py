@@ -85,7 +85,7 @@ def in_refresh_window(now, schedule=None):
 def main():
     refresh = True
     env = dict(os.environ)
-    schedule, workspace = prepare(env, datetime.now(timezone.utc))
+    schedule, workspace, approval_floor = prepare(env, datetime.now(timezone.utc))
     env['SCHEDULE_EXPRESSION'] = schedule
     env['WORKSPACE_AUTOMATIC'] = str(workspace).lower()
     directory = automatic(env) and normalize_schedule(schedule) in {'0 21 * * *', '0 22 * * *'}
@@ -96,6 +96,7 @@ def main():
             output.write('refresh=false\ndiscovery=false\ndirectory=false\nautomatic=false\n')
         return
     with open(env['GITHUB_OUTPUT'], 'a') as output:
+        output.write('approval_floor=' + approval_floor + '\n')
         output.write('directory=' + str(directory).lower() + '\n')
         output.write('automatic=' + str(workspace).lower() + '\nschedule=' + schedule + '\ndiscovery=' + str(discovery).lower() + '\n')
     if automatic(env):
