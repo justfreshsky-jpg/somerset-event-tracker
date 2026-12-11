@@ -308,17 +308,33 @@ def native_intake(now, fetch=read, env=None):
     day = now.astimezone(ZoneInfo('America/New_York')).date().isoformat()
     if status.get('schema') != 1 or status.get('stage') != 'discovery':
         raise ValueError('Unexpected discovery status')
-    current = entry(status.get('latest_manual', {}) if manual else status.get('scheduled', {}).get(day, {}))
+    scheduled = status.get('scheduled', {})
+    # A source-code release may rebuild from today's successful recovery. A
+    # scheduled publisher still requires its own automatic collection receipt.
+    recovered_release = (env.get('GITHUB_EVENT_NAME') == 'push' and day not in scheduled
+                         and env.get('GITHUB_REPOSITORY') == REPOSITORY
+                         and env.get('GITHUB_REF') == 'refs/heads/main' and env.get('GITHUB_TOKEN'))
+    manual_batch = manual or recovered_release
+    current = entry(status.get('latest_manual', {}) if manual_batch else scheduled.get(day, {}))
+    if recovered_release:
+        from health_status import api_client
+        run = api_client(env['GITHUB_TOKEN'])('GET', '/actions/runs/' + current['run_id'])
+        if (str(run['id']) != current['run_id'] or run['run_attempt'] != 1
+                or run['event'] != 'workflow_dispatch' or run['head_branch'] != 'main'
+                or run['head_sha'] != current['commit'] or run['repository']['full_name'] != REPOSITORY
+                or run['path'] != '.github/workflows/pages.yml' or run['status'] != 'completed'
+                or run['conclusion'] != 'success' or instant(run['run_started_at']) != instant(current['started_at'])):
+            raise ValueError('Verified recovery run required for this release')
     if manual and (env.get('GITHUB_REPOSITORY') != REPOSITORY or env.get('GITHUB_REF') != 'refs/heads/main'
                    or current['run_id'] != env.get('GITHUB_RUN_ID')
                    or current['attempt'] != env.get('GITHUB_RUN_ATTEMPT')
                    or current['commit'] != env.get('GITHUB_SHA')):
         raise ValueError('Manual discovery does not match this main workflow run')
-    if (current['event'] not in ({'workflow_dispatch'} if manual else AUTOMATIC_EVENTS) or current['attempt'] != '1' or current['outcome'] != 'success'
+    if (current['event'] not in ({'workflow_dispatch'} if manual_batch else AUTOMATIC_EVENTS) or current['attempt'] != '1' or current['outcome'] != 'success'
             or not instant(current['started_at']) <= instant(current['completed_at']) <= now
             or instant(current['started_at']).astimezone(ZoneInfo('America/New_York')).date().isoformat() != day):
         raise ValueError('Current original discovery missing')
-    batch_url = NATIVE_BASE + ('discovery-manual-batch.json' if manual else 'discovery-batch.json') + suffix
+    batch_url = NATIVE_BASE + ('discovery-manual-batch.json' if manual_batch else 'discovery-batch.json') + suffix
     raw = fetch(batch_url, LIMIT) if fetch is read else fetch(batch_url)
     if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
         raise ValueError('Discovery batch mismatch')
