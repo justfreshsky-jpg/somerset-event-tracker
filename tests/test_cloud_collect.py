@@ -196,6 +196,18 @@ class DiscoveryTests(unittest.TestCase):
                     self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_EVENT_NAME='workflow_dispatch')))
                     self.assertIsNone(c.eligible_day(now, dict(env, GITHUB_RUN_ATTEMPT='2')))
 
+    def test_missing_discovery_can_start_at_due_publication_without_restarting_directory(self):
+        run = dict(RUN, id=310, created_at='2026-12-02T08:33:00Z', run_started_at='2026-12-02T08:33:01Z')
+        now = datetime(2026,12,2,8,37,tzinfo=UTC)
+        env = dict(ENV, GITHUB_RUN_ID='310', SCHEDULE_EXPRESSION='30 8 * * *', PUBLIC_RECOVERY_DUE='true')
+        proof, _ = c.proof({}, run, env, now, RESULT)
+        self.assertEqual(proof['scheduled']['2026-12-02']['run_id'], '310')
+        self.assertIsNone(c.eligible_day(now, env))
+        for bad in [dict(env, PUBLIC_RECOVERY_DUE='false'),dict(env, GITHUB_RUN_ATTEMPT='2'),
+                    dict(env, SCHEDULE_EXPRESSION='30 7 * * *')]:
+            self.assertIsNone(c.eligible_day(now, bad, publication_scan=True))
+        self.assertFalse(c.recovery_allowed(proof['scheduled']['2026-12-02'],run,env))
+
     def test_recovery_never_overwrites_a_healthy_daily_receipt(self):
         recovery_run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')
         recovery_env = dict(ENV, GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='5 9 * * *', PUBLIC_RECOVERY_DUE='true')

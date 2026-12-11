@@ -270,7 +270,7 @@ def install_new_profiles(saved, now):
     REGISTRY['mosques'][:] = [p for p in REGISTRY['mosques'] if not p.get('_directory_profile')] + additions
 
 
-def sync(api, read_intake, reviewed, now):
+def sync(api, read_intake, reviewed, now, approval_floor=None):
     from health_status import publish_files
     previous = load(api, reviewed, now)
     incoming, outcome = None, 'unavailable'
@@ -284,6 +284,11 @@ def sync(api, read_intake, reviewed, now):
             outcome = 'awaiting-first-snapshot'
     except Exception:
         incoming = None
+    if approval_floor:
+        run = incoming['automatic_run'] if incoming else {}
+        if (outcome != 'available' or run.get('trigger_source') != TRIGGER
+                or instant(run['completed_at']) < instant(approval_floor)):
+            raise ValueError('Current verified automatic approval transfer required')
     def update(current):
         merged = merge(current, incoming, reviewed, now) if incoming else state(current, reviewed, now)
         merged['transport'] = {'checked_at': now.isoformat(timespec='milliseconds').replace('+00:00', 'Z'), 'outcome': outcome}
@@ -310,7 +315,8 @@ def main():
     from cloud_discovery import FEED, read
     api = api_client(os.environ['GITHUB_TOKEN'])
     saved = (load(api, reviewed, now) if sys.argv[1:] == ['--load-only'] else
-             sync(api, lambda: read(FEED.replace('range=A1:B8', 'range=A1:B1502'), 32_000_000), reviewed, now))
+             sync(api, lambda: read(FEED.replace('range=A1:B8', 'range=A1:B1502'), 32_000_000), reviewed, now,
+                  os.environ.get('MIN_VERIFIED_APPROVAL_AT')))
     LOCAL.parent.mkdir(exist_ok=True)
     LOCAL.write_text(encoded(saved)[0])
     print('Minimal organizer approval state verified.')

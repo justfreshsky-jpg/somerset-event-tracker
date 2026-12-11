@@ -43,6 +43,8 @@ queue retains waiting runs instead of silently replacing the previous pending
 run. Signed claims, current-day gates and deadlines still reject stale work;
 this does not add retries, triggers or a second schedule owner.
 Do not rerun a publisher merely to test monitoring.
+If organizer onboarding runs late, the existing clock can request an update using a verified approval transfer from the same overnight cycle. The publisher reads the latest intake and checks its native origin and completion time against the signed request. An unavailable, older or manual transfer holds the update. The ordinary publication slot can collect a missing daily scan. An existing healthy scan is reused.
+
 
 The approved overnight targets are discovery 00:00, public 03:30, one conditional
 public recovery 04:05, private import approximately 04:40, destination verification

@@ -27,7 +27,8 @@ def verify(event, secret, now):
     if not isinstance(signature, str) or not hmac.compare_digest(expected, signature):
         raise ValueError('Clock signature invalid')
     claim = json.loads(raw)
-    if set(claim) != {'version', 'stage', 'date', 'issued_at', 'id'} or claim['version'] != 1:
+    fields = {'version', 'stage', 'date', 'issued_at', 'id'}
+    if set(claim) not in (fields, fields | {'approval_floor'}) or claim['version'] != 1:
         raise ValueError('Unexpected clock claim')
     if not isinstance(claim['id'], str) or not re.fullmatch(r'[a-f0-9]{32}', claim['id']):
         raise ValueError('Clock claim identity missing')
@@ -37,6 +38,14 @@ def verify(event, secret, now):
     local = issued.astimezone(ZoneInfo('America/New_York'))
     if claim['date'] != local.date().isoformat() or claim['stage'] not in ('directory', 'discovery', 'publication', 'recovery'):
         raise ValueError('Clock day or stage invalid')
+    if 'approval_floor' in claim:
+        floor = claim['approval_floor']
+        if (claim['stage'] == 'directory' or not isinstance(floor, str)
+                or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z', floor)):
+            raise ValueError('Invalid approval transfer time')
+        earliest = (local - timedelta(days=1)).replace(hour=17, minute=0, second=0, microsecond=0)
+        if not earliest.astimezone(timezone.utc) <= datetime.fromisoformat(floor[:-1] + '+00:00') <= issued:
+            raise ValueError('Approval transfer outside the current cycle')
     hour, minute = {'directory': (17, 0), 'discovery': (2, 0), 'publication': (3, 30), 'recovery': (4, 5)}[claim['stage']]
     intended = local.replace(hour=hour, minute=minute, second=0, microsecond=0).astimezone(timezone.utc)
     # Missing spring-forward 02:00 becomes 03:00. Retain old midnight claims
@@ -53,11 +62,12 @@ def verify(event, secret, now):
 
 def prepare(env, now):
     if env.get('GITHUB_EVENT_NAME') != 'repository_dispatch':
-        return env.get('SCHEDULE_EXPRESSION', ''), False
+        return env.get('SCHEDULE_EXPRESSION', ''), False, ''
     if env.get('SCHEDULE_OWNER') != 'workspace':
         raise ValueError('Workspace is not the active clock owner')
     if env.get('GITHUB_RUN_ATTEMPT') != '1' or env.get('GITHUB_REF') != 'refs/heads/main':
         raise ValueError('Original main clock execution required')
     with open(env['GITHUB_EVENT_PATH']) as stream:
-        schedule, _ = verify(json.load(stream), env.get('WORKSPACE_CLOCK_SECRET'), now)
-    return schedule, True
+        event = json.load(stream)
+    schedule, _ = verify(event, env.get('WORKSPACE_CLOCK_SECRET'), now)
+    return schedule, True, json.loads(event['client_payload']['claim']).get('approval_floor', '')
