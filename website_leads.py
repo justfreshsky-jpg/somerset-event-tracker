@@ -33,16 +33,83 @@ def street(value):
     return ' '.join(ROAD.get(t, t) for t in tokens)
 
 
-def wikidata_places(agent):
-    # A single anonymous country-level read. No query contains a candidate or user location.
-    request = Request(QUERY_URL, headers={'User-Agent': agent, 'Accept': 'application/sparql-results+json'})
+# Both queries use a fixed geographic extent. Only a match against an existing
+# US directory profile can yield a lead; no user or planner locations are sent.
+OSM_QUERY = """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
+PREFIX geo: <http://www.opengis.net/ont/geosparql#>
+PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
+SELECT DISTINCT ?item ?name ?point ?site ?number ?street WHERE {
+  ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
+        (k:website|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site;
+        geo:hasGeometry/geo:asWKT ?shape .
+  BIND(geof:centroid(?shape) AS ?point)
+  FILTER(geof:latitude(?point) >= 17 && geof:latitude(?point) <= 72 &&
+         geof:longitude(?point) >= -180 && geof:longitude(?point) <= -64)
+  OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:housenumber> ?number;
+                   <https://www.openstreetmap.org/wiki/Key:addr:street> ?street }
+} LIMIT 4001"""
+DBPEDIA_QUERY = """PREFIX dbo: <http://dbpedia.org/ontology/>
+PREFIX dct: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX geo: <http://www.w3.org/2003/01/geo/wgs84_pos#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+SELECT DISTINCT ?item ?name ?lat ?lon ?site WHERE {
+  { ?item a dbo:Mosque } UNION { ?item dbo:religion <http://dbpedia.org/resource/Islam> }
+  UNION { ?item dct:subject/skos:broader* <http://dbpedia.org/resource/Category:Mosques_in_the_United_States> }
+  ?item rdfs:label ?name; geo:lat ?lat; geo:long ?lon; foaf:homepage ?site .
+  FILTER(lang(?name)="en" && ?lat>=17 && ?lat<=72 && ?lon>=-180 && ?lon<=-64)
+} LIMIT 4001"""
+OSM_URL = 'https://qlever.dev/api/osm-planet?' + urlencode({'query': OSM_QUERY})
+DBPEDIA_URL = 'https://qlever.dev/api/dbpedia?' + urlencode({'query': DBPEDIA_QUERY})
+
+
+def bindings(url, agent):
+    request = Request(url, headers={'User-Agent': agent, 'Accept': 'application/sparql-results+json'})
     with build_opener(RejectRedirect()).open(request, timeout=10) as response:
         body = response.read(2_000_001)
     if len(body) > 2_000_000:
         raise ValueError('Website index too large')
-    records = json.loads(body)['results']['bindings']
+    data = json.loads(body)
+    if not isinstance(data, dict) or not isinstance(data.get('meta', {}), dict):
+        raise ValueError('Invalid website index')
+    records = data['results']['bindings']
     if not isinstance(records, list) or len(records) > 4000:
         raise ValueError('Website index incomplete')
+    if data.get('meta', {}).get('result-size-total', len(records)) != len(records):
+        raise ValueError('Website index incomplete')
+    if any(not isinstance(row, dict) or any(not isinstance(field, dict) or not isinstance(field.get('value'), str)
+                                           for field in row.values()) for row in records):
+        raise ValueError('Invalid website index row')
+    return records
+
+
+def openstreetmap_places(agent):
+    places = []
+    for record in bindings(OSM_URL, agent):
+        ref = record['item']['value']
+        point = re.fullmatch(r'POINT\(([-\d.]+) ([-\d.]+)\)', record['point']['value'], re.I)
+        if point and re.fullmatch(r'https://www\.openstreetmap\.org/(node|way|relation)/[1-9]\d*', ref):
+            number = record.get('number', {}).get('value', '')
+            street_name = record.get('street', {}).get('value', '')
+            places.append(dict(directory_url=ref, name=record['name']['value'], official_url=record['site']['value'],
+                               coords=[float(point[2]), float(point[1])], address=f'{number} {street_name}'.strip()))
+    return places
+
+
+def dbpedia_places(agent):
+    places = []
+    for record in bindings(DBPEDIA_URL, agent):
+        ref = record['item']['value']
+        if re.fullmatch(r'https?://dbpedia\.org/resource/[A-Za-z0-9_().,%~-]{1,240}', ref):
+            places.append(dict(directory_url=ref.replace('http:', 'https:', 1), name=record['name']['value'],
+                               official_url=record['site']['value'],
+                               coords=[float(record['lat']['value']), float(record['lon']['value'])]))
+    return places
+
+
+def wikidata_places(agent):
+    records = bindings(QUERY_URL, agent)
     places = []
     for record in records:
         item, name, point, site = (record[key]['value'] for key in ('item', 'name', 'point', 'site'))
@@ -85,7 +152,7 @@ def website_leads(candidates, places):
                         continue
                     host = urlsplit(url).hostname.removeprefix('www.')
                     if any(host == domain or host.endswith('.' + domain) for domain in
-                           ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org')):
+                           ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org', 'dbpedia.org', 'qlever.dev')):
                         continue
                     matches.setdefault(url, place['directory_url'])
         if len(matches) == 1:

@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+import website_leads as sources
 from website_leads import website_leads
 
 
@@ -26,3 +28,19 @@ class WebsiteLeads(unittest.TestCase):
         self.assertEqual(self.match(self.place, dict(self.place, official_url='https://other.org/')), {'a': None})
         self.row['official_url']='https://known.org/'
         self.assertEqual(self.match(self.place), {})
+
+
+    def test_new_sources_use_stable_references_and_preserve_coordinate_order(self):
+        def row(**fields):
+            return {key: {'value': value} for key, value in fields.items()}
+        osm = row(item='https://www.openstreetmap.org/way/12', point='POINT(-74.17 40.73)',
+                  name='Alternate', number='12', street='East Example Road', site=self.place['official_url'])
+        db = row(item='http://dbpedia.org/resource/Fixture_Mosque', lat='40.73', lon='-74.17',
+                 name=self.row['name'], site=self.place['official_url'])
+        with patch.object(sources, 'bindings', return_value=[osm]):
+            place, = sources.openstreetmap_places('fixture')
+            self.assertEqual(self.match(place)['a']['reference'], osm['item']['value'])
+        with patch.object(sources, 'bindings', return_value=[db]):
+            place, = sources.dbpedia_places('fixture')
+            self.assertEqual(self.match(place)['a']['reference'], 'https://dbpedia.org/resource/Fixture_Mosque')
+        self.assertEqual(self.match(dict(place, official_url='https://dbpedia.org/resource/Example')), {})

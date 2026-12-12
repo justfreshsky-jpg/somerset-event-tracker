@@ -248,7 +248,7 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=()):
     from website_leads import website_leads
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
@@ -290,18 +290,22 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None):
     exclusions = Counter(kind for _, kind, _, _ in results if kind)
     failures = Counter(reason for _, _, reason, _ in results if reason)
     places = list(indexes[1][1])
-    supplemental_status = 'not-requested'
-    if supplemental and any(not r['official_url'] for r in batch) and time.monotonic()+12 < deadline:
+    source_status = {}
+    missing_sites = any(not r['official_url'] for r in batch)
+    for name, lookup in [('wikidata', supplemental), *extra_sources]:
+        source_status[name] = 'not-requested'
+        if not lookup or not missing_sites or time.monotonic() + 12 >= deadline:
+            continue
         try:
-            places.extend(supplemental(AGENT))
-            supplemental_status = 'read'
+            places.extend(lookup(AGENT))
+            source_status[name] = 'read'
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
-            supplemental_status = 'unavailable'
+            source_status[name] = 'unavailable'
     leads = website_leads(batch, places)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
-            'website_leads': leads, 'wikidata_status': supplemental_status,
+            'website_leads': leads, 'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -361,6 +365,8 @@ def inventory_files(result, now):
         batch['website_leads'] = result['website_leads']
     if 'wikidata_status' in result:
         batch['wikidata_status'] = result['wikidata_status']
+    if 'website_source_status' in result:
+        batch['website_source_status'] = result['website_source_status']
     return inventory, batch, files
 
 
@@ -435,8 +441,9 @@ def runtime_budget(now, env):
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
-        from website_leads import wikidata_places
-        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places)
+        from website_leads import dbpedia_places, openstreetmap_places, wikidata_places
+        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places,
+                         extra_sources=[('openstreetmap', openstreetmap_places), ('dbpedia', dbpedia_places)])
         Path(sys.argv[2]).write_text(encoded(result))
         return
     from cloud_collect import eligible_day, proof

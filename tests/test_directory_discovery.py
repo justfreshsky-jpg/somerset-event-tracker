@@ -148,9 +148,11 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(result['wikidata_status'], 'read')
         def blocked(agent):
             raise TimeoutError()
-        failed = q.collect(0, NOW, read, supplemental=blocked)
+        failed = q.collect(0, NOW, read, supplemental=blocked, extra_sources=[('openstreetmap', blocked), ('dbpedia', lambda _: [place])])
         self.assertEqual(failed['profile_checks'], {'required': 1, 'successful': 1})
         self.assertEqual(failed['wikidata_status'], 'unavailable')
+        self.assertEqual(failed['website_source_status'], {'wikidata':'unavailable', 'openstreetmap':'unavailable', 'dbpedia':'read'})
+        self.assertIn(row['candidate_id'], failed['website_leads'])
 
     def test_late_retry_recovers_transient_read_only(self):
         from collections import Counter

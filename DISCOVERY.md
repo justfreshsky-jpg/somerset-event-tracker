@@ -75,3 +75,10 @@ Workspace independently checks organizer identity, address and eligibility
 before an official website can enter daily event discovery. During the interval
 between midnight and ordinary publication, a source push without usable
 same-day discovery leaves the current catalog online.
+
+The directory pass also queries [OpenStreetMap](https://www.openstreetmap.org/copyright)
+(© OpenStreetMap contributors, ODbL) and [DBpedia](https://www.dbpedia.org/resources/sparql/)
+(Wikipedia-derived data) through the University of Freiburg's public QLever service.
+Each optional index uses a fixed query, one bounded response and the existing
+run deadline. Only public website leads for known US profiles enter the same
+private identity review. Overlapping records do not count as independent votes.
