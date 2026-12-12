@@ -35,7 +35,10 @@ def failure_details(error):
         'Could not verify the organizer schedule', 'Organizer disallows this fetch',
         'Organizer destination changed', 'Organizer response exceeded size limit',
         'Organizer disallows automated access', 'Organizer event cards changed',
-        'ICEB Friday schedule changed; review required',
+        'ICEB Friday schedule changed; review required', 'Unreadable robots policy',
+        'Organizer redirect requires renewed access review', 'Organizer identity unavailable',
+        'Organizer approval unavailable', 'Friday schedule needs review',
+        'Reviewed program schedule changed', 'Unreviewed organizer endpoint',
     }
     if isinstance(error, ValueError) and str(error) in safe_messages:
         detail += '; ' + str(error)
@@ -416,7 +419,9 @@ def require_current_discovery(catalog):
 
 def main():
     import organizer_approvals as approvals
-    from public_sources import SOURCES, fetch_events
+    from public_sources import SOURCES, fetch_events, read_public
+    from central_mosques import MOSQUES
+    from mosque_coverage import review, shared_mosque_reader
     now = datetime.now(timezone.utc)
     approvals.install_remote(now)
     previous, live_available = previous_catalogs()
@@ -424,7 +429,14 @@ def main():
         raise RuntimeError('Live cancellation history unavailable; preserving the published catalog.')
     from mosque_affiliations import publication_sources, read_approved_source, approved_roster
     sources = publication_sources(SOURCES, now)
-    catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_events), previous, now)
+    roster = approved_roster(MOSQUES, now)
+    read_page = shared_mosque_reader(roster, read_public)
+    page_coverage = review(now, read_page)
+
+    def fetch_source(source_id, checked):
+        return fetch_events(source_id, checked, mosque_reader=read_page)
+
+    catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_source), previous, now)
     from cloud_discovery import REPORT
     from workspace_clock import AUTOMATIC_EVENTS
     if os.environ.get('GITHUB_EVENT_NAME') in AUTOMATIC_EVENTS:
@@ -434,19 +446,16 @@ def main():
     apply(catalog, now)
     for source in catalog['sources']:
         source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
-    from central_mosques import MOSQUES
     catalog['mosques'] = [
         {key: mosque[key] for key in ('id', 'name', 'url', 'city', 'address')}
-        for mosque in approved_roster(MOSQUES, now) if not mosque.get('directory_link_retired')
+        for mosque in roster if not mosque.get('directory_link_retired')
     ]
     # Pass the same verified approval snapshot to the state exporter across build steps.
     from catalog_export import directory_rows
     from mosque_affiliations import REGISTRY
     catalog['state_directory'] = directory_rows(catalog['mosques'], REGISTRY['mosques'], now)
     coverage(catalog, previous)
-    from mosque_coverage import review
-    from public_sources import read_public
-    catalog['mosque_source_coverage'] = review(now, read_public)
+    catalog['mosque_source_coverage'] = page_coverage
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     temporary.replace(OUTPUT)
