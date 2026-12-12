@@ -45,7 +45,7 @@ def inspect(url, read):
         links = [u for u in links if urlsplit(u).scheme == 'https' and not urlsplit(u).username
                  and not urlsplit(u).query and not urlsplit(u).fragment
                  and (urlsplit(u).hostname == urlsplit(url).hostname or urlsplit(u).hostname in SOCIAL_HOSTS)]
-        return {'url':url, 'status':'limited_social_access' if gated or social else 'script_or_empty_page' if len(text) < 160 else 'readable_page',
+        return {'url':url, 'status':'limited_social_access' if gated else 'script_or_empty_page' if len(text) < 160 else 'readable_page',
                 'event_coverage':'not_established_by_page_access',
                 'discovered_links':[u for u in links if urlsplit(u).hostname in SOCIAL_HOSTS or
                                     u in feed_links or re.search(r'event|calendar|program|activit|announcement', u,re.I)][:40]}

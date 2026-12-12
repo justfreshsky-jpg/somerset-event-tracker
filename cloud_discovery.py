@@ -20,6 +20,7 @@ from source_policy import robots_policy, decode_public
 from zoneinfo import ZoneInfo
 
 import discovery as d
+import official_social as social
 from workspace_clock import AUTOMATIC_EVENTS
 from organizer_exclusions import excluded
 
@@ -57,10 +58,10 @@ class VerifiedCancellation(ValueError):
     """An exact official event explicitly cancelled, not ambiguous status text."""
 
 
-def confirmed_cancellation(body, item):
+def confirmed_cancellation(body, item, *, official_post=False):
     from listing_sources import structured_events
     if (item['evidence_url'] == item['source_url']
-            or urlsplit(item['evidence_url']).hostname != urlsplit(item['source_url']).hostname):
+            or (not official_post and urlsplit(item['evidence_url']).hostname != urlsplit(item['source_url']).hostname)):
         return False
     if (item['time'] == UNKNOWN_TIME
             or re.search(r'\b(postponed|rescheduled)\b', plain(body), re.I)):
@@ -201,6 +202,17 @@ def read_page(url):
         except OrganizerRedirect as redirect:
             url = checked_redirect(url, redirect.target)
     raise ValueError('Too many organizer redirects')
+
+
+def read_social(url):
+    # Account and permalink scoped reads may never follow a redirect to a
+    # different profile or to a generic login page.
+    if not social.parts(url)[0]:
+        raise ValueError('Unexpected social platform')
+    origin = 'https://' + urlsplit(url).netloc
+    if not read_robots(origin + '/robots.txt').can_fetch(AGENT, url):
+        raise ValueError('Organizer disallows automated access')
+    return read(url)
 
 
 def plain(body):
@@ -382,9 +394,8 @@ def event_date(value):
     return datetime.fromisoformat(value)
 
 
-def structured_candidates(item, fetch=read_page, now=None):
+def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     """Extract explicit official JSON-LD, microdata or calendar occurrences."""
-    from public_sources import SOURCES
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
         raise ValueError('Unexpected structured candidate')
     source, url = clean_url(item['source_url']), clean_url(item['url'])
@@ -393,14 +404,22 @@ def structured_candidates(item, fetch=read_page, now=None):
     profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
         raise ValueError('Official organizer website required')
+    body = fetch(url)
+    if social_scan is not None and profile['id'] in social_scan.mosque_ids:
+        social_scan.observe(source, url, body, profile)
+    return event_records(source, source, url, body, profile)
+
+
+def event_records(source, identity, url, body, profile):
+    from public_sources import SOURCES
     timezone_name = profile.get('tz') or next((s['tz'] for s in SOURCES if s['id'] in profile['source_ids']), None)
     if not timezone_name:
         raise ValueError('Structured event timezone missing')
     records = []
-    for event in event_objects(fetch(url), profile):
+    for event in event_objects(body, profile):
         try:
             detail = clean_url(urljoin(url, event.get('url') or url))
-            if urlsplit(detail).hostname.removeprefix('www.') != urlsplit(source).hostname.removeprefix('www.'): continue
+            if urlsplit(detail).hostname.removeprefix('www.') != urlsplit(url).hostname.removeprefix('www.'): continue
             title = plain(str(event.get('name', '')))
             start = event_date(event['startDate']); end = event_date(event.get('endDate') or event['startDate'])
             if not start.tzinfo or not end.tzinfo:
@@ -414,7 +433,7 @@ def structured_candidates(item, fetch=read_page, now=None):
             address = place.get('address', {}); online = place.get('@type') == 'VirtualLocation'
             if not online and not isinstance(address, dict): continue
             venue = 'Online' if online else str(address.get('streetAddress') or place.get('name') or '')
-            records.append(dict(source_url=source, identity_url=source, evidence_url=url, url=detail,
+            records.append(dict(source_url=source, identity_url=identity, evidence_url=url, url=detail,
                 organizer=profile['name'], title=title, start=start.date().isoformat(), end=end.date().isoformat(),
                 time=timing, tz=timezone_name,
                 kind='online' if online else 'national' if profile['id'] in {'isna','icna','icna-national','icna-georgia'} else 'local',
@@ -593,7 +612,15 @@ def verify(item, now, fetch=read_page):
         raise ValueError('Organizer identity not found')
     if profile:
         item['organizer'] = profile['name']
-    if urlsplit(item['evidence_url']).hostname != source_host:
+    post_url = item['evidence_url']
+    official_post = bool(social.parts(post_url)[0])
+    if official_post:
+        owners = social.official_accounts(identity, profile)
+        if not any(social.post_for(post_url, a) for a in owners):
+            raise ValueError('Official post author unconfirmed')
+        social_fetch = read_social if fetch is read_page else fetch
+        body = social.document(post_url, social_fetch(post_url), owners, profile)
+    elif urlsplit(post_url).hostname != source_host:
         links = [urljoin(item['identity_url'], html.unescape(u)) for u in re.findall(r'href=["\']([^"\']+)', identity, re.I)]
         approved_links = set()
         for link in links:
@@ -603,8 +630,9 @@ def verify(item, now, fetch=read_page):
                 continue
         if item['evidence_url'] not in approved_links:
             raise ValueError('Official website does not link to announcement')
-    body = fetch(item['evidence_url'])
-    if confirmed_cancellation(body, item):
+    if not official_post:
+        body = fetch(post_url)
+    if confirmed_cancellation(body, item, official_post=official_post):
         raise VerifiedCancellation('Official event explicitly cancelled')
     scoped = structured_evidence(body, item)
     evidence = plain(body)
@@ -678,12 +706,12 @@ def failure_reason(error):
     }.get(str(error), 'invalid_candidate')
 
 
-def expand_observation(observation, now=None):
+def expand_observation(observation, now=None, social_scan=None):
     item, observed = observation
     try:
         if not reviewed_identity(item, now):
             raise ValueError('Official organizer approval required')
-        candidates = structured_candidates(item, now=now) if set(item) == {'source_url', 'url'} else [item]
+        candidates = structured_candidates(item, now=now, social_scan=social_scan) if set(item) == {'source_url', 'url'} else [item]
         return [(normalize_candidate(candidate), observed) for candidate in candidates], 0, set()
     except OSError:
         unavailable = set()
@@ -742,13 +770,22 @@ def load(now):
     observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
+    from mosque_affiliations import REGISTRY
+    social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques']})
     with ThreadPoolExecutor(max_workers=24) as pool:
-        expanded = list(pool.map(lambda observation: expand_observation(observation, now), observations))
+        expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
     # map preserves input order even when organizer responses complete out of order.
     for candidates, rejected, unavailable in expanded:
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
+    social_rows, social_counts = social_scan.collect(now, read_social, event_records)
+    for row in social_rows:
+        try:
+            clean.append((normalize_candidate(row), last_run))
+        except ValueError:
+            invalid += 1
+    REPORT['official_social'] = social_counts
     pending = state.merge(clean, state.load(), now)
     def check(item):
         if item['source_url'] in SKIPPED_MOSQUE_SOURCES:
