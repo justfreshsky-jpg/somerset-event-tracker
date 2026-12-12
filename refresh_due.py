@@ -82,9 +82,24 @@ def in_refresh_window(now, schedule=None):
     return (3, 30) <= (local.hour, local.minute) < (4, 35)
 
 
+def push_ready(env, now):
+    # A code release between midnight and the ordinary publication must not
+    # replace a verified catalog with one missing the day's discovery input.
+    local = now.astimezone(ZoneInfo('America/New_York'))
+    if env.get('GITHUB_EVENT_NAME') != 'push' or (local.hour, local.minute) >= (3, 30):
+        return True
+    from cloud_discovery import native_intake
+    try:
+        native_intake(now, env=env)
+        return True
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        print('Source changes ready. Catalog publication waits for the ordinary discovery input.')
+        return False
+
+
 def main():
-    refresh = True
     env = dict(os.environ)
+    refresh = push_ready(env, datetime.now(timezone.utc))
     schedule, workspace, approval_floor = prepare(env, datetime.now(timezone.utc))
     env['SCHEDULE_EXPRESSION'] = schedule
     env['WORKSPACE_AUTOMATIC'] = str(workspace).lower()

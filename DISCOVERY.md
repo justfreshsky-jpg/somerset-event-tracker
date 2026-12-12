@@ -64,3 +64,14 @@ and use permitted access only. No new accounts, contact messages, registrations,
 paid services, credentials or family/school content are authorized by this source
 workflow. National expansion is bounded by measured free capacity and does not
 change the private planner's Central Jersey projection.
+
+When a Prayers Connect profile lacks a website, the directory job searches the
+attributed East Coast Muslim open data and one optional anonymous Wikidata
+country query for official websites. Both are lookup sources only. Matching
+requires a location within 120 metres and an exact normalized name or street
+address. Conflicting website links stay unresolved. The original profile stays
+intact and separate references travel with its digest-verified daily batch.
+Workspace independently checks organizer identity, address and eligibility
+before an official website can enter daily event discovery. During the interval
+between midnight and ordinary publication, a source push without usable
+same-day discovery leaves the current catalog online.
