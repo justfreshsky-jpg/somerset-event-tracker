@@ -755,7 +755,7 @@ def newly_approved_observations(now, original_scan, observations=None):
         Counter(gap.split(':')[0] for gap in result['batch']['gaps']))
 
 
-def load(now):
+def load(now, social_scan=None):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
@@ -771,7 +771,8 @@ def load(now):
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
     from mosque_affiliations import REGISTRY
-    social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques']})
+    if social_scan is None:
+        social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques']})
     with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
     # map preserves input order even when organizer responses complete out of order.
