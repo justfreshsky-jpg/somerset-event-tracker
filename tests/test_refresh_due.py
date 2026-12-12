@@ -22,6 +22,18 @@ class RecoveryTests(unittest.TestCase):
         self.status = dict(schema=1, stage='public', scheduled={'2026-11-30': record},
                            latest_deployment=deepcopy(record))
 
+    def test_only_early_source_push_waits_for_valid_discovery(self):
+        from unittest.mock import patch
+        from refresh_due import push_ready
+        early = datetime(2026, 12, 12, 5, 5, tzinfo=timezone.utc)
+        with patch('cloud_discovery.native_intake', side_effect=ValueError('unavailable')) as intake:
+            self.assertFalse(push_ready({'GITHUB_EVENT_NAME':'push'}, early))
+            self.assertTrue(push_ready({'GITHUB_EVENT_NAME':'repository_dispatch'}, early))
+            self.assertTrue(push_ready({'GITHUB_EVENT_NAME':'push'}, early.replace(hour=9)))
+            self.assertEqual(intake.call_count, 1)
+        with patch('cloud_discovery.native_intake', return_value=([], early, {})):
+            self.assertTrue(push_ready({'GITHUB_EVENT_NAME':'push'}, early))
+
     def check(self):
         return already_updated(self.status, self.now, self.assets.__getitem__)
 

@@ -136,6 +136,22 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(again['cursor'], 48)
         self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
 
+    def test_website_leads_survive_transport_without_overwriting_directory_evidence(self):
+        def read(url):
+            return sitemap([URL]) if url == q.SITEMAP else archive() if url == q.DOWNLOAD else html(website=None, latitude=41.52)
+        row = q.prayers_profile(html(website=None, latitude=41.52), URL, NOW)
+        place = dict(row, official_url='https://fixture.org/', directory_url='https://www.wikidata.org/wiki/Q123')
+        result = q.collect(0, NOW, read, supplemental=lambda agent: [place])
+        inventory, batch, files = q.inventory_files(result, NOW)
+        self.assertIsNone(batch['candidates'][0]['official_url'])
+        self.assertEqual(batch['website_leads'][row['candidate_id']]['reference'], place['directory_url'])
+        self.assertEqual(result['wikidata_status'], 'read')
+        def blocked(agent):
+            raise TimeoutError()
+        failed = q.collect(0, NOW, read, supplemental=blocked)
+        self.assertEqual(failed['profile_checks'], {'required': 1, 'successful': 1})
+        self.assertEqual(failed['wikidata_status'], 'unavailable')
+
     def test_late_retry_recovers_transient_read_only(self):
         from collections import Counter
         from urllib.error import HTTPError

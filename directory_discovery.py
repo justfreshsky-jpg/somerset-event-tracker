@@ -3,6 +3,7 @@ from workspace_clock import automatic
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import http.client
 import hashlib
 import io
 from itertools import zip_longest
@@ -247,7 +248,8 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None):
+    from website_leads import website_leads
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
     deadline = time.monotonic() + budget
@@ -287,9 +289,19 @@ def collect(cursor, now, fetch=None, budget=BUDGET):
     batch = [candidate for candidate, _, _, _ in results if candidate is not None]
     exclusions = Counter(kind for _, kind, _, _ in results if kind)
     failures = Counter(reason for _, _, reason, _ in results if reason)
+    places = list(indexes[1][1])
+    supplemental_status = 'not-requested'
+    if supplemental and any(not r['official_url'] for r in batch) and time.monotonic()+12 < deadline:
+        try:
+            places.extend(supplemental(AGENT))
+            supplemental_status = 'read'
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            supplemental_status = 'unavailable'
+    leads = website_leads(batch, places)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
+            'website_leads': leads, 'wikidata_status': supplemental_status,
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -345,6 +357,10 @@ def inventory_files(result, now):
     if any(d.instant(v['checked_at']) > now for v in candidates):
         raise ValueError('Future directory profile observation')
     batch = {'checked_at': stamp(now), 'candidates': candidates}
+    if result.get('website_leads'):
+        batch['website_leads'] = result['website_leads']
+    if 'wikidata_status' in result:
+        batch['wikidata_status'] = result['wikidata_status']
     return inventory, batch, files
 
 
@@ -419,7 +435,9 @@ def runtime_budget(now, env):
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
-        Path(sys.argv[2]).write_text(encoded(collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ))))
+        from website_leads import wikidata_places
+        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places)
+        Path(sys.argv[2]).write_text(encoded(result))
         return
     from cloud_collect import eligible_day, proof
     env, now = os.environ, datetime.now(timezone.utc)
