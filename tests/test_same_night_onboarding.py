@@ -38,7 +38,7 @@ class SameNightOnboardingTests(unittest.TestCase):
         with patch.object(affiliations, 'REGISTRY', {'mosques': [self.profile]}), \
              patch.object(cloud, 'native_intake', return_value=([], self.scan_started, {})) as native, \
              patch.object(cloud_collect, 'collect', side_effect=collect), \
-             patch.object(cloud, 'structured_candidates', side_effect=lambda item, now: original_expand(item, lambda _: self.body, now)), \
+             patch.object(cloud, 'structured_candidates', side_effect=lambda item, now, social_scan: original_expand(item, lambda _: self.body, now, social_scan)), \
              patch.object(cloud, 'verify', side_effect=lambda item, now: original_verify(item, now, lambda _: self.body)), \
              patch.object(discovery_state, 'load', return_value=[]), patch.object(discovery_state, 'save'):
             catalog = build_catalog([discovery.SOURCE], lambda *_: cloud.load(NOW), [], NOW)

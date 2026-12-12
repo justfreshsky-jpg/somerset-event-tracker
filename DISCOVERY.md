@@ -82,3 +82,12 @@ The directory pass also queries [OpenStreetMap](https://www.openstreetmap.org/co
 Each optional index uses a fixed query, one bounded response and the existing
 run deadline. Only public website leads for known US profiles enter the same
 private identity review. Overlapping records do not count as independent votes.
+
+The public publisher also checks official mosque accounts from the reviewed roster,
+website links marked rel=me, and sameAs links on matching mosque identities.
+Signed-out reads respect robots. The supplemental pass uses four workers, a
+60-second admission window and up to five distinct post links per account.
+Its receipt counts skipped and deferred reads. It accepts an attributable
+permalink with explicit event facts, checks the evidence again for publication,
+and retains the post link. Blocked, image-only and ambiguous posts cannot renew
+an event. The next ordinary scan checks the account again.
