@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from datetime import datetime, timezone
 from central_mosques import fetch_mosque
-from mosque_coverage import review, inspect
+from mosque_coverage import review, inspect, shared_mosque_reader
 
 NOW=datetime(2026,11,30,12,tzinfo=timezone.utc)
 RULE={'title':'Lesson','url':'https://example.org/programs/','pattern':'Lesson Mondays 7 PM 2026', 'weekdays':[0], 'time':'7 PM','first':'2026-11-30','last':'2026-12-07'}
@@ -41,3 +41,45 @@ class CoverageTests(unittest.TestCase):
   result=inspect('https://example.org/feed/',lambda _: '<rss><channel><item><link>https://example.org/new-announcement/</link><pubDate>Mon, 30 Nov 2026</pubDate></item><item><link>https://other.org/event</link></item></channel></rss>')
   self.assertEqual(result['discovered_links'],['https://example.org/new-announcement/'])
   self.assertEqual(result['event_coverage'],'not_established_by_page_access')
+
+
+class PublicationPageTests(unittest.TestCase):
+    def test_adapter_recovers_one_failed_page_without_refetching_good_page(self):
+        from unittest.mock import Mock
+        program = RULE['url']
+        pages = {M['url']: 'Example mosque', program: 'Lesson Mondays 7 PM 2026'}
+        def fetch(url):
+            if url == program and len(read.call_args_list) == 2:
+                raise TimeoutError()
+            return pages[url]
+
+        read = Mock(side_effect=fetch)
+        current = shared_mosque_reader([M], read)
+        inspect(M['url'], current)
+        self.assertEqual(inspect(program, current)['status'], 'unavailable')
+        with patch('central_mosques.MOSQUES', [M]):
+            rows = fetch_mosque('example', NOW, current)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual([call.args[0] for call in read.call_args_list],
+                         [M['url'], program, program])
+
+    def test_successful_page_read_never_substitutes_for_a_verified_schedule(self):
+        pages = {M['url']: 'Example mosque', RULE['url']: 'No published time'}
+        current = shared_mosque_reader([M], pages.__getitem__)
+        inspect(RULE['url'], current)
+        with patch('central_mosques.MOSQUES', [M]), self.assertRaisesRegex(ValueError, 'schedule changed'):
+            fetch_mosque('example', NOW, current)
+        pages[RULE['url']] = 'Lesson Mondays 7 PM 2026'
+        next_build = shared_mosque_reader([M], pages.__getitem__)
+        self.assertEqual(next_build(RULE['url']), pages[RULE['url']])
+
+    def test_persistent_policy_failure_stays_unavailable(self):
+        def read(url):
+            if url == RULE['url']:
+                raise ValueError('Unreadable robots policy')
+            return 'Example mosque'
+
+        current = shared_mosque_reader([M], read)
+        self.assertEqual(inspect(RULE['url'], current)['reason'], 'ValueError; Unreadable robots policy')
+        with patch('central_mosques.MOSQUES', [M]), self.assertRaisesRegex(ValueError, 'Unreadable robots'):
+            fetch_mosque('example', NOW, current)

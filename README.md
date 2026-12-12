@@ -250,6 +250,11 @@ Coverage counts independent required role groups. Only explicitly configured
 interchangeable sources may share a `coverage_group` and `role`; distinct event
 calendars and Friday schedules remain separate requirements. Most current adapters
 still have one required source. Do not label an unrelated working page a fallback.
+Each publication checks an organizer's pages sequentially while different hosts can run in parallel.
+The mosque adapter can reuse an exact official page fetched successfully by the page audit
+in that publication. A failed read supplies no content, so the adapter reads the official
+page independently under the same access rules. Only the full adapter can verify events
+or confirm an empty schedule. Page bodies are held in memory for that build only.
 Optional social access probes are not required event-coverage proof. Known pending
 or explicitly held unapproved organizers are not fetched or counted as required.
 Unexpected unmapped source IDs remain failed obligations. Expired or malformed

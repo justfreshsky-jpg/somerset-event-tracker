@@ -290,9 +290,9 @@ def parse_jummah(source_id, body, now):
     return [row]
 
 
-def fetch_events(source_id, now):
+def fetch_events(source_id, now, *, mosque_reader=None):
     if source_id in {s["id"] for s in CENTRAL_MOSQUES}:
-        return fetch_central_mosque(source_id, now, read_public)
+        return fetch_central_mosque(source_id, now, mosque_reader or read_public)
     if source_id in {source['id'] for source in NATIONAL}:
         return fetch_national(source_id, now, read_public)
     if source_id == DISCOVERY['id']:
