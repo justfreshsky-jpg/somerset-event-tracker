@@ -73,9 +73,19 @@ class Links(HTMLParser):
             self.meta[attrs['property'].lower()] = attrs['content']
 
 
-def official_accounts(body, profile):
+def reviewed_mosque(profile):
     from central_mosques import MOSQUES
-    reviewed = next((m.get('public_social_urls', []) for m in MOSQUES if m['id'] == profile['id']), [])
+    for mosque in MOSQUES:
+        if mosque['id'] not in (profile['id'], *profile.get('source_ids', [])):
+            continue
+        site = mosque.get('official_url') or mosque['url']
+        if urlsplit(site).hostname.removeprefix('www.') == profile.get('official_host'):
+            return mosque
+    return {}
+
+
+def official_accounts(body, profile):
+    reviewed = reviewed_mosque(profile).get('public_social_urls', [])
     declared = []
     if 'rel' in body.lower() and 'me' in body.lower():
         try:
@@ -120,8 +130,7 @@ def text_event(caption, profile, url):
     times = re.findall(r'\b(?:1[0-2]|0?[1-9]):[0-5]\d [AP]M\b', caption, re.I)
     if len(dates) != 1 or len(times) != 1 or not any(line.casefold() == (dates[0]+' at '+times[0]).casefold() for line in lines[1:]):
         return None
-    from central_mosques import MOSQUES
-    local = next((m for m in MOSQUES if m['id'] == profile['id']), {})
+    local = reviewed_mosque(profile)
     venue = (profile.get('address') or local.get('address','')).split(',')[0].strip()
     city = profile.get('city') or local.get('city')
     state = profile.get('state') or ('NJ' if local else None)
@@ -186,6 +195,18 @@ class DailyPosts:
         self.mosque_ids = mosque_ids
         self.accounts = {}
         self.lock = Lock()
+
+    @classmethod
+    def from_roster(cls, now):
+        from mosque_affiliations import REGISTRY, approved
+        profiles = [p for p in REGISTRY['mosques'] if approved(p, now)]
+        scan = cls({p['id'] for p in profiles})
+        for profile in profiles:
+            mosque = reviewed_mosque(profile)
+            if mosque.get('public_social_urls'):
+                identity = canonical_url(mosque.get('official_url') or mosque['url'])
+                scan.observe(identity, identity, '', profile)
+        return scan
 
     def observe(self, source, identity, body, profile):
         for owner in official_accounts(body, profile):

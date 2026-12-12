@@ -297,7 +297,8 @@ def fetch_events(source_id, now, *, mosque_reader=None):
         return fetch_national(source_id, now, read_public)
     if source_id == DISCOVERY['id']:
         from cloud_discovery import load
-        return load_manifest(now) + load(now)
+        from official_social import DailyPosts
+        return load_manifest(now) + load(now, DailyPosts.from_roster(now))
     if source_id in {source['id'] for source in MOSQUES}:
         return fetch_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in COMMUNITY}:

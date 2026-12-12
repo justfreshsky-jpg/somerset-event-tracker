@@ -36,6 +36,18 @@ class SocialTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cloud.verify(rows[0], NOW, pages.__getitem__)
 
+    def test_reviewed_account_checked_even_when_calendar_has_no_html_leads(self):
+        active = dict(PROFILE, source_ids=['example-calendar'], official_host='example.org',
+                      approval_state='approved', reviewed_at='2026-12-01',expires_at='2027-01-01T00:00:00Z')
+        roster = [{'id':'example-calendar','url':SITE,'public_social_urls':[OWNER]}]
+        with patch('central_mosques.MOSQUES',roster), patch('mosque_affiliations.REGISTRY',{'mosques':[active]}):
+            scan = social.DailyPosts.from_roster(NOW)
+            self.assertEqual(list(scan.accounts), [('example',OWNER)])
+            pages = {OWNER:'<a href="'+POST+'">New</a>', POST:page()}
+            self.assertEqual(len(scan.collect(NOW,pages.__getitem__,cloud.event_records)[0]),1)
+            active['_approval_hold'] = True
+            self.assertFalse(social.DailyPosts.from_roster(NOW).accounts)
+
     def test_skips_are_isolated_and_next_scan_reads_again(self):
         scan = social.DailyPosts({'example'})
         scan.observe(SITE, SITE, IDENTITY, PROFILE)
