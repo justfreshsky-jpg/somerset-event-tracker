@@ -6,6 +6,7 @@ import json
 import re
 import socket
 import time
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -59,6 +60,55 @@ REVIEWED_MOSQUE_HOSTS = {urlsplit(url).hostname for m in MOSQUE_ROSTER
                 *(r['url'] for r in m.get('program_rules', []))]}
 
 _robots = {}
+_recovery_deadline = ContextVar('recovery_deadline', default=None)
+
+
+class InconclusivePolicy(ValueError):
+    """An unreadable public policy, never permission to read the page."""
+
+
+def collect_direct(sources, now, fetch, cutoff):
+    """One late pass for transient gaps. Replay results in catalog order."""
+    direct = {item['id'] for item in CENTRAL_MOSQUES} | {
+        'mcmc', 'mcmc-jummah', 'iceb-jummah', 'icna-national', 'icna-georgia'}
+    results, failures, pending = {}, {}, []
+    for source in sources:
+        key = source['id']
+        if excluded(source) or key not in direct:
+            continue
+        try:
+            results[key] = fetch(key, now)
+        except Exception as error:
+            failures[key] = error
+            if isinstance(error, InconclusivePolicy) or _temporary_transport(error):
+                pending.append((key, time.monotonic() + 5))
+
+    # Keep network work bounded even during a widespread provider outage.
+    deadline = min(cutoff, time.monotonic() + 60)
+    for key, earliest in pending[:4]:
+        if earliest >= deadline or time.monotonic() >= deadline:
+            break
+        delay = earliest - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        if time.monotonic() >= deadline:
+            break
+        token = _recovery_deadline.set(deadline)
+        try:
+            results[key] = fetch(key, now)
+        except Exception as error:
+            failures[key] = error
+        else:
+            del failures[key]
+            print(f'{key}: verified on deferred source read.')
+        finally:
+            _recovery_deadline.reset(token)
+
+    def read(key, checked):
+        if key in failures:
+            raise failures[key]
+        return results[key] if key in results else fetch(key, checked)
+    return read
 
 
 def _temporary_transport(error):
@@ -72,9 +122,13 @@ def _temporary_transport(error):
 
 def _read(url, binary=False):
     request = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/json"})
+    deadline = _recovery_deadline.get()
     for attempt in range(2):
+        timeout = 15 if deadline is None else min(10, deadline - time.monotonic())
+        if timeout <= 0:
+            raise TimeoutError('Deferred source budget exhausted')
         try:
-            with build_opener(RejectRedirect()).open(request, timeout=15) as response:
+            with build_opener(RejectRedirect()).open(request, timeout=timeout) as response:
                 result = urlsplit(response.geturl())
                 if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
                     raise ValueError("Organizer destination changed")
@@ -86,7 +140,7 @@ def _read(url, binary=False):
         except OSError as error:
             # Retry an idempotent read once; access, TLS identity and content
             # failures never qualify. Every attempt keeps the same safety limits.
-            if attempt or not _temporary_transport(error):
+            if deadline is not None or attempt or not _temporary_transport(error):
                 raise
             time.sleep(1)
 
@@ -108,11 +162,22 @@ def read_public(url, binary=False):
     origin = parsed.scheme + "://" + parsed.netloc
     if origin not in _robots:
         try:
-            rules = robots_policy(_read(origin + "/robots.txt"), origin + "/robots.txt")
+            policy_url = origin + "/robots.txt"
+            body = _read(policy_url)
+            try:
+                rules = robots_policy(body, policy_url)
+            except ValueError as error:
+                # A late check may re-read only the policy. Never retry a
+                # challenge, a denial or a document with unparsed directives.
+                if (len(body.encode('utf-8')) > 128_000 or re.search(
+                        r'user-agent|allow|denied|blocked|forbidden|challenge|captcha|'
+                        r'verify|human|rate limit|too many|sign.in|log.in|unauthorized|access|security|\b(?:401|403|429)\b', body, re.I)):
+                    raise
+                raise InconclusivePolicy('Unreadable robots policy') from error
         except HTTPError as error:
             # Only a genuinely missing policy permits an empty rule set.
             # Authentication denials, rate limits and server failures stay gaps.
-            if error.code not in {404, 410}:
+            if error.code not in {404, 410} or _recovery_deadline.get() is not None:
                 raise
             rules = robots_policy('')
         _robots[origin] = rules

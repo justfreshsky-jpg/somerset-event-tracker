@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
@@ -419,10 +420,11 @@ def require_current_discovery(catalog):
 
 def main():
     import organizer_approvals as approvals
-    from public_sources import SOURCES, fetch_events, read_public
+    from public_sources import SOURCES, collect_direct, fetch_events, read_public
     from central_mosques import MOSQUES
     from mosque_coverage import review, shared_mosque_reader
     now = datetime.now(timezone.utc)
+    recovery_cutoff = time.monotonic() + 10 * 60  # leave headroom in the 15-minute collection step
     approvals.install_remote(now)
     previous, live_available = previous_catalogs()
     if not live_available:
@@ -436,7 +438,11 @@ def main():
     def fetch_source(source_id, checked):
         return fetch_events(source_id, checked, mosque_reader=read_page)
 
-    catalog = build_catalog(sources, lambda source_id, checked: read_approved_source(source_id, checked, fetch_source), previous, now)
+    def approved_fetch(source_id, checked):
+        return read_approved_source(source_id, checked, fetch_source)
+
+    reader = collect_direct(sources, now, approved_fetch, recovery_cutoff)
+    catalog = build_catalog(sources, reader, previous, now)
     from cloud_discovery import REPORT
     from workspace_clock import AUTOMATIC_EVENTS
     if os.environ.get('GITHUB_EVENT_NAME') in AUTOMATIC_EVENTS:
