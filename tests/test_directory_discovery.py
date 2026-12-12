@@ -136,6 +136,28 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(again['cursor'], 48)
         self.assertIn(urls[-1], {r['directory_url'] for r in again['batch']})
 
+    def test_late_retry_recovers_transient_read_only(self):
+        from collections import Counter
+        from urllib.error import HTTPError
+        calls = Counter()
+        urls = [URL.replace('84000001', str(84000001 + i)) for i in range(3)]
+        def read(url):
+            if url == q.SITEMAP:
+                return sitemap(urls)
+            if url == q.DOWNLOAD:
+                return archive()
+            calls[url] += 1
+            if url == urls[0] and calls[url] == 1:
+                raise TimeoutError()
+            if url == urls[1]:
+                raise HTTPError(url, 403, 'withheld', {}, None)
+            return html(id=int(url.split('/mosques/')[1].split('-')[0]))
+        result = q.collect(0, NOW, read)
+        self.assertEqual([calls[url] for url in urls], [2, 1, 1])
+        self.assertEqual(result['profile_checks'], {'required': 3, 'successful': 2})
+        self.assertEqual(result['profile_failures'], {'access_blocked': 1})
+        self.assertEqual([r['directory_url'] for r in result['batch']], [urls[0], urls[2]])
+
     def test_verified_exclusions_complete_checks_without_exporting_candidates(self):
         kinds = ['mosque', 'school', 'commercial-place', 'jumuah-only', 'non-jami',
                  'unknown-kind', 'school', 'school', 'school', 'school']
