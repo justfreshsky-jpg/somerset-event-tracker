@@ -70,7 +70,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([e["start"] for e in result["events"]], ["2026-12-11"])
         self.assertEqual(result["events"][0]["status"], "rescheduled")
 
-    def test_retired_carteret_link_is_hidden_from_directories_but_remains_a_required_source(self):
+    def test_carteret_directory_keeps_official_link_and_reports_unavailable_source(self):
         from public_sources import SOURCES
         from catalog_export import export
         quba = next(s for s in SOURCES if s['id'] == 'quba-carteret')
@@ -82,6 +82,8 @@ class CatalogTests(unittest.TestCase):
             clock.now.return_value = datetime(2026, 12, 10, tzinfo=timezone.utc)
             stack.enter_context(patch('organizer_approvals.install_remote'))
             stack.enter_context(patch('refresh.previous_catalogs', return_value=([], True)))
+            # This single-source directory fixture has no automatic discovery batch.
+            stack.enter_context(patch.dict('os.environ', GITHUB_EVENT_NAME='pull_request'))
             stack.enter_context(patch('public_sources.SOURCES', [quba]))
             stack.enter_context(patch('public_sources.fetch_events', side_effect=OSError('unavailable')))
             stack.enter_context(patch('mosque_coverage.review', return_value={}))
