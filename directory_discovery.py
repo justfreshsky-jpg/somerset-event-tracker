@@ -248,7 +248,10 @@ def rotation_cursor(previous):
 
 
 def collect(cursor, now, fetch=None, budget=BUDGET):
-    fetch = fetch or reader(time.monotonic() + budget)
+    from public_sources import _temporary_transport
+    from cloud_collect import source_gap
+    deadline = time.monotonic() + budget
+    fetch = fetch or reader(deadline)
     indexes = []
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
         raw = fetch(source['url'])
@@ -266,23 +269,27 @@ def collect(cursor, now, fetch=None, budget=BUDGET):
     def enrich(value):
         url = value['directory_url']
         try:
-            return prayers_profile(fetch(url), url, now), None
+            return prayers_profile(fetch(url), url, now), None, None, False
         except ExcludedProfileKind as exclusion:
-            return None, str(exclusion)
-        except Exception:
-            return None, None  # Unreadable or unrecognized profiles remain unverified.
+            return None, str(exclusion), None, False
+        except Exception as error:
+            code = source_gap(error, url).partition(':')[0]
+            return None, None, code, _temporary_transport(error)
 
-    batch = []
-    exclusions = Counter()
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for candidate, excluded_kind in pool.map(enrich, selected):
-            if candidate is not None:
-                batch.append(candidate)
-            elif excluded_kind:
-                exclusions[excluded_kind] += 1
+        results = list(pool.map(enrich, selected))
+        # One late retry for transient transport only. Same paced reader, same
+        # deadline; an outage never adds a second sweep of the whole inventory.
+        retry = [i for i, result in enumerate(results) if result[3]][:32]
+        if retry and time.monotonic() + 10 < deadline:
+            for i, recovered in zip(retry, pool.map(enrich, (selected[i] for i in retry))):
+                results[i] = recovered
+    batch = [candidate for candidate, _, _, _ in results if candidate is not None]
+    exclusions = Counter(kind for _, kind, _, _ in results if kind)
+    failures = Counter(reason for _, _, reason, _ in results if reason)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
-            'profile_exclusions': dict(exclusions),
+            'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -356,7 +363,8 @@ def bootstrap(result, observed_at):
     inventory, batch, files = inventory_files(result, observed_at)
     return finish_files({'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(observed_at),
         'inventory': inventory, 'batch': batch, 'cursor': 0, 'queue_order': QUEUE_ORDER, 'scheduled': {}, 'latest_manual': None,
-        'profile_checks': result['profile_checks'], 'profile_exclusions': result['profile_exclusions']}, files)
+        'profile_checks': result['profile_checks'], 'profile_exclusions': result['profile_exclusions'],
+        'profile_failures': result.get('profile_failures', {})}, files)
 
 
 def manifest(previous, result, run, env, now):
@@ -390,7 +398,8 @@ def manifest(previous, result, run, env, now):
              'batch': batch, 'cursor': cursor, 'queue_order': QUEUE_ORDER if result is not None else previous.get('queue_order'),
              'scheduled': scheduled, 'latest_manual': latest_manual,
              'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0},
-             'profile_exclusions': result['profile_exclusions'] if result else {}}
+             'profile_exclusions': result['profile_exclusions'] if result else {},
+             'profile_failures': result.get('profile_failures', {}) if result else {}}
     return finish_files(value, files)
 
 

@@ -30,8 +30,19 @@ NATIVE_BASE = 'https://raw.githubusercontent.com/justfreshsky-jpg/somerset-event
 AGENT = 'FreshSkyEventTracker/1.0'
 LIMIT = 16_000_000
 UNKNOWN_TIME = 'Time unconfirmed — check organizer'
-US_TIMEZONES = {'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix',
-                'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'}
+# Canonical United States entries from IANA zone.tab. Retain the venue's local rules.
+US_TIMEZONES = {
+    'America/New_York', 'America/Detroit', 'America/Kentucky/Louisville',
+    'America/Kentucky/Monticello', 'America/Indiana/Indianapolis', 'America/Indiana/Vincennes',
+    'America/Indiana/Winamac', 'America/Indiana/Marengo', 'America/Indiana/Petersburg',
+    'America/Indiana/Vevay', 'America/Chicago', 'America/Indiana/Tell_City',
+    'America/Indiana/Knox', 'America/Menominee', 'America/North_Dakota/Center',
+    'America/North_Dakota/New_Salem', 'America/North_Dakota/Beulah', 'America/Denver',
+    'America/Boise', 'America/Phoenix', 'America/Los_Angeles',
+    'America/Anchorage', 'America/Juneau', 'America/Sitka',
+    'America/Metlakatla', 'America/Yakutat', 'America/Nome',
+    'America/Adak', 'Pacific/Honolulu',
+}
 FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'title',
           'start', 'end', 'time', 'tz', 'kind', 'state', 'city', 'venue',
           'title_quote', 'date_quote', 'venue_quote', 'time_quote'}

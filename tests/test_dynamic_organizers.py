@@ -38,6 +38,14 @@ class DynamicOrganizerTests(unittest.TestCase):
                     trigger_source=a.TRIGGER, started_at=iso(START), completed_at=iso(START + timedelta(seconds=30))),
                     approvals=copy.deepcopy(self.seed['approvals']), new_organizers=[profile()] if new is None else new)
 
+    def test_regional_us_timezones_survive_approval_intake(self):
+        from zoneinfo import ZoneInfo
+        for tz in ['America/Detroit', 'America/Boise', 'America/Indiana/Indianapolis', 'America/Kentucky/Louisville']:
+            value = dict(profile(), tz=tz)
+            self.assertEqual(n.validate([value], [], START)[0]['tz'], ZoneInfo(tz).key)
+        with self.assertRaises(ValueError):
+            n.validate([dict(profile(), tz='America/Tijuana')], [], START)
+
     def test_shared_host_does_not_approve_other_tenants(self):
         value=profile(); value.update(official_host='us.mohid.co',source_urls=['https://us.mohid.co/ny/syracuse/example'])
         registered=n.profiles([value])[0]
