@@ -157,14 +157,14 @@ native automatic completion, complete required coverage and matching served byte
 Push/manual runs deploy but cannot establish unattended operation. Concurrency
 serializes publishers. No second publisher or paid runner is introduced.
 
-Publication has a 40-minute job limit. Source collection has a fifteen-minute step
+Publication has a 45-minute job limit. Source collection has a fifteen-minute step
 limit; exceeding it fails the run and leaves the live catalog intact, rather than
 claiming fresh coverage. Translation dependency installation is limited to two
 minutes and may fail without stopping publication. Translation has its own bounded
-fallback below, plus a nine-minute step limit. Deployment has an eleven-minute
-step limit and still makes only one creation request. These step limits total 37
+fallback below, plus a nine-minute step limit. Deployment has a sixteen-minute
+step limit and still makes only one creation request. These step limits total 42
 minutes, leaving three minutes for setup, cache operations, export and upload.
-A publish job started at 04:05 is bounded to 04:45. Its preceding due gate,
+A publish job started at 04:05 is bounded to 04:50. Its preceding due gate,
 discovery recovery and verification can add up to eight minutes before that job;
 provider queue delays can add more. Private imports must use their bounded
 deferred check when that public revision is still pending. The December 2 push
@@ -174,7 +174,7 @@ this single observation is not an unattended reliability guarantee.
 Pages deployment uses the upload action's artifact ID and verifies its exact run,
 attempt, commit and name through the run-scoped REST artifact list. It then makes
 one OIDC-authenticated Pages deployment request and polls that deployment for up
-to ten minutes. Automatic request retries are disabled. A missing artifact fails
+to fifteen minutes, including signed-out verification. Automatic request retries are disabled. A missing artifact fails
 before creation; an ambiguous creation response or timeout requires reconciliation
 before another deployment. This avoids the separate Twirp artifact index lookup
 that failed after a successful upload. The implementation follows the official
@@ -471,7 +471,7 @@ metadata object with its existing repository permission; no source branch moves,
 no event records are committed, and the publisher keeps read-only contents access.
 This avoids reusing a Pages build identifier when successive clock events share
 one source commit. The publisher validates that identity before its single Pages
-creation request. Within the existing ten-minute deadline it then checks the
+creation request. Within the fifteen-minute deadline it then checks the
 receipt and every manifest hash, signed out, on both public domains. An old served
 catalog fails publication rather than becoming a successful delivery receipt.
 Neither polling nor a stale destination causes another deployment request.
@@ -533,3 +533,22 @@ account. Generic navigation icons require a link back to the approved website.
 Account ownership, the original post link, event details and cancellations are
 checked again before publication. Unavailable, unconfirmed and deferred reads
 are counted separately. A page read alone never verifies an event.
+
+## Reading controls and saved-mosque events
+
+The combined header offers a local large-type toggle. The existing bookmark from
+Mosques enables My mosque under Choose area. Only a public state file is needed
+for a state bookmark. Validate its index, digest and current identity before
+showing results. A missing or expired match must not widen to a different
+community. Keep national gatherings separate. This weekend uses the venue's
+Friday through Sunday dates. The Share action passes the published occurrence
+and its original source to the device share sheet, with a copy fallback. It
+does not include the user's location or saved preferences.
+
+The optional map reader includes the full campus matching radius and can
+recognize exact published names even without a mosque keyword. Shared listing
+hosts are leads only. The account rotation visits every possible start for a
+stable list, even when only one check fits. Existing access, evidence, expiry
+and exclusion rules remain in force. A state directory may include active
+approved organizers outside the central list with a unique current directory
+match on name and official site. Directory-only streets remain unpublished.

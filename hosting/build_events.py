@@ -9,7 +9,7 @@ ASSETS = ('app.js', 'filters.js', 'location.js', 'i18n.js', 'style.css',
           'favicon.png', 'apple-touch-icon.png')
 
 
-NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css">'
+NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css?v=dec13b"><script defer src="/events-assets/reading.js"></script>'
 
 
 LANGUAGE_NAMES = {
@@ -36,6 +36,7 @@ def masthead(nav, lang='en', dynamic=False):
     return (
         '<header class="site-header"><div class="site-bar">'
         f'<a class="site-brand" href="{home}"><span aria-hidden="true">✵</span><bdi>UmmahNear</bdi></a>'
+        '<button id="reading-size" type="button" aria-pressed="false" hidden dir="ltr"><span>A</span>A</button>'
         f'<label class="site-language"><span{translate}>{label}</span><select id="language">{options}</select></label>'
         f'</div>{nav}</header>'
     )
@@ -105,6 +106,7 @@ def build(destination):
         for attr in ('href', 'src'):
             html = html.replace(f'{attr}="{name}?', f'{attr}="/events-assets/{name}?')
             html = html.replace(f'{attr}="/{name}"', f'{attr}="/events-assets/{name}"')
+    copyfile(Path(__file__).with_name('reading.js'), assets / 'reading.js')
     copyfile(Path(__file__).with_name('calendar.js'), assets / 'calendar.js')
     html = html.replace('<script src="/events-assets/app.js', '<script src="/events-assets/calendar.js"></script>\n<script src="/events-assets/app.js')
     copyfile(Path(__file__).with_name('section-nav.css'), assets / 'section-nav.css')

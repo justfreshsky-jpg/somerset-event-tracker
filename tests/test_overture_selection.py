@@ -1,0 +1,74 @@
+import json
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+import overture_places as places
+import public_indexes
+from website_leads import website_leads
+
+
+PROFILE = dict(candidate_id='one', name='Valley Community Centre (VCC)', address='12 Main Street',
+               coords=[66, -150], state='AK', official_url=None)
+
+
+def sample_at(lat, lon, name='Valley Community Center'):
+    """One synthetic, single-point Parquet row group. No network or optional wheels."""
+    row = dict(id='12345678-1234-1234-1234-123456789abc', bbox=dict(xmin=lon, ymin=lat),
+               operating_status='open', websites=['https://example.org/'],
+               addresses=[dict(country='US', region='AK', freeform='12 Main St')])
+    group = Mock(num_rows=1)
+    group.column.side_effect = [SimpleNamespace(statistics=SimpleNamespace(
+        min=value, max=value, has_min_max=True)) for value in (lon, lat)]
+    parquet = Mock()
+    file = parquet.ParquetFile.return_value
+    file.schema.column.side_effect = [SimpleNamespace(path=key) for key in ('bbox.xmin', 'bbox.ymin')]
+    file.metadata.num_columns = 2
+    file.metadata.num_row_groups = 1
+    file.metadata.row_group.return_value = group
+    labels, data = Mock(), Mock()
+    labels.to_pylist.return_value = [dict(names=dict(primary=name))]
+    data.slice.return_value.to_pylist.return_value = [row]
+    file.read_row_group.side_effect = [labels, data]
+    modules = {'pyarrow': SimpleNamespace(parquet=parquet), 'pyarrow.parquet': parquet}
+    with patch.dict('sys.modules', modules), patch.object(places, 'files', return_value=[object()]):
+        return list(places.sample([PROFILE], 1, object()))
+
+
+class OvertureSelection(TestCase):
+    def test_full_campus_range_still_needs_both_name_and_street(self):
+        for lat, lon in [(66.003, -150), (66, -150.007)]:
+            with self.subTest(lat=lat, lon=lon):
+                lead, = sample_at(lat, lon)
+                self.assertEqual(website_leads([PROFILE], [lead])['one']['url'], 'https://example.org/')
+                for change in [dict(address=''), dict(address='13 Main St'), dict(state='WA')]:
+                    self.assertEqual(website_leads([PROFILE], [dict(lead, **change)]), {})
+        self.assertEqual(sample_at(66.004, -150), [])
+        self.assertEqual(sample_at(66, -150.008), [])
+        # A rectangular group overlap cannot bypass the actual radial limit.
+        self.assertEqual(website_leads([PROFILE], sample_at(66.003, -150.007)), {})
+
+    def test_aliases_do_not_nominate_another_tenant_or_override_conflicts(self):
+        other = dict(PROFILE, candidate_id='two', name='Another Center')
+        lead, = sample_at(66, -150)
+        self.assertEqual(set(website_leads([PROFILE, other], [lead])), {'one'})
+        conflict = dict(lead, official_url='https://other.org/')
+        self.assertEqual(website_leads([PROFILE], [lead, conflict]), {'one': None})
+        for name in ('Valley Community', 'VCC', 'Valley Community Center Pharmacy', None):
+            self.assertEqual(sample_at(66, -150, name), [])
+        # Keep the existing keyword and exact nearby street route.
+        self.assertIn('one', website_leads([PROFILE], sample_at(66, -150, 'Another Masjid')))
+
+    def test_only_unresolved_public_identity_fields_reach_isolated_reader(self):
+        batch = [PROFILE, dict(PROFILE, coords=None), dict(PROFILE, official_url='https://known.org/')]
+        with patch.dict('os.environ', RUNNER_TEMP='/runner'), patch.object(public_indexes.Path, 'is_dir',
+                return_value=True), patch.object(public_indexes.subprocess, 'run') as run:
+            run.return_value.stdout = b'[]'
+            self.assertEqual(public_indexes.overture(batch), [])
+            args = run.call_args.kwargs
+            self.assertEqual(json.loads(args['input']), [
+                {key: PROFILE[key] for key in ('candidate_id', 'coords', 'name')}])
+            self.assertEqual(args['env'], {'PYTHONPATH': '/runner/overture-reader'})
+            self.assertEqual(args['timeout'], 120)
+            self.assertEqual(public_indexes.overture(batch[1:]), [])
+            run.assert_called_once()

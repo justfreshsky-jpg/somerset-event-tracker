@@ -167,12 +167,52 @@ def enrich(events, roster, rows, lookup=census):
     return len(recovered)
 
 
+def state_only_mosques(profiles, roster, rows, now):
+    """Show active local grants outside the central roster with verified directory identity.
+
+    This does not authorize another event source or infer a venue for any event.
+    Keep the street blank when only a directory supplies it.
+    """
+    from mosque_affiliations import approved
+    from organizer_exclusions import excluded
+    from mosque_sources import SOURCES
+    from listing_sources import LISTINGS
+    from website_leads import identity_names
+    reserved = {m['id'] for m in roster}  # Includes retired directory links.
+    labels = {s['id']: s['name'] for s in SOURCES + LISTINGS}
+    result = []
+    for profile in profiles:
+        if profile.get('_directory_profile') or not approved(profile, now):
+            continue
+        ids = {profile['id'], *profile.get('source_ids', [])}
+        if ids & reserved or not ids.intersection(labels):
+            continue
+        names = identity_names(profile['name'])
+        for key in ids.intersection(labels):
+            names.update(identity_names(labels[key]))
+        sites = [row for row in rows if host(row.get('official_url')) == profile['official_host']]
+        if len(sites) != 1:
+            continue
+        row = sites[0]
+        if (row['state'] != 'NJ' or not row['city'] or not street(row['address']) or
+                not names.intersection(identity_names(row['name'])) or
+                excluded({'organizer':row['name'], 'source_url':row['official_url']})):
+            continue
+        result.append(dict(id=profile['id'], name=profile['name'], city=row['city'], state=row['state'],
+                           url=profile.get('identity_url') or 'https://' + profile['official_host'] + '/',
+                           address='', expires_at=profile['expires_at']))
+    return result
+
+
 def apply(catalog, now):
     if not os.environ.get('GITHUB_TOKEN'):
         return
     try:
         rows = directory(now)
         if rows:
+            from central_mosques import MOSQUES
+            from mosque_affiliations import REGISTRY
+            catalog['state_directory'].extend(state_only_mosques(REGISTRY['mosques'], MOSQUES, rows, now))
             count = enrich(catalog['events'], catalog['state_directory'], rows)
             print(f'Additional public venues located: {count}')
     except Exception:

@@ -258,7 +258,12 @@ def social_websites(candidates, accounts, leads, now, deadline, read_account, re
     counts = Counter(profiles=len({key for key, _ in rows}), accounts=len(rows))
     sites = defaultdict(set)
     if rows:
-        offset = (now.date().toordinal()*37) % len(rows)
+        # Every account must reach the front even if we only have time for
+        # one read. A fixed step of 37 skips most starts for 37, 74, ... rows.
+        stride = min(37, len(rows))
+        while math.gcd(stride, len(rows)) != 1:
+            stride -= 1
+        offset = now.date().toordinal() * stride % len(rows)
         rows = rows[offset:] + rows[:offset]
     for index, (key, owner) in enumerate(rows):
         if time.monotonic()+60 >= deadline:

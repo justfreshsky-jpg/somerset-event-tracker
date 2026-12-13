@@ -99,3 +99,17 @@ class WiderCoverage(TestCase):
         profile['_approval_hold'] = True
         venues.attach_campuses([profile],rows,NOW)
         self.assertNotIn('_campuses',profile)
+
+class StateOnlyMosques(TestCase):
+    def test_current_grant_and_single_directory_match_required(self):
+        profile = dict(grant(), id='independent', source_ids=['icmc-listings'], _directory_profile=False)
+        def entries(rows, current=profile, roster=()):
+            return venues.state_only_mosques([current], roster, rows, NOW)
+        item, = entries([BASE])
+        self.assertEqual(item['id'], 'independent')
+        self.assertEqual(item['address'], '')
+        self.assertEqual(entries([BASE, CAMPUS]), [])
+        self.assertEqual(entries([BASE], dict(profile, _approval_hold=True)), [])
+        self.assertEqual(entries([BASE], roster=[{'id':'icmc-listings','directory_link_retired':True}]), [])
+        for invalid in (dict(name='Elsewhere'), dict(state='TX'),dict(official_url='https://others.org/')):
+            self.assertEqual(entries([dict(BASE,**invalid)]),[])

@@ -71,6 +71,10 @@ def parse_listing(body, source_id, url, now):
                 raise ValueError('Public event venue needs review')
         if source_id == 'icmc-listings' and item.get('organizer', {}).get('name') != 'Islamic Center of Morris County':
             raise ValueError('Public event organizer changed')
+        # Approved mosque programs belong to local venue browsing. Labeling
+        # them regional routed them to the non-mosque publication gate.
+        if source_id == 'icmc-listings':
+            kind = 'local'
         if source_id == 'mcnj-community':
             if 'Sundays after Maghrib at MCNJ' not in item.get('description', '') or '15 S 2nd St' not in venue:
                 raise ValueError('MCNJ program changed')

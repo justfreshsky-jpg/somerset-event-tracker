@@ -683,6 +683,9 @@ try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', '
 Object.assign(Turkish, {'Add to calendar':'Takvime ekle', 'Save date to calendar':'Tarihi takvime kaydet', Prayer:'Namaz', Mosques:'Camiler'});
 Object.assign(Arabic, {'Add to calendar':'أضف إلى التقويم', 'Save date to calendar':'احفظ التاريخ في التقويم', Prayer:'الصلاة', Mosques:'المساجد'});
 Object.assign(Urdu, {'Add to calendar':'کیلنڈر میں شامل کریں', 'Save date to calendar':'تاریخ کیلنڈر میں محفوظ کریں', Prayer:'نماز', Mosques:'مساجد'});
+Object.assign(Turkish, {'My mosque':'Camim','This weekend':'Bu hafta sonu','Share':'Paylaş','Copy invitation':'Daveti kopyala','Copied':'Kopyalandı','Saved mosque unavailable':'Kayıtlı cami şu anda bulunamadı','Loading mosque…':'Cami yükleniyor…'});
+Object.assign(Arabic, {'My mosque':'مسجدي','This weekend':'عطلة نهاية الأسبوع','Share':'مشاركة','Copy invitation':'نسخ الدعوة','Copied':'تم النسخ','Saved mosque unavailable':'المسجد المحفوظ غير متاح','Loading mosque…':'جارٍ تحميل المسجد…'});
+Object.assign(Urdu, {'My mosque':'میری مسجد','This weekend':'اس ہفتے کا اختتام','Share':'شیئر کریں','Copy invitation':'دعوت نقل کریں','Copied':'نقل ہو گیا','Saved mosque unavailable':'محفوظ مسجد دستیاب نہیں','Loading mosque…':'مسجد لوڈ ہو رہی ہے…'});
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
 const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory', ur: 'ur-PK-u-ca-gregory'}[language]);
 const originalText = new Map();

@@ -1,16 +1,20 @@
 """Optional rotating public Overture Places sample. Run isolated without GitHub credentials."""
+from collections import defaultdict
 from datetime import datetime, timezone
 import io
 import json
+import math
 import re
 import time
 from urllib.request import Request, build_opener
 
 from source_policy import RejectRedirect
+from website_leads import identity_names
 
 STAC = 'https://stac.overturemaps.org/'
 AWS = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/'
 LIMIT = 128_000_000
+KEYWORD = re.compile(r'\b(masjid|mosque|islamic|muslim|musalla|masjed)\b', re.I)
 
 
 class Budget:
@@ -88,9 +92,38 @@ def postal_address(row):
     return next(iter(addresses)) if len(addresses) == 1 else ('', '')
 
 
-def sample(points, day, budget):
+def profile_bounds(profile):
+    # Enclose the full 350 m campus radius used by website_leads. The final
+    # distance, street, name, state and conflict checks still run there.
+    lat, lon = profile['coords']
+    dy = 350 / 111320
+    dx = dy / math.cos(math.radians(lat))
+    return lon - dx, lat - dy, lon + dx, lat + dy
+
+
+def selected_labels(labels, profiles):
+    aliases = defaultdict(set)
+    for profile in profiles:
+        for alias in identity_names(profile['name']):
+            aliases[alias].add(profile['candidate_id'])
+    for j, row in enumerate(labels):
+        name = (row.get('names') or {}).get('primary')
+        if not name:
+            continue
+        if KEYWORD.search(name):
+            yield j, None
+            continue
+        # A place without a mosque keyword is only a lead for its matching
+        # profile. A different tenant at the same street cannot inherit it.
+        matches = {key for alias in identity_names(name) for key in aliases.get(alias, ())}
+        if matches:
+            yield j, sorted(matches)
+
+
+def sample(profiles, day, budget):
     """Rotate US row groups touching unresolved public profiles. No coordinates in requests."""
     import pyarrow.parquet as pq
+    windows = [(profile_bounds(profile), profile) for profile in profiles]
     groups = []
     for f in files(budget):
         p = pq.ParquetFile(f, pre_buffer=False)
@@ -101,22 +134,23 @@ def sample(points, day, budget):
                 continue
             x = group.column(columns['bbox.xmin']).statistics
             y = group.column(columns['bbox.ymin']).statistics
-            if x and y and x.has_min_max and y.has_min_max and any(
-                    x.min-.005 <= lon <= x.max+.005 and y.min-.002 <= lat <= y.max+.002
-                    for lat,lon in points):
-                groups.append((p,i))
+            if x and y and x.has_min_max and y.has_min_max:
+                west, south, east, north = x.min, y.min, x.max, y.max
+                nearby = [profile for (w, s, e, n), profile in windows
+                          if w <= east and e >= west and s <= north and n >= south]
+                if nearby:
+                    groups.append((p, i, nearby))
     if not groups:
         return
     for offset in range(min(36,len(groups))):
-        p,i = groups[(day * 17 + offset) % len(groups)]
+        p, i, nearby = groups[(day * 17 + offset) % len(groups)]
         labels = p.read_row_group(i,columns=['names.primary'],use_threads=False).to_pylist()
-        indices = [j for j,r in enumerate(labels) if re.search(
-            r'\b(masjid|mosque|islamic|muslim|musalla|masjed)\b', (r.get('names') or {}).get('primary') or '',re.I)]
+        indices = list(selected_labels(labels, nearby))
         if not indices:
             continue
         data = p.read_row_group(i, columns=['id','websites','bbox','operating_status','addresses.list.element.freeform',
                                           'addresses.list.element.region','addresses.list.element.country'],use_threads=False)
-        for j in indices:
+        for j, matches in indices:
             row = data.slice(j,1).to_pylist()[0]
             if row['operating_status'] == 'permanently_closed' or not row['websites']:
                 continue
@@ -125,18 +159,23 @@ def sample(points, day, budget):
             point = row['bbox']
             address, state = postal_address(row)
             for site in row['websites'][:5]:
-                yield dict(name=labels[j]['names']['primary'],official_url=site,
-                           address=address,state=state,
-                           coords=[point['ymin'],point['xmin']],
-                           directory_url='https://explore.overturemaps.org/?id='+row['id'])
+                place = dict(name=labels[j]['names']['primary'], official_url=site,
+                             address=address, state=state,
+                             coords=[point['ymin'], point['xmin']],
+                             directory_url='https://explore.overturemaps.org/?id='+row['id'])
+                if matches is None:
+                    yield place
+                else:
+                    for key in matches:
+                        yield dict(place, candidate_id=key)
 
 
 if __name__ == '__main__':
     import sys
-    points = json.load(sys.stdin)
+    profiles = json.load(sys.stdin)
     results = []
     try:
-        for record in sample(points,datetime.now(timezone.utc).date().toordinal(),Budget()):
+        for record in sample(profiles,datetime.now(timezone.utc).date().toordinal(),Budget()):
             results.append(record)
             if len(results) >= 2000:
                 break

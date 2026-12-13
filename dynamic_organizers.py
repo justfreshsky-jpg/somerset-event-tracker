@@ -31,8 +31,7 @@ def validate(values, existing, now):
         from organizer_exclusions import excluded
         if excluded({'organizer': value['name'], 'source_url': 'https://' + host + '/'}):
             raise ValueError('Organizer is outside the approved publication scope')
-        if any(host == h or host.endswith('.' + h) for h in ('facebook.com', 'instagram.com', 'google.com',
-               'eventbrite.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com', 'ummahx.org', 'ummahapp.io')):
+        if d.shared_host(host):
             raise ValueError('An official mosque website is required')
         for field, limit in [('name', 160), ('address', 240), ('city', 100)]:
             d.text(value[field], limit)

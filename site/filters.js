@@ -25,6 +25,13 @@
     return 'mailto:corrections@ummahnear.com?subject='+encodeURIComponent('Event correction: '+event.title)+'&body='+encodeURIComponent('Public event: '+event.title+'\nDate: '+event.start+'\nSource: '+event.url+'\n\nWhat needs correcting?\nPlease include an official source link. Do not include private family or school information.');
   }
 
+  // Older directory bookmarks use the source ID. Join only reviewed keys,
+  // never similar names or locations. Keep existing bookmarks usable.
+  function savedOrganizer(id) {
+    const aliases = {'mcgp-events':'mcgp', 'mcnj-website':'mcnj', 'alwali-events':'alwali'};
+    return Object.hasOwn(aliases,id) ? aliases[id] : id;
+  }
+
   function visibleEvents(events, sources, options) {
     const {mode, now = new Date()} = options;
     const nearby = options.area === 'nearby' && ['central','jummah'].includes(mode);
@@ -32,11 +39,16 @@
     const query = searchText(options.query).trim();
     const days = Number(options.days);
     const byId = new Map(sources.map(source => [source.id, source]));
+    const localDates = new Map();
+    const selected = options.area === 'saved' && ['central','jummah'].includes(mode);
     return events.filter(event => {
-      const today = new Intl.DateTimeFormat('en-CA', {
+      if (!localDates.has(event.tz)) localDates.set(event.tz, new Intl.DateTimeFormat('en-CA', {
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(now);
-      if (nearby && event.kind !== 'online') {
+      }).format(now));
+      const today = localDates.get(event.tz);
+      if (selected) {
+        if (!options.savedId || event.organizer_id !== savedOrganizer(options.savedId) || !['local','online','jummah'].includes(event.kind)) return false;
+      } else if (nearby && event.kind !== 'online') {
         if (!location || !location.validCoords(options.center) || location.miles(options.center,event.coords) > location.radius(options.radius) + 1e-9) return false;
       } else if (!relevant(event)) return false;
       if (options.format === 'online' && event.kind !== 'online' || options.format === 'in-person' && event.kind === 'online') return false;
@@ -44,6 +56,14 @@
       if (query && !query.split(/\s+/).every(word=>haystack.includes(word))) return false;
       if (options.town && options.town !== 'all' && event.city !== options.town) return false;
       if (options.audience && options.audience !== 'all' && !audiences(event).includes(options.audience)) return false;
+      if (options.days === 'weekend') {
+        // Friday through Sunday, inclusive, using each venue's local date.
+        const sunday = new Date(today + 'T12:00:00Z');
+        sunday.setUTCDate(sunday.getUTCDate() + (7 - sunday.getUTCDay()) % 7);
+        if (event.start > sunday.toISOString().slice(0,10)) return false;
+        sunday.setUTCDate(sunday.getUTCDate() - 2);
+        if (event.end < sunday.toISOString().slice(0,10)) return false;
+      }
       if ([1, 7, 30].includes(days)) {
         const last = new Date(today + 'T12:00:00Z');
         last.setUTCDate(last.getUTCDate() + days - 1);
@@ -63,7 +83,7 @@
       if (mode === 'national') return ['regional', 'national'].includes(event.kind);
       if (mode === 'all') return true;
       if (event.kind === 'online') return mode === 'central';
-      return nearby || (isCentral(event) && !['regional', 'national'].includes(event.kind));
+      return selected || nearby || (isCentral(event) && !['regional', 'national'].includes(event.kind));
     }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
 
@@ -95,7 +115,7 @@
     return [...groups.values()];
   }
 
-  const api = {isCentral, relevant, ageHours, visibleEvents, organizerKey, eventTypes, typeRules, groupPrograms, searchText, audiences, audienceRules, scheduleKind, correctionUrl};
+  const api = {savedOrganizer, isCentral, relevant, ageHours, visibleEvents, organizerKey, eventTypes, typeRules, groupPrograms, searchText, audiences, audienceRules, scheduleKind, correctionUrl};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tracker = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

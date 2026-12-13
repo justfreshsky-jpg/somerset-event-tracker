@@ -2,6 +2,8 @@
 const {readFileSync} = require('node:fs');
 const {createHash} = require('node:crypto');
 const PUBLIC_ORIGINS = ['https://ummahnear.com', 'https://events.ummahnear.com'];
+const DELIVERY_MS = 15 * 60_000;
+const POLL_MS = 5_000;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
 // Use the upload action's ID, avoiding deploy-pages' separate Twirp artifact index.
@@ -9,6 +11,8 @@ const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 module.exports = async function deployPages({github, core, context, artifactId, attempt, buildVersion,
   sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), now = Date.now,
   publication = loadPublication(), verify = verifyPublication}) {
+  // Reserve the last 30 seconds of the 16-minute step even if artifact lookup is slow.
+  const stepDeadline = now() + 16 * 60_000 - 30_000;
   const id = Number(artifactId), runId = context.runId;
   if (!/^[1-9]\d*$/.test(String(artifactId)) || !Number.isSafeInteger(id) ||
       !/^[1-9]\d*$/.test(String(attempt)) || !Number.isSafeInteger(runId) || runId <= 0 ||
@@ -73,17 +77,20 @@ module.exports = async function deployPages({github, core, context, artifactId, 
   }
   const primary = new URL(deployment.page_url.startsWith('https://') ? deployment.page_url : 'https://' + deployment.page_url).origin;
   publication = {...publication, origins: [...new Set([primary, 'https://ummahnear.com', 'https://gatherings.live'])]};
-  const deadline = now() + 600000;
-  for (let check = 0; check < 120 && now() < deadline; check++) {
+  // Pages sync and signed-out byte checks share one budget after the single POST.
+  const deadline = Math.min(stepDeadline, now() + DELIVERY_MS);
+  for (let check = 0; check < DELIVERY_MS / POLL_MS && now() < deadline; check++) {
     const result = await request('GET /repos/{owner}/{repo}/pages/deployments/{deployment_id}',
       {deployment_id: deployment.id}, 'Pages status unavailable; reconcile the deployment before any retry.', true);
     if (result?.status === 'succeed') {
       // API success alone is not delivery. Only read while waiting; never redeploy.
-      if (await verify(publication, undefined, Date.now() + Math.min(60000, deadline - now()))) {
+      const remaining = deadline - now();
+      if (remaining <= 0) break;
+      if (await verify(publication, undefined, Date.now() + Math.min(60000, remaining)) && now() < deadline) {
         core.setOutput('page_url', primary + '/');
         return;
       }
-      await sleep(15000);
+      await sleep(Math.max(0, Math.min(15000, deadline - now())));
       continue;
     }
     if (['deployment_failed', 'deployment_perms_error', 'deployment_content_failed',
@@ -93,7 +100,7 @@ module.exports = async function deployPages({github, core, context, artifactId, 
     if (typeof result?.status !== 'string' || !/^[a-z_]{1,64}$/.test(result.status)) {
       throw new Error('Invalid Pages status response; reconcile the deployment before any retry.');
     }
-    await sleep(5000);
+    await sleep(Math.max(0, Math.min(POLL_MS, deadline - now())));
   }
   throw new Error('Pages status or served-content verification timed out; reconcile the deployment before any retry.');
 };

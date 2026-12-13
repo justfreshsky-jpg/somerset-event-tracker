@@ -76,8 +76,7 @@ def website(value):
     try:
         value = d.canonical_url(value)
         host = urlsplit(value).hostname.removeprefix('www.')
-        if any(host == h or host.endswith('.' + h) for h in
-               ('facebook.com', 'instagram.com', 'google.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com', 'x.com', 'twitter.com', 'bsky.app')):
+        if d.shared_host(host):
             return None
         return value
     except (ValueError, AttributeError):

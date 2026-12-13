@@ -64,6 +64,19 @@ def validate_public_url(value):
     return value
 
 
+# A directory or multi-tenant listing is a lead, never an organizer identity.
+SHARED_HOSTS = frozenset("""
+facebook.com instagram.com google.com googleusercontent.com googleapis.com
+microsoft.com live.com office.com sharepoint.com githubusercontent.com github.com
+prayersconnect.com zabihah.com youtube.com x.com twitter.com bsky.app eventbrite.com
+linktr.ee ummahx.org ummahapp.io
+""".split())
+
+
+def shared_host(host):
+    return any(host == domain or host.endswith('.' + domain) for domain in SHARED_HOSTS)
+
+
 def canonical_url(value):
     parsed = urlsplit(validate_public_url(value))
     query = sorted((k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)

@@ -29,6 +29,7 @@ class ListingTests(unittest.TestCase):
             rows = fetch_listing('icmc-listings', NOW, read)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['url'], new)
+        self.assertEqual(rows[0]['kind'], 'local')
         self.assertIn(new, seen)
 
     def test_timezone_venue_and_public_fields(self):

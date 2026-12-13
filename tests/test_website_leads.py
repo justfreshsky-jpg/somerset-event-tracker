@@ -70,3 +70,22 @@ class WebsiteLeads(unittest.TestCase):
             output(b'{"results":{"bindings":[]},"meta":{"result-size-total":5}}')
             with self.assertRaisesRegex(ValueError,'incomplete'):
                 sources.bindings(sources.OSM_URL,'fixture')
+
+class FairWebsiteReview(unittest.TestCase):
+    def test_each_account_can_be_first_even_with_a_short_window(self):
+        from datetime import date, timedelta, datetime
+        for size in (1,37,74,211):
+            candidates = [dict(candidate_id=str(i), name='Example', official_url=None) for i in range(size)]
+            accounts = {str(i): ['https://www.facebook.com/community'+str(i)] for i in range(size)}
+            seen = set()
+            for day in range(size):
+                now = datetime.combine(date(2026,1,1)+timedelta(days=day), datetime.min.time())
+                with patch.object(sources.time, 'monotonic', side_effect=[0,1,100]):
+                    sources.social_websites(candidates, accounts, {}, now, 90, lambda x:seen.add(x) or '', None)
+            self.assertEqual(len(seen), size)
+
+    def test_third_party_listing_never_suppresses_independent_lookup(self):
+        from directory_discovery import website
+        for domain in ['eventbrite.com', 'ummahx.org', 'ummahapp.io', 'linktr.ee']:
+            self.assertIsNone(website('https://www.'+domain+'/directory'))
+            self.assertEqual(website('https://'+domain+'.example.org/'), 'https://'+domain+'.example.org/')
