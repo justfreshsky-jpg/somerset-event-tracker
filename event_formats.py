@@ -164,7 +164,15 @@ def normalize_location(event, profile):
     # "12 Main" in "112 Main" must never place an event at the approved mosque.
     supplied = norm(address)
     name = norm(profile.get('name', ''))
-    if name and supplied.startswith(name + ' '):
+    label, comma, remainder = address.partition(',')
+    # Calendars often prefix the full postal address with a hall name or
+    # acronym. Strip one non-address label only. The complete street, town,
+    # state and any supplied ZIP must still pass the same comparison below.
+    if (comma and re.fullmatch(r"[^\W\d_](?:[^\W\d_]|[ .()'’&-]){0,95}", label.strip())
+            and not re.search(r'\b(?:not|except|instead|moved|formerly|or|online|virtual|zoom|cancelled|canceled)\b', label, re.I)
+            and remainder.strip()[:1].isdigit()):
+        supplied = norm(remainder)
+    elif name and supplied.startswith(name + ' '):
         supplied = supplied[len(name)+1:]
     base = norm(street + ' ' + profile['city'])
     for region in (profile['state'], STATES[profile['state']]):
