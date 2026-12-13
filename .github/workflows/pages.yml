@@ -47,7 +47,10 @@ jobs:
         if: needs.due.outputs.directory == 'true'
         timeout-minutes: 1
         continue-on-error: true
-        run: python3 -m pip install --disable-pip-version-check --no-deps --only-binary=:all: --require-hashes -r overture-requirements.txt --target "$RUNNER_TEMP/overture-reader"
+        run: >-
+          python3 -m pip install --disable-pip-version-check --no-deps
+          --only-binary=:all: --require-hashes -r overture-requirements.txt
+          --target "$RUNNER_TEMP/overture-reader"
       - name: Discover additional mosque sources within the free daily budget
         run: python3 directory_discovery.py
         env:
