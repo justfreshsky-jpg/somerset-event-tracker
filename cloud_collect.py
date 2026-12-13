@@ -286,6 +286,24 @@ def scan(seed, deadline, defer=None):
     rules = {}
     sitemap_urls = []
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
+    import official_social as social
+    if allowed_host in social.HOSTS:
+        # Count one mandatory read, without treating platform navigation as
+        # an organizer's website. Only DailyPosts may expand this account.
+        from cloud_discovery import read_social
+        from mosque_affiliations import REGISTRY, approved
+        grants = [p for p in REGISTRY['mosques'] if social.granted_account(p) == seed and approved(p)]
+        if len(grants) != 1:
+            raise ValueError('Official account approval required')
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Discovery deadline')
+        body = read_social(seed)
+        if not body.strip() or social.gated(body):
+            raise ValueError('Access blocked')
+        if not social.confirmed_account(seed, body, grants[0]):
+            raise ValueError('Account identity changed')
+        return [{'source_url': seed, 'url': seed}]
+
     def get(url, robots=False, redirects=0):
         d.validate_public_url(url)
         if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
@@ -493,6 +511,8 @@ def source_gap(error, seed):
         code = 'network_unavailable'
     elif isinstance(error, ValueError):
         code = {'Access blocked': 'access_blocked',
+                'Organizer disallows automated access': 'access_blocked',
+                'Account identity changed': 'source_changed',
                 'Unreadable robots policy': 'robots_unreadable',
                 'Discovery page too large': 'size_limit',
                 'Unexpected organizer redirect': 'redirect_rejected',

@@ -105,6 +105,21 @@ and point back to the same account. The batch carries aggregate lookup counts,
 the site lead and its original directory reference. Raw account handles are
 discarded. A lead cannot approve an organizer, verify a post or renew an event.
 
+When a profile has no website, the collector can also match two independently
+maintained directory records. It requires one unambiguous full name, numbered
+street, city, state and locations within 120 metres. A known copy of the first
+directory or a duplicate of the second cannot corroborate it. The signed-out
+account must identify the same organization and location. The intake contains
+the second directory reference, an account digest and a match flag. Contradictory
+accounts are held. Website evidence takes priority.
+
+Only a current approval for one exact account can make it a required daily
+source. Approving that account grants no other profile on the platform. A
+blocked read never renews an event. A new post needs its original permalink,
+confirmed author and a second read before publication. The local catalog
+carries the exact public account on these approvals so consumers can enforce
+holds separately for each organizer.
+
 ## Daily coverage and supplemental sources
 
 An approved identity contributes its reviewed official source each day. Exact

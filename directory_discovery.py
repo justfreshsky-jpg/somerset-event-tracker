@@ -182,7 +182,7 @@ def prayers_profile(raw, url, now, social=None):
                official_url=website(value.get('website')), tz=tz)
 
 
-def east_coast_index(raw, now):
+def east_coast_index(raw, now, social=None):
     if len(raw) > MAX_BYTES:
         raise ValueError('Directory download too large')
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -198,6 +198,14 @@ def east_coast_index(raw, now):
         url = d.canonical_url(value['url'])
         if urlsplit(url).hostname != 'eastcoastmuslim.com' or state_code(value.get('state')) == '':
             continue
+        # This separately maintained layer includes OSM data. Never count the
+        # same place twice or accept attribution back to the original profile.
+        if social is not None:
+            origin = ' '.join(str(value.get(key, '')) for key in ('source', 'sources', 'source_url', 'attribution'))
+            if url in social or re.search(r'prayers[\s_-]*connect', origin, re.I):
+                social[url] = None
+            else:
+                social[url] = profile_accounts(value)
         rows.append(row(url, now, name=short(value.get('name'), 160), address=short(value.get('street'), 240),
             city=short(value.get('city'), 100), state=state_code(value.get('state')),
             coords=coordinates(value.get('lat'), value.get('lng')), official_url=website(value.get('website')),
@@ -280,10 +288,10 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     from cloud_collect import source_gap
     deadline = time.monotonic() + budget
     fetch = fetch or reader(deadline)
-    indexes = []
+    indexes, east_accounts = [], {}
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
         raw = fetch(source['url'])
-        rows = parser(raw, now)
+        rows = parser(raw, now, east_accounts) if parser is east_coast_index else parser(raw, now)
         indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
     rows = sorted((r for _, values in indexes for r in values), key=lambda r:
                   (PRIORITY_STATES.index(r['state']) if r['state'] in PRIORITY_STATES else len(PRIORITY_STATES), r['state'], r['directory_url']))
@@ -320,7 +328,9 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     batch = [candidate for candidate, _, _, _ in results if candidate is not None]
     exclusions = Counter(kind for _, kind, _, _ in results if kind)
     failures = Counter(reason for _, _, reason, _ in results if reason)
-    places = list(indexes[1][1])
+    # East Coast IDs identify their own directory rows. Only targeted lookup
+    # providers bind a lead to a specific Prayers Connect candidate ID.
+    places = [{k: v for k, v in place.items() if k != 'candidate_id'} for place in indexes[1][1]]
     source_status = {}
     missing_sites = any(not r['official_url'] for r in batch)
     for name, lookup in [('wikidata', supplemental), *extra_sources]:
@@ -350,14 +360,18 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException):
                 source_status[name] = 'unavailable'
     leads = website_leads(batch, places)
-    social_counts = {}
+    social_counts, social_leads = {}, {}
     if social_readers and accounts:
-        from website_leads import social_websites
-        social_counts = social_websites(batch, accounts, leads, now, min(deadline-30, time.monotonic()+480), *social_readers)
+        from website_leads import social_references, social_websites
+        references = {key: (url, east_accounts[url]) for key, url in social_references(batch, indexes[1][1]).items()
+                      if east_accounts.get(url) is not None}
+        social_counts = social_websites(batch, accounts, leads, now, min(deadline-30, time.monotonic()+480),
+                                        *social_readers, references=references, social_leads=social_leads)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
-            'social_counts': social_counts, 'website_leads': leads, 'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
+            'social_counts': social_counts, 'social_leads': social_leads, 'website_leads': leads,
+            'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -415,6 +429,21 @@ def inventory_files(result, now):
     batch = {'checked_at': stamp(now), 'candidates': candidates}
     if result.get('website_leads'):
         batch['website_leads'] = result['website_leads']
+    if result.get('social_leads'):
+        from website_leads import social_references
+        # Do not serialize handles, free text or social content, including
+        # unexpected fields arriving from the bounded collection subprocess.
+        references = social_references(candidates, result['rows'])
+        for key, lead in result['social_leads'].items():
+            if key not in references or key in result.get('website_leads', {}):
+                raise ValueError('Unbound social account evidence')
+            if lead is None:
+                continue  # Explicit account conflict; never an approval.
+            if (not isinstance(lead, dict) or set(lead) != {'reference', 'account_sha256', 'same_account'}
+                    or lead['reference'] != references[key] or type(lead['same_account']) is not bool
+                    or not isinstance(lead['account_sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', lead['account_sha256'])):
+                raise ValueError('Invalid social account evidence')
+        batch['social_leads'] = result['social_leads']
     if result.get('social_counts'):
         batch['social_counts'] = result['social_counts']
     if 'wikidata_status' in result:

@@ -47,6 +47,16 @@ def account(url):
     return None
 
 
+def granted_account(profile):
+    """A directory grant binds one canonical account, never a whole platform."""
+    owner = profile.get('identity_url')
+    if (profile.get('_directory_profile') is True and isinstance(owner, str)
+            and profile.get('source_urls') == [owner] and account(owner) == owner
+            and parts(owner)[0] == profile.get('official_host')):
+        return owner
+    return None
+
+
 def post_for(url, owner):
     host, path = parts(url)
     owner_host, profile = parts(owner)
@@ -63,9 +73,11 @@ def post_for(url, owner):
 
 
 class Links(HTMLParser):
-    def __init__(self, body):
+    def __init__(self, body, *, post_links=False):
         super().__init__()
+        self.post_links = post_links
         self.links, self.meta = [], {}
+        self.conflicting_meta = set()
         self.stack, self.follow, self.footer, self.websites = [], [], [], []
         self.feed(body)
         self.close()
@@ -80,7 +92,8 @@ class Links(HTMLParser):
         attrs = dict(attrs)
         section, hidden = self.stack[-1][1:] if self.stack else (False, False)
         section = section or tag in ('nav', 'header', 'footer')
-        hidden = (hidden or tag in ('article', 'aside', 'blockquote', 'template', 'noscript', 'q')
+        hidden = (hidden or (tag == 'article' and not self.post_links)
+                  or tag in ('aside', 'blockquote', 'template', 'noscript', 'q')
                   or 'hidden' in attrs or attrs.get('aria-hidden') == 'true')
         if tag not in ('area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'):
             self.stack.append((tag, section, hidden))
@@ -100,7 +113,57 @@ class Links(HTMLParser):
             if 'me' in self.links[-1][1]:
                 self.websites.append(attrs['href'])
         if tag == 'meta' and attrs.get('property') and attrs.get('content'):
-            self.meta[attrs['property'].lower()] = attrs['content']
+            key = attrs['property'].lower()
+            if key in self.meta and self.meta[key] != attrs['content']:
+                self.conflicting_meta.add(key)
+            self.meta[key] = attrs['content']
+
+
+class AccountPage(Links):
+    """Collect profile evidence separately from posts, quotes and hidden data."""
+    def __init__(self, body):
+        self.text = []
+        super().__init__(body)
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        labels = ' '.join(fields.get(key) or '' for key in ('role', 'class', 'id'))
+        if (tag in ('a', 'script', 'style') or re.search(r'\b(?:feed|article|posts?|comments?|quote)\b', labels, re.I)
+                or re.search(r'(?:display\s*:\s*none|visibility\s*:\s*hidden)', fields.get('style') or '', re.I)):
+            attrs = [*attrs, ('hidden', '')]
+        super().handle_starttag(tag, attrs)
+
+    def handle_data(self, data):
+        if not self.stack or not self.stack[-1][2]:
+            self.text.append(data)
+
+
+def confirmed_account(owner, body, profile):
+    """Require the exact public account and the mosque's own name and US address."""
+    from event_formats import address_key
+    from website_leads import name_key, street
+    if not owner or account(owner) != owner or not isinstance(body, str) or not body or gated(body):
+        return False
+    try:
+        page = AccountPage(body)
+    except (AssertionError, ValueError, RecursionError):
+        return False
+    urls = [u for u, rel in page.links if 'canonical' in rel]
+    if page.meta.get('og:url'):
+        urls.append(page.meta['og:url'])
+    if (not urls or page.conflicting_meta.intersection(('og:url', 'og:title', 'og:description'))
+            or any(parts(u) != parts(owner) or urlsplit(u).query
+                   or urlsplit(u).path.rstrip('/') != urlsplit(owner).path for u in urls)):
+        return False
+    text = ' '.join([page.meta.get('og:title', ''), page.meta.get('og:description', ''), *page.text])
+    name = name_key(profile.get('name'))
+    address = street(profile.get('address'))
+    if (len(name.split()) < 2 or len(address.split()) < 3 or not profile.get('city')
+            or not profile.get('state') or gated(text)):
+        return False
+    location = address_key(' '.join([address, profile['city'], profile['state']]))
+    return (' ' + name + ' ' in ' ' + name_key(text) + ' '
+            and ' ' + location + ' ' in ' ' + address_key(text) + ' ')
 
 
 def reviewed_mosque(profile):
@@ -227,6 +290,15 @@ def document(url, body, owners, profile):
     host, _ = parts(url)
     def same_account(a, b):
         return bool(account(a)) and parts(account(a)) == parts(b)
+    granted = granted_account(profile)
+    if granted:
+        # Never take a second account from the profile navigation. Even an
+        # author-qualified permalink cannot override a conflicting author.
+        author = page.meta.get('article:author')
+        if (granted not in owners or (author and not same_account(author, granted))
+                or page.conflicting_meta.intersection(('og:url', 'article:author', 'og:description'))):
+            raise ValueError('Official post author unconfirmed')
+        owners = [granted]
     if not any(post_for(url, owner) and (host not in ('instagram.com','youtube.com') or
                same_account(page.meta.get('article:author',''), owner)) for owner in owners):
         raise ValueError('Official post author unconfirmed')
@@ -260,11 +332,17 @@ class DailyPosts:
         self.lock = Lock()
 
     @classmethod
-    def from_roster(cls, now):
+    def from_roster(cls, now, *, include_websites=True):
         from mosque_affiliations import REGISTRY, approved
         profiles = [p for p in REGISTRY['mosques'] if approved(p, now)]
         scan = cls({p['id'] for p in profiles})
         for profile in profiles:
+            owner = granted_account(profile)
+            if owner:
+                scan.observe(owner, owner, '', profile)
+                continue
+            if not include_websites:
+                continue
             mosque = reviewed_mosque(profile)
             if mosque.get('public_social_urls'):
                 identity = canonical_url(mosque.get('official_url') or mosque['url'])
@@ -272,10 +350,16 @@ class DailyPosts:
         return scan
 
     def observe(self, source, identity, body, profile):
-        declared, leads = account_links(body, profile)
-        if body:
-            with self.lock:
-                self.observed.add(profile['id'])
+        owner = granted_account(profile)
+        if owner:
+            if source != owner or identity != owner:
+                return
+            declared, leads = [owner], []
+        else:
+            declared, leads = account_links(body, profile)
+            if body:
+                with self.lock:
+                    self.observed.add(profile['id'])
         for owner in declared + leads:
             with self.lock:
                 key = (profile['id'], owner)
@@ -284,23 +368,28 @@ class DailyPosts:
                 if old is None or (entry[4], identity, source) < (old[4], old[1], old[0]):
                     self.accounts[key] = entry
 
-    def collect(self, now, read, expand, seconds=90):
+    def collect(self, now, read, expand, seconds=90, *, skipped=()):
         # Account reads first, then one post per account per round. A busy
         # page cannot spend the whole window ahead of the other organizers.
         deadline = time.monotonic() + seconds
         failures = (OSError, ValueError, KeyError, TypeError, AssertionError, RecursionError)
         def links(entry):
             owner = entry[2]
+            if owner in skipped and granted_account(entry[3]):
+                return None, 'accounts_protected'
             if time.monotonic() >= deadline:
                 return None, 'deferred'
             try:
                 body = read(owner)
                 if not body.strip() or gated(body):
                     raise ValueError('Access blocked')
+                granted = granted_account(entry[3])
+                if granted and not confirmed_account(owner, body, entry[3]):
+                    return None, 'accounts_unconfirmed'
                 if entry[4] and not reciprocal(body, entry[1]):
                     return None, 'accounts_unconfirmed'
                 urls = {}
-                for href, _ in Links(body).links:
+                for href, _ in Links(body, post_links=bool(granted)).links:
                     try:
                         link = urljoin(owner, href)
                         if post_for(link, owner):
@@ -331,6 +420,11 @@ class DailyPosts:
             pages = []
             for entry, (urls, status) in zip(ordered, workers.map(links, ordered)):
                 counts[status] += 1
+                if granted_account(entry[3]):
+                    counts['granted_accounts'] += 1
+                    counts['granted_' + ('accounts_deferred' if status == 'deferred' else status)] += 1
+                    if status == 'accounts_read':
+                        self.observed.add(entry[3]['id'])
                 if urls:
                     pages.append((entry, urls[:20]))
                     if len(urls) > 20:

@@ -17,6 +17,20 @@ def matches_organizer_urls(profile, event):
     source = profile.get('identity_url') or 'https://' + profile['official_host'] + '/'
     # Dedicated hosts retain their existing linked external-announcement rules.
     host = profile['official_host']
+    from official_social import HOSTS, granted_account, post_for
+    if host in HOSTS:
+        owner = granted_account(profile)
+        if not owner or event.get('source_url') != owner or event.get('identity_url', owner) != owner:
+            return False
+        if event.get('organizer_id', profile['id']) != profile['id']:
+            return False
+        # A collection seed is an account. An event must supply a single
+        # permalink. Live author and profile checks run before publication.
+        if 'evidence_url' not in event and event.get('url', owner) == owner:
+            return not any(k in event for k in ('title', 'start', 'end', 'source_id'))
+        url = event.get('url')
+        return bool(url and event.get('evidence_url') == url and event.get('identity_url') == owner
+                    and post_for(url, owner) and canonical_url(url) == url)
     if host != 'mohid.co' and not host.endswith('.mohid.co'): return True
     return all(same_organizer_url(source, event[k]) for k in
                ('source_url', 'identity_url', 'evidence_url', 'url') if event.get(k))
@@ -122,8 +136,10 @@ def apply(catalog, now=None):
     from geography import relevant
     # The private consumer receives only the minimal local identity contract,
     # including expired/held grants needed to clear previously cached local rows.
+    from official_social import granted_account
     catalog['community_organizers'] = [
-        {'id': p['id'], 'official_host': p['official_host'], 'source_ids': []}
+        {'id': p['id'], 'official_host': p['official_host'], 'source_ids': [],
+         **({'official_account': owner} if (owner := granted_account(p)) else {})}
         for p in REGISTRY['mosques'] if p.get('_directory_profile')
         and relevant({'kind': 'local', 'state': p['state'], 'city': p['city']})]
     catalog['organizer_holds'] = [

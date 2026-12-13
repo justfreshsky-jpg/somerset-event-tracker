@@ -1,4 +1,5 @@
 """Discover candidate official sites from public directory facts. No approvals."""
+import hashlib
 import http.client
 import gzip
 import io
@@ -58,6 +59,65 @@ def street(value):
     if len(tokens) < 2 or not re.fullmatch(r'\d+[a-z]?(?:-\d+)?', tokens[0]):
         return ''
     return ' '.join(ROAD.get(t, t) for t in tokens)
+
+
+def social_references(candidates, places):
+    """One independent East Coast Muslim record. Never count OSM mirrors again."""
+    suffixes = (set(ROAD.values()) - {'n', 's', 'e', 'w'}) | {'way', 'loop', 'pl', 'place', 'trail', 'trl'}
+
+    def identity(row):
+        name, address, city = name_key(row['name']), street(row['address']), words(row['city'])
+        # A campus name, acronym, bare number or street fragment cannot
+        # establish an address match on a shared social host.
+        tokens = address.split()
+        if (len(name.split()) >= 2 and city and row['state'] and len(tokens) >= 3
+                and tokens[-1] in suffixes and re.match(r'[0-9]+[a-z]?\s+', row['address'], re.I)):
+            return name, address, city, row['state']
+
+    indexed = defaultdict(list)
+    for place in places:
+        reference = place['directory_url']
+        key = identity(place)
+        if key and re.fullmatch(r'https://eastcoastmuslim\.com/masjids?/[A-Za-z0-9_-]{1,240}', reference):
+            indexed[key].append(place)
+    matches = {}
+    for candidate in candidates:
+        if (candidate['official_url'] or not candidate['coords']
+                or not candidate['directory_url'].startswith('https://prayersconnect.com/mosques/')):
+            continue
+        key = identity(candidate)
+        if len(indexed.get(key, ())) != 1:
+            continue
+        place, = indexed[key]
+        if not place['coords'] or place['official_url']:
+            continue
+        lat, lon = candidate['coords']
+        y, x = place['coords']
+        if 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat))) <= 120:
+            matches[candidate['candidate_id']] = place['directory_url']
+    return matches
+
+
+def conflicting_accounts(primary, secondary):
+    """Two distinct account paths on one platform require a private hold."""
+    from official_social import parts
+    paths = defaultdict(set)
+    for owner in [*primary, *secondary]:
+        host, path = parts(owner)
+        paths[host].add(tuple(path))
+    return any(len(paths[parts(owner)[0]]) > 1 for owner in primary)
+
+
+def social_identity(owner, body, candidate, reference):
+    """Only a hint. The private reviewer checks the run digest and rereads the profile and account."""
+    from official_social import confirmed_account, parts
+    from organizer_exclusions import excluded
+
+    url, listed = reference
+    if excluded({'url': owner}) or not confirmed_account(owner, body, candidate):
+        return None
+    return dict(reference=url, account_sha256=hashlib.sha256(owner.encode()).hexdigest(),
+                same_account=any(parts(other) == parts(owner) for other in listed))
 
 
 # Both queries use a fixed geographic extent. Only a match against an existing
@@ -248,8 +308,9 @@ def reciprocal_site(owner, body, candidate, read_site):
     return site if any(parts(a) == parts(owner) for a in declared + leads) else None
 
 
-def social_websites(candidates, accounts, leads, now, deadline, read_account, read_site):
-    """Use only reciprocal public links. Unverified handles never leave memory."""
+def social_websites(candidates, accounts, leads, now, deadline, read_account, read_site,
+                    *, references=None, social_leads=None):
+    """Reuse one signed-out read for website and directory leads. Discard handles."""
     from official_social import account
     from organizer_exclusions import excluded
     known = {c['candidate_id']: c for c in candidates if not c['official_url'] and
@@ -257,6 +318,9 @@ def social_websites(candidates, accounts, leads, now, deadline, read_account, re
     rows = [(key, a) for key in sorted(known) for a in accounts.get(key, ()) if a and account(a) == a]
     counts = Counter(profiles=len({key for key, _ in rows}), accounts=len(rows))
     sites = defaultdict(set)
+    nominations = defaultdict(list)
+    conflicts = {key for key, (_, listed) in (references or {}).items()
+                 if key in known and conflicting_accounts(accounts.get(key, ()), listed)}
     if rows:
         # Every account must reach the front even if we only have time for
         # one read. A fixed step of 37 skips most starts for 37, 74, ... rows.
@@ -278,6 +342,10 @@ def social_websites(candidates, accounts, leads, now, deadline, read_account, re
             if site:
                 sites[key].add(site)
                 counts['reciprocal'] += 1
+            elif references and key in references and key not in conflicts and (
+                    evidence := social_identity(owner, body, known[key], references[key])):
+                nominations[key].append(evidence)
+                counts['corroborated'] += 1
             else:
                 counts['unconfirmed'] += 1
         except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AssertionError, RecursionError):
@@ -289,4 +357,13 @@ def social_websites(candidates, accounts, leads, now, deadline, read_account, re
             leads[key] = dict(url=next(iter(urls)), reference=known[key]['directory_url'])
         else:
             leads[key] = None
+    if social_leads is not None:
+        for key in conflicts:
+            if key not in leads:
+                social_leads[key] = None
+        for key, options in nominations.items():
+            if key not in leads:
+                # Prefer independent confirmation of the exact handle, then
+                # a stable choice independent of the day's rotation order.
+                social_leads[key] = min(options, key=lambda e: (not e['same_account'], e['account_sha256']))
     return dict(counts)
