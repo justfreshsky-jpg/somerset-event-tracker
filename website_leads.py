@@ -1,9 +1,14 @@
 """Discover candidate official sites from public directory facts. No approvals."""
+import http.client
+import gzip
+import io
 import json
+import time
+import zlib
 import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from urllib.parse import urlencode, urlsplit
 from urllib.request import build_opener, Request
 
@@ -24,6 +29,12 @@ ROAD = {'street': 'st', 'road': 'rd', 'avenue': 'ave', 'boulevard': 'blvd', 'dri
 def words(value):
     text = unicodedata.normalize('NFKC', value or '').casefold()
     return ' '.join(re.findall(r'[^\W_]+', text))
+
+
+def name_key(value):
+    text = words((value or '').replace('&', ' and '))
+    text = re.sub(r'\bmosque\b', 'masjid', text)
+    return re.sub(r'\b(?:centre|ctr)\b', 'center', text)
 
 
 def street(value):
@@ -65,9 +76,18 @@ DBPEDIA_URL = 'https://qlever.dev/api/dbpedia?' + urlencode({'query': DBPEDIA_QU
 
 
 def bindings(url, agent):
-    request = Request(url, headers={'User-Agent': agent, 'Accept': 'application/sparql-results+json'})
-    with build_opener(RejectRedirect()).open(request, timeout=10) as response:
+    request = Request(url, headers={'User-Agent': agent, 'Accept': 'application/sparql-results+json',
+                                    'Accept-Encoding': 'gzip'})
+    # A full, cold OSM country query took 40s. Keep both byte ceilings
+    # and give this single request room inside the existing directory window.
+    with build_opener(RejectRedirect()).open(request, timeout=60 if url == OSM_URL else 25) as response:
         body = response.read(2_000_001)
+        if len(body) <= 2_000_000 and response.headers.get('Content-Encoding','').lower() == 'gzip':
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
+                    body = stream.read(2_000_001)
+            except (EOFError, zlib.error) as exc:
+                raise ValueError('Incomplete website index') from exc
     if len(body) > 2_000_000:
         raise ValueError('Website index too large')
     data = json.loads(body)
@@ -136,7 +156,7 @@ def website_leads(candidates, places):
             continue
         lat, lon = point
         cell_y, cell_x = (math.floor(v * 50) for v in point)
-        name, address = words(candidate['name']), street(candidate['address'])
+        name, address = name_key(candidate['name']), street(candidate['address'])
         matches = {}
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
@@ -145,7 +165,7 @@ def website_leads(candidates, places):
                     metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
                     if metres > 120 or place.get('state') and place['state'] != candidate['state']:
                         continue
-                    if not (name and name == words(place['name']) or address and address == street(place.get('address'))):
+                    if not (name and name == name_key(place['name']) or address and address == street(place.get('address'))):
                         continue
                     url = website(place.get('official_url'))
                     if not url or urlsplit(url).query:
@@ -154,10 +174,80 @@ def website_leads(candidates, places):
                     if any(host == domain or host.endswith('.' + domain) for domain in
                            ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org', 'dbpedia.org', 'qlever.dev')):
                         continue
-                    matches.setdefault(url, place['directory_url'])
+                    alias = (host, urlsplit(url).path)
+                    matches.setdefault(alias, (url, place['directory_url']))
         if len(matches) == 1:
-            url, reference = next(iter(matches.items()))
+            url, reference = next(iter(matches.values()))
             leads[candidate['candidate_id']] = {'url': url, 'reference': reference}
         elif matches:
             leads[candidate['candidate_id']] = None  # Explicit conflicting sites; never a usable lead.
     return leads
+
+
+def reciprocal_site(owner, body, candidate, read_site):
+    """A listing or social profile alone never authorizes a new organizer."""
+    from directory_discovery import website
+    from official_social import Links, gated, account_links, parts
+    from cloud_discovery import organizer_named, plain
+    if not body.strip() or gated(body):
+        return None
+    sites = set()
+    for href in Links(body).websites:
+        if not href.startswith(('https://','http://')):
+            continue
+        url = website(href)
+        if not url or urlsplit(url).query or urlsplit(url).path != '/':
+            continue
+        host = urlsplit(url).hostname.removeprefix('www.')
+        if any(host == h or host.endswith('.'+h) for h in
+               ('x.com','twitter.com','bsky.app','linktr.ee','eventbrite.com','facebook.net',
+                'meta.com','fb.com','t.co','bit.ly','goo.gl','wikidata.org','openstreetmap.org')):
+            continue
+        sites.add(url)
+    if len(sites) != 1:
+        return None
+    site, = sites
+    home = read_site(site)
+    if gated(home) or not organizer_named(candidate, plain(home)):
+        return None
+    declared, leads = account_links(home, dict(candidate, id=candidate['candidate_id']))
+    return site if any(parts(a) == parts(owner) for a in declared + leads) else None
+
+
+def social_websites(candidates, accounts, leads, now, deadline, read_account, read_site):
+    """Use only reciprocal public links. Unverified handles never leave memory."""
+    from official_social import account
+    from organizer_exclusions import excluded
+    known = {c['candidate_id']: c for c in candidates if not c['official_url'] and
+             c['candidate_id'] not in leads and not excluded({'organizer':c['name']})}
+    rows = [(key, a) for key in sorted(known) for a in accounts.get(key, ()) if a and account(a) == a]
+    counts = Counter(profiles=len({key for key, _ in rows}), accounts=len(rows))
+    sites = defaultdict(set)
+    if rows:
+        offset = (now.date().toordinal()*37) % len(rows)
+        rows = rows[offset:] + rows[:offset]
+    for index, (key, owner) in enumerate(rows):
+        if time.monotonic()+60 >= deadline:
+            counts['deferred'] += len(rows)-index
+            break
+        try:
+            body = read_account(owner)
+            if time.monotonic()+30 >= deadline:
+                counts['deferred'] += len(rows)-index
+                break
+            site = reciprocal_site(owner, body, known[key], read_site)
+            if site:
+                sites[key].add(site)
+                counts['reciprocal'] += 1
+            else:
+                counts['unconfirmed'] += 1
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AssertionError, RecursionError):
+            counts['unavailable'] += 1
+    for key, urls in sites.items():
+        if len(urls) == 1:
+            # Bind the reference to this exact directory profile, not the
+            # unreviewed handle. The private reviewer rereads it and the site.
+            leads[key] = dict(url=next(iter(urls)), reference=known[key]['directory_url'])
+        else:
+            leads[key] = None
+    return dict(counts)

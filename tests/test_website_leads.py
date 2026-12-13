@@ -44,3 +44,29 @@ class WebsiteLeads(unittest.TestCase):
             place, = sources.dbpedia_places('fixture')
             self.assertEqual(self.match(place)['a']['reference'], 'https://dbpedia.org/resource/Fixture_Mosque')
         self.assertEqual(self.match(dict(place, official_url='https://dbpedia.org/resource/Example')), {})
+
+    def test_approved_spelling_variants_still_require_proximity_and_conflicts_hold(self):
+        lead = dict(self.place, name='Fixture Masjid', address='', official_url='www.fixture.org')
+        self.assertEqual(self.match(lead)['a']['url'],'https://www.fixture.org/')
+        self.assertIsNotNone(self.match(lead,self.place)['a'])
+        self.assertEqual(self.match(dict(lead,coords=[40.74,-74.17])), {})
+        self.assertIsNone(self.match(lead,dict(self.place,official_url='https://unrelated.org'))['a'])
+
+    def test_cold_query_timeout_and_compressed_limit(self):
+        import gzip, json, io
+        from unittest.mock import MagicMock
+        opener = MagicMock()
+        def output(raw):
+            resp = io.BytesIO(gzip.compress(raw))
+            resp.headers={'Content-Encoding':'gzip'}
+            opener.open.return_value=resp
+        with patch.object(sources,'build_opener',return_value=opener):
+            output(json.dumps({'results':{'bindings':[]}}).encode())
+            self.assertEqual(sources.bindings(sources.OSM_URL,'fixture'),[])
+            self.assertEqual(opener.open.call_args.kwargs['timeout'],60)
+            output(b' ' * 2_000_001)
+            with self.assertRaisesRegex(ValueError,'too large'):
+                sources.bindings(sources.OSM_URL,'fixture')
+            output(b'{"results":{"bindings":[]},"meta":{"result-size-total":5}}')
+            with self.assertRaisesRegex(ValueError,'incomplete'):
+                sources.bindings(sources.OSM_URL,'fixture')

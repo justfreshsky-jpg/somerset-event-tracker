@@ -71,11 +71,13 @@ def website(value):
     # This is a candidate URL, not a successful HTTPS read or an approval.
     if value.startswith('http://'):
         value = 'https://' + value[7:]
+    if re.fullmatch(r'(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}(?:/[^?#]*)?', value):
+        value = 'https://' + value
     try:
         value = d.canonical_url(value)
         host = urlsplit(value).hostname.removeprefix('www.')
         if any(host == h or host.endswith('.' + h) for h in
-               ('facebook.com', 'instagram.com', 'google.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com')):
+               ('facebook.com', 'instagram.com', 'google.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com', 'x.com', 'twitter.com', 'bsky.app')):
             return None
         return value
     except (ValueError, AttributeError):
@@ -128,7 +130,30 @@ class ExcludedProfileKind(ValueError):
     """A matched, public US directory profile outside the mosque intake."""
 
 
-def prayers_profile(raw, url, now):
+def profile_accounts(value):
+    """Only explicitly listed public accounts. Never derive handles from names or contacts."""
+    from official_social import account, parts
+    hosts = {'facebook': {'facebook.com'}, 'twitter': {'twitter.com','x.com'},
+             'instagram': {'instagram.com'}, 'website': {'facebook.com','twitter.com','x.com','instagram.com','youtube.com','bsky.app'}}
+    accounts = set()
+    for field, allowed in hosts.items():
+        raw = value.get(field)
+        if not isinstance(raw, str) or not 1 <= len(raw) <= 500:
+            continue
+        raw = raw.strip()
+        if field != 'website' and re.fullmatch(r'@?[A-Za-z0-9][A-Za-z0-9_.-]{2,60}', raw):
+            if raw.lower() in ('none','null','unknown','facebook','instagram','twitter','n/a'):
+                continue
+            raw = 'https://www.'+field+'.com/'+raw.lstrip('@')
+        elif re.match(r'^(?:www\.)?(?:facebook|instagram|twitter|x)\.com/',raw,re.I):
+            raw = 'https://'+raw
+        owner = account(re.sub('^http://','https://',raw))
+        if owner and parts(owner)[0] in allowed:
+            accounts.add(owner)
+    return sorted(accounts)
+
+
+def prayers_profile(raw, url, now, social=None):
     if len(raw) > MAX_BYTES:
         raise ValueError('Directory profile too large')
     match = re.search(r'<script[^>]*\bid=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>', raw.decode('utf-8'), re.S)
@@ -149,6 +174,8 @@ def prayers_profile(raw, url, now):
         ZoneInfo(tz)
     except (TypeError, ValueError, KeyError):
         tz = None
+    if social is not None and not website(value.get('website')):
+        social.extend(profile_accounts(value))
     # No descriptions, affiliation tags, contacts, people, prayer times, or photos.
     return row(url, now, name=short(value.get('name'), 160), address=short(value.get('address'), 240),
                city=short(value.get('city'), 100), state=state_code(value.get('state')),
@@ -248,7 +275,7 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=()):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None):
     from website_leads import website_leads
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
@@ -268,10 +295,15 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     queue = profile_queue(rows)
     start = cursor % len(queue)
     selected = [queue[(start + i) % len(queue)] for i in range(min(BATCH_SIZE, len(queue)))]
+    accounts = {}
     def enrich(value):
         url = value['directory_url']
         try:
-            return prayers_profile(fetch(url), url, now), None, None, False
+            listed = []
+            candidate = prayers_profile(fetch(url), url, now, listed)
+            if listed:
+                accounts[candidate['candidate_id']] = listed
+            return candidate, None, None, False
         except ExcludedProfileKind as exclusion:
             return None, str(exclusion), None, False
         except Exception as error:
@@ -294,7 +326,8 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     missing_sites = any(not r['official_url'] for r in batch)
     for name, lookup in [('wikidata', supplemental), *extra_sources]:
         source_status[name] = 'not-requested'
-        if not lookup or not missing_sites or time.monotonic() + 12 >= deadline:
+        reserve = 75 if name == 'openstreetmap' else 40
+        if not lookup or not missing_sites or time.monotonic() + reserve >= deadline:
             continue
         try:
             places.extend(lookup(AGENT))
@@ -302,10 +335,14 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             source_status[name] = 'unavailable'
     leads = website_leads(batch, places)
+    social_counts = {}
+    if social_readers and accounts:
+        from website_leads import social_websites
+        social_counts = social_websites(batch, accounts, leads, now, min(deadline-30, time.monotonic()+480), *social_readers)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
-            'website_leads': leads, 'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
+            'social_counts': social_counts, 'website_leads': leads, 'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -363,6 +400,8 @@ def inventory_files(result, now):
     batch = {'checked_at': stamp(now), 'candidates': candidates}
     if result.get('website_leads'):
         batch['website_leads'] = result['website_leads']
+    if result.get('social_counts'):
+        batch['social_counts'] = result['social_counts']
     if 'wikidata_status' in result:
         batch['wikidata_status'] = result['wikidata_status']
     if 'website_source_status' in result:
@@ -442,7 +481,8 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
         from website_leads import dbpedia_places, openstreetmap_places, wikidata_places
-        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places,
+        from cloud_discovery import read_social, read_page
+        result = collect(int(sys.argv[3]), now, social_readers=(read_social, read_page), budget=runtime_budget(now, os.environ), supplemental=wikidata_places,
                          extra_sources=[('openstreetmap', openstreetmap_places), ('dbpedia', dbpedia_places)])
         Path(sys.argv[2]).write_text(encoded(result))
         return

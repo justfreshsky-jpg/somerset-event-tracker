@@ -335,3 +335,43 @@ class DirectoryTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PublicAccountLeads(unittest.TestCase):
+    owner='https://www.facebook.com/FixtureMosque'
+    site='https://fixture-mosque.org/'
+    def run_lookup(self, read_account,read_site):
+        def read(url):
+            return sitemap([URL]) if url==q.SITEMAP else archive() if url==q.DOWNLOAD else html(website=None,latitude=41.52,facebook=self.owner)
+        return q.collect(0,NOW,read,social_readers=(read_account,read_site))
+
+    def test_listed_accounts_only_and_no_contacts(self):
+        output=[]
+        row=q.prayers_profile(html(website='https://facebook.com/FixtureMosque',twitter='@FixtureMosque',
+            instagram='https://example.org/incorrect',facebook='https://facebook.com/groups/123'),URL,NOW,output)
+        self.assertEqual(output,['https://facebook.com/FixtureMosque','https://www.twitter.com/FixtureMosque'])
+        self.assertIsNone(row['official_url'])
+        self.assertEqual(set(row),q.FIELDS)
+        self.assertEqual(q.profile_accounts({'twitter':'name@example.org','facebook':'https://facebook.com/name?token=private'}),[])
+        self.assertEqual(q.website('example.org'),'https://example.org/')
+
+    def test_two_way_links_create_lead_only_and_export_no_handles(self):
+        profile='<header><a href="'+self.site+'">Website</a></header>'
+        home='<h1>Example Mosque</h1><footer><a href="'+self.owner+'">Follow us</a></footer>'
+        result=self.run_lookup({self.owner:profile}.__getitem__,{self.site:home}.__getitem__)
+        _,batch,_=q.inventory_files(result,NOW)
+        self.assertEqual(batch['social_counts']['reciprocal'],1)
+        self.assertEqual(batch['website_leads'][q.candidate_id(URL)],{'url':self.site,'reference':URL})
+        self.assertIsNone(batch['candidates'][0]['official_url'])
+        for missing in ('FixtureMosque','private-contact','denomination','facebook.com'):
+            self.assertNotIn(missing,json.dumps(batch))
+
+    def test_no_approval_from_unreadable_or_unrelated_accounts(self):
+        def blocked(url):raise TimeoutError()
+        self.assertEqual(self.run_lookup(blocked,blocked)['social_counts']['unavailable'],1)
+        for profile in ['Log in to continue','<header><a href="https://example.org/?token=bad">Site</a></header>',
+                        '<article><a href="https://example.org/">Site</a></article>']:
+            result=self.run_lookup(lambda _:profile,lambda _:self.fail('unverified account'))
+            self.assertFalse(result['website_leads'])
+        profile='<header><a href="'+self.site+'">Website</a></header>'
+        for home in ['<h1>Example Mosque</h1>', '<h1>Other Mosque</h1><footer><a href="'+self.owner+'">Follow</a></footer>']:
+            self.assertFalse(self.run_lookup(lambda _:profile,lambda _:home)['website_leads'])
