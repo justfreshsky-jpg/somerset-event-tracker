@@ -54,6 +54,18 @@ class Announcements(unittest.TestCase):
         self.assertNotIn('addressCountry', normalized(addressRegion='NY'))
         self.assertEqual(normalized(addressCountry='CA')['addressCountry'], 'CA')
 
+    def test_calendar_room_label_requires_exact_reviewed_address(self):
+        address = '12 Main St., Edison, NJ, 08817, United States'
+        for label in ('Activity Hall', 'Community Center (CC)', 'East Courtyard', 'CC'):
+            row = dict(EVENT, location={'@type': 'Place', 'address': label + ', ' + address})
+            place = formats.normalize_location(row, PROFILE)['location']
+            self.assertEqual(place['address']['streetAddress'], '12 Main Street')
+        for raw in ('112 Other St, ' + address, 'Online, ' + address, 'Moved, ' + address,
+                    'Hall, ' + address.replace('08817', '08818'), 'Hall, 112 Main St., Edison, NJ',
+                    'Hall, ' + address.replace('Edison', 'Newark'), 'Hall, 12 Main Street'):
+            row = dict(EVENT, location={'@type': 'Place', 'address': raw})
+            self.assertEqual(formats.normalize_location(row, PROFILE), row)
+
     def test_repeated_attendees_and_alarm_do_not_override_calendar_facts(self):
         body = '\n'.join(['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'SUMMARY:Family workshop',
                           'LOCATION:12 Main St, Edison, NJ', 'DTSTART:20261229T190000Z',
