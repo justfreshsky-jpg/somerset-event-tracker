@@ -460,6 +460,8 @@ def main():
     from catalog_export import directory_rows
     from mosque_affiliations import REGISTRY
     catalog['state_directory'] = directory_rows(catalog['mosques'], REGISTRY['mosques'], now)
+    import venue_points
+    venue_points.apply(catalog, now)
     coverage(catalog, previous)
     catalog['mosque_source_coverage'] = page_coverage
     temporary = OUTPUT.with_suffix(".tmp")

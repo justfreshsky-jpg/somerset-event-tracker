@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import http.client
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -129,12 +130,17 @@ class Links(HTMLParser):
         super().__init__()
         self.urls = []
         self.calendar_apis = []
+        self.feeds = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if (tag == 'link' and 'alternate' in (values.get('rel') or '').lower().split()
+                and (values.get('type') or '').lower().split(';')[0] in ('application/atom+xml','application/rss+xml')
+                and values.get('href')):
+            self.feeds.append(values['href'])
         if (tag == 'a' or tag == 'link' and values.get('type') == 'text/calendar') and values.get('href'):
             self.urls.append(values['href'])
-        if (tag == 'link' and 'alternate' in values.get('rel', '').split()
-                and values.get('href', '').endswith('/wp-json/tribe/events/v1/')):
+        if (tag == 'link' and 'alternate' in (values.get('rel') or '').split()
+                and (values.get('href') or '').endswith('/wp-json/tribe/events/v1/')):
             self.calendar_apis.append(values['href'])
 
 
@@ -176,6 +182,53 @@ def calendar_sitemap_links(body, source):
         if urlsplit(url).hostname == urlsplit(source).hostname and re.fullmatch(r'/(?:upcoming-events|all-events|events-calendar|calendar|events)/?',urlsplit(url).path) and not urlsplit(url).query:
             urls.append(url)
     return sorted(set(urls),key=lambda u:('upcoming-events' not in u,len(u)))
+
+
+def announcement_urls(parser, source, get, sitemaps):
+    """An advertised feed supplies URLs only. Keep a healthy homepage on failure."""
+    from source_policy import same_organizer_url
+    import xml.etree.ElementTree as ET
+    for href in parser.feeds[:3]:
+        try:
+            url = d.canonical_url(urljoin(source, href))
+            if urlsplit(url).hostname != urlsplit(source).hostname or not same_organizer_url(source, url):
+                continue
+            body, actual = get(url)
+            if re.search(r'<!DOCTYPE|<!ENTITY',body,re.I):
+                return []
+            root = ET.fromstring(body)
+            if root.tag.rsplit('}',1)[-1] not in ('rss','feed'):
+                return []
+            links = []
+            for node in root.iter():
+                if node.tag.rsplit('}',1)[-1] not in ('item','entry'):
+                    continue
+                for child in node:
+                    if child.tag.rsplit('}',1)[-1] != 'link' or child.get('rel','alternate') != 'alternate':
+                        continue
+                    path = (child.get('href') or child.text or '').strip()
+                    if not path:
+                        continue
+                    try:
+                        page = d.canonical_url(urljoin(actual,path))
+                    except ValueError:
+                        continue
+                    if (urlsplit(page).hostname == urlsplit(source).hostname and not urlsplit(page).query
+                            and page != source and same_organizer_url(source,page)
+                            and not re.search(r'\.(?:png|pdf|jpe?g|zip|xml|ics)$',urlsplit(page).path,re.I)):
+                        links.append(page)
+            return sorted(dict.fromkeys(links),key=lambda page: not re.search(
+                r'event|program|lecture|workshop|conference|announcement|festival',urlsplit(page).path,re.I))[:2]
+        except (ValueError, OSError, ET.ParseError, http.client.HTTPException):
+            return []
+    if sitemaps:
+        try:
+            body, _ = get(sitemaps[0])
+            return [url for url in calendar_sitemap_links(body,source)
+                    if url != source and same_organizer_url(source,url)][:2]
+        except (ValueError, OSError, http.client.HTTPException):
+            return []
+    return []
 
 
 def readable_page(body):
@@ -223,7 +276,7 @@ def published_calendar_urls(root, source, get):
     return list(dict.fromkeys(urls))
 
 
-def scan(seed, deadline):
+def scan(seed, deadline, defer=None):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport
@@ -363,6 +416,17 @@ def scan(seed, deadline):
                     alternatives.extend(u for u in calendar_sitemap_links(sitemap, actual) if d.canonical_url(u) not in failed and d.canonical_url(u) != d.canonical_url(actual))
                 if index == 3 or index + 1 >= len(alternatives): raise
         candidates = [u for u in candidates if d.canonical_url(u) not in failed]
+    if (not links and not apis and 'BEGIN:VCALENDAR' not in body[:1000]
+            and (parser.feeds or sitemap_urls)):
+        def optional():
+            if time.monotonic() + 15 >= deadline:
+                return []
+            return [{'source_url': actual, 'url': url}
+                    for url in announcement_urls(parser, actual, get, sitemap_urls)]
+        if defer is None:
+            candidates.extend(item['url'] for item in optional())
+        else:
+            defer(optional)
     # Canonical aliases must not consume two of the three bounded lead slots.
     unique = {}
     for u in candidates: unique.setdefault(d.canonical_url(u), u)
@@ -431,14 +495,29 @@ def source_gap(error, seed):
 
 def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
     deadline = time.monotonic() + budget
+    deferred = {}
     def check(url):
         try:
+            if scan_fn is scan:
+                return scan_fn(url, deadline, lambda read: deferred.setdefault(url, read)), None
             return scan_fn(url, deadline), None
         except Exception as error:
             # Keep the approved seed as a lead so later verification may recover it.
             return [{'source_url': url, 'url': url}], source_gap(error, url)
+    # Only use spare time for optional feeds after the full primary pass.
+    def expand(pair):
+        url, (rows, gap) = pair
+        if not gap and url in deferred:
+            try:
+                extra = deferred[url]()
+                rows.extend(item for item in extra if item not in rows)
+            except Exception:
+                return rows, gap  # Preserve the primary result on an optional failure.
+        return rows, gap
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, source_urls))
+        if deferred:
+            results = list(pool.map(expand, zip(source_urls, results)))
     # Round robin prevents the first organizer consuming the bounded batch.
     candidates = [rows[i] for i in range(3) for rows, _ in results if len(rows) > i]
     if len(candidates) > MAX_CANDIDATES:

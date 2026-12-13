@@ -144,8 +144,12 @@ def wikidata_places(agent):
 def website_leads(candidates, places):
     from directory_discovery import website
 
+    by_candidate = defaultdict(list)
     by_cell = defaultdict(list)
     for place in places:
+        if place.get('directory_url') == 'https://www.ciogc.org/members-2/' and place.get('candidate_id'):
+            by_candidate[place['candidate_id']].append(place)
+            continue
         point = place.get('coords')
         if point and all(math.isfinite(v) for v in point):
             by_cell[tuple(math.floor(v * 50) for v in point)].append(place)
@@ -158,9 +162,15 @@ def website_leads(candidates, places):
         cell_y, cell_x = (math.floor(v * 50) for v in point)
         name, address = name_key(candidate['name']), street(candidate['address'])
         matches = {}
+        for member in by_candidate.get(candidate['candidate_id'], []):
+            url = website(member.get('official_url'))
+            if candidate['state']=='IL' and name == name_key(member['name']) and url and not urlsplit(url).query:
+                matches[(urlsplit(url).hostname.removeprefix('www.'),urlsplit(url).path)] = (url,member['directory_url'])
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
                 for place in by_cell.get((cell_y + dy, cell_x + dx), ()):
+                    if place.get('candidate_id') and place['candidate_id'] != candidate['candidate_id']:
+                        continue
                     y, x = place['coords']
                     metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
                     if metres > 120 or place.get('state') and place['state'] != candidate['state']:
@@ -172,7 +182,7 @@ def website_leads(candidates, places):
                         continue
                     host = urlsplit(url).hostname.removeprefix('www.')
                     if any(host == domain or host.endswith('.' + domain) for domain in
-                           ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org', 'dbpedia.org', 'qlever.dev')):
+                           ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org', 'dbpedia.org', 'qlever.dev', 'ciogc.org', 'shuranewyork.org', 'overturemaps.org')):
                         continue
                     alias = (host, urlsplit(url).path)
                     matches.setdefault(alias, (url, place['directory_url']))

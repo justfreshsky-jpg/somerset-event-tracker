@@ -127,7 +127,7 @@ test('city lookup failure preserves the successful device location and nearby fi
  const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5,longitude:-74.5,accuracy:50}});}}},url=>url==='events.json'?new Promise(()=>{}):Promise.reject(Error('offline')));
  p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();await flush();
  assert.deepEqual(Array.from(p.run('area.center')),[40.5,-74.5]);
- assert.match(p.get('location-status').textContent,/Within 20 miles.*Your location/);
+ assert.match(p.get('location-status').textContent,/Within 30 miles.*Your location/);
 });
 test('unavailable, timeout, unsupported, thrown and invalid positions keep manual entry and retry usable',()=>{
  for(const failure of ['unavailable','timeout','unsupported','throw','invalid']) {
@@ -146,7 +146,7 @@ test('a slow permission decision restores controls and still accepts the visitor
  p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();p.timeout();
  assert.equal(p.get('use-location').disabled,false);assert.match(p.get('location-status').textContent,/Still waiting/);
  success({coords:{latitude:40,longitude:-74,accuracy:50}});assert.deepEqual(Array.from(p.run('area.center')),[40,-74]);
- assert.match(p.get('location-status').textContent,/Within 20 miles/);
+ assert.match(p.get('location-status').textContent,/Within 30 miles/);
 });
 test('manual lookup cancels a pending device request without leaving the location button disabled',async()=>{
  let success;const p=page({geolocation:{getCurrentPosition(ok){success=ok;}}});
@@ -189,7 +189,7 @@ test('location lookup retry reuses manual input and failed shard retry preserves
 });
 test('national and online tabs do not claim that their results use the radius',()=>{
  const p=page();p.run("area.value='nearby';area.center=[40,-74];locationRetry='nearby';");
- for(const [mode,expected] of [['central','Within 20 miles'],['national','ISNA & ICNA events are nationwide.'],['online','Online events are not limited by location.'],['jummah','Within 20 miles']]) {
+ for(const [mode,expected] of [['central','Within 30 miles'],['national','ISNA & ICNA events are nationwide.'],['online','Online events are not limited by location.'],['jummah','Within 30 miles']]) {
   p.run(`mode.value='${mode}';renderLocationStatus()`);
   assert.ok(p.get('location-status').textContent.startsWith(expected));
   assert.equal(p.get('retry-location').hidden,['national','online'].includes(mode));

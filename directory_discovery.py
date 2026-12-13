@@ -275,7 +275,7 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False):
     from website_leads import website_leads
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
@@ -334,6 +334,22 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             source_status[name] = 'read'
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             source_status[name] = 'unavailable'
+    if public_indexes and missing_sites:
+        from public_indexes import CHICAGO, NEW_YORK, council, overture
+        from cloud_discovery import read_page
+        for name, reserve, load in [
+            ('overture', 160, lambda: overture(batch)),
+            ('chicago', 90, lambda: council(read_page(CHICAGO), CHICAGO, batch, places)),
+            ('new_york', 90, lambda: council(read_page(NEW_YORK), NEW_YORK, batch, places)),
+        ]:
+            source_status[name] = 'not-requested'
+            if time.monotonic() + reserve >= deadline:
+                continue
+            try:
+                places.extend(load())
+                source_status[name] = 'read'
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException):
+                source_status[name] = 'unavailable'
     leads = website_leads(batch, places)
     social_counts = {}
     if social_readers and accounts:
@@ -482,7 +498,7 @@ def main():
         now = datetime.now(timezone.utc)
         from website_leads import dbpedia_places, openstreetmap_places, wikidata_places
         from cloud_discovery import read_social, read_page
-        result = collect(int(sys.argv[3]), now, social_readers=(read_social, read_page), budget=runtime_budget(now, os.environ), supplemental=wikidata_places,
+        result = collect(int(sys.argv[3]), now, social_readers=(read_social, read_page), budget=runtime_budget(now, os.environ), supplemental=wikidata_places, public_indexes=True,
                          extra_sources=[('openstreetmap', openstreetmap_places), ('dbpedia', dbpedia_places)])
         Path(sys.argv[2]).write_text(encoded(result))
         return

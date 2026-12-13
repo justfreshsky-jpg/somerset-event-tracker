@@ -52,3 +52,13 @@ test('state picker covers all 50 states and DC with actual bundled places',()=>{
  assert.deepEqual([...new Set(data.cities.map(row=>row[1]))].sort(),Object.keys(N.states).sort());
  for(const code of Object.keys(N.states)) assert.ok(data.cities.some(row=>row[1]===code && N.validCoords(row.slice(2))));
 });
+test('the same selected radius controls state files and exact venue distance',()=>{
+ assert.equal(N.radius(),30);
+ assert.equal(N.radius('100'),30);
+ for(const miles of [20,30,50]) for(const delta of [-.01,0,.01]){
+  const coords=[(miles+delta)/N.earthMiles*180/Math.PI,0];
+  const options={mode:'central',now,area:'nearby',center:[0,0],radius:String(miles)};
+  assert.equal(N.intersects(options.center,[...coords,...coords],options.radius),delta<=0);
+  assert.equal(T.visibleEvents([{...event,coords}],[source],options).length,Number(delta<=0));
+ }
+});
