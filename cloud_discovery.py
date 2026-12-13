@@ -426,6 +426,8 @@ def event_records(source, identity, url, body, profile):
     records = []
     for event in event_objects(body, profile):
         try:
+            if not isinstance(event.get('name'), str) or not isinstance(event.get('url') or url, str):
+                continue
             detail = clean_url(urljoin(url, event.get('url') or url))
             if not same_organizer_url(url, detail): continue
             title = plain(str(event.get('name', '')))
@@ -493,7 +495,12 @@ def structured_evidence(body, item, cancelled=False):
         return None
     matches, conflict = [], False
     for event in events:
-        event_url = clean_url(urljoin(item['evidence_url'], event['url'])) if event.get('url') else None
+        try:
+            event_url = clean_url(urljoin(item['evidence_url'], event['url'])) if event.get('url') else None
+        except (TypeError, ValueError, AttributeError):
+            if folded(str(event.get('name', ''))) == folded(item['title']):
+                raise ValueError('Conflicting structured event evidence')
+            continue
         if item['url'] != item['evidence_url'] and event_url != item['url']:
             continue
         if event_url and event_url not in (item['evidence_url'], item['url']):
@@ -501,7 +508,7 @@ def structured_evidence(body, item, cancelled=False):
         if folded(str(event.get('name', ''))) != folded(item['title']):
             conflict = conflict or event_url in (item['evidence_url'], item['url'])
             continue
-        status = event.get('eventStatus', '').rsplit('/', 1)[-1]
+        status = str(event.get('eventStatus', '')).rsplit('/', 1)[-1]
         if status in ('EventCancelled', 'EventPostponed', 'EventRescheduled') and not (cancelled and status == 'EventCancelled'):
             raise ValueError('Possible cancellation or reschedule needs review')
         dates = []
@@ -530,7 +537,7 @@ def structured_evidence(body, item, cancelled=False):
     if len(matches) != 1:
         raise ValueError('Conflicting structured event evidence')
     event, dates = matches[0]
-    if event.get('eventStatus', '').rsplit('/', 1)[-1] != ('EventCancelled' if cancelled else 'EventScheduled'):
+    if str(event.get('eventStatus', '')).rsplit('/', 1)[-1] != ('EventCancelled' if cancelled else 'EventScheduled'):
         raise ValueError('Possible cancellation or reschedule needs review')
     description = plain(str(event.get('description', '')))
     status_text = plain(body) if len(events) == 1 else description
@@ -570,11 +577,20 @@ def official_coordinates(body, item, profile):
     from directory_discovery import coordinates
     if item['kind'] == 'online':
         return None
-    matches = [e for e in event_objects(body, profile) if folded(str(e.get('name', ''))) == folded(item['title'])
-               and (not e.get('url') or clean_url(e['url']) in (item['evidence_url'], item['url']))]
+    matches = []
+    for event in event_objects(body, profile):
+        if folded(str(event.get('name', ''))) != folded(item['title']):
+            continue
+        try:
+            if not event.get('url') or clean_url(urljoin(item['evidence_url'], event['url'])) in (item['evidence_url'], item['url']):
+                matches.append(event)
+        except (TypeError, ValueError, AttributeError):
+            return None
     if len(matches) != 1:
         return None
     location = matches[0].get('location', {})
+    if not isinstance(location, dict):
+        return None
     address = location.get('address', {})
     geo = location.get('geo', {})
     if isinstance(geo, dict):
@@ -741,7 +757,13 @@ def expand_observation(observation, now=None, social_scan=None):
         if not reviewed_identity(item, now):
             raise ValueError('Official organizer approval required')
         candidates = structured_candidates(item, now=now, social_scan=social_scan) if set(item) == {'source_url', 'url'} else [item]
-        return [(normalize_candidate(candidate), observed) for candidate in candidates], 0, set()
+        accepted, rejected = [], 0
+        for candidate in candidates:
+            try:
+                accepted.append((normalize_candidate(candidate), observed))
+            except (ValueError, TypeError, KeyError):
+                rejected += 1
+        return accepted, rejected, set()
     except OSError:
         unavailable = set()
         if isinstance(item, dict) and set(item) == {'source_url', 'url'}:

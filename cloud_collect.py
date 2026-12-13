@@ -25,6 +25,8 @@ from workspace_clock import automatic, AUTOMATIC_EVENTS
 
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 8000, 24000, 16_000_000
+# Extra detail pages share a small global budget after all primary leads.
+EXTRA_DETAILS = 256
 BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'} else 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
@@ -388,6 +390,7 @@ def scan(seed, deadline, defer=None):
         return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
+    final = actual
     if links:
         def priority(u):
             feed = bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', u))
@@ -427,13 +430,21 @@ def scan(seed, deadline, defer=None):
             candidates.extend(item['url'] for item in optional())
         else:
             defer(optional)
-    # Canonical aliases must not consume two of the three bounded lead slots.
+    # Canonical aliases must not consume multiple lead slots.
     unique = {}
     for u in candidates: unique.setdefault(d.canonical_url(u), u)
     urls = list(unique.values())
     urls.sort(key=lambda u: (0 if re.search(r'\.ics(?:$|\?)|[?&]ical=',u) else 1 if d.canonical_url(u)==d.canonical_url(actual) else 2 if re.search(r'/events?/[^/?]+',urlsplit(u).path) else 3))
-    return [{'source_url': actual, 'url': u} for u in urls[:3]
-            if same_organizer_url(actual, u)]
+    rows = [{'source_url': actual, 'url': u} for u in urls if same_organizer_url(actual, u)]
+    if defer is not None and links:
+        # Keep the verified index even when a calendar export and a detail
+        # page have filled the primary slots. Only forward organizer links.
+        extra = [item for item in rows[3:] if item['url'] == final or
+                 re.search(r'/(?:events?|programs?|announcements?)/[^/]+', urlsplit(item['url']).path, re.I)]
+        extra.sort(key=lambda item: item['url'] != final)
+        if extra:
+            defer(lambda: extra[:2])
+    return rows[:3]
 
 
 GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
@@ -493,7 +504,7 @@ def source_gap(error, seed):
     return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
-def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True):
     deadline = time.monotonic() + budget
     deferred = {}
     def check(url):
@@ -523,6 +534,24 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS):
     if len(candidates) > MAX_CANDIDATES:
         raise ValueError('Discovery candidate capacity exceeded')
     gaps = [gap for _, gap in results if gap]
+    # Reserve space for up to three leads per failed seed on recovery.
+    # Optional pages never take space from primary coverage or retry slots.
+    spare = min(EXTRA_DETAILS, MAX_CANDIDATES - 3 * len(source_urls))
+    if include_extra and spare > 0 and scan_fn is scan:
+        # Rotate optional leads daily so a full budget cannot permanently
+        # favor the same hosts. The first three rounds stay unchanged.
+        groups = [rows[3:5] for rows, gap in results if not gap and len(rows) > 3]
+        start = (datetime.now(EASTERN).date().toordinal() * spare) % max(len(groups), 1)
+        groups = groups[start:] + groups[:start]
+        extra = [group[i] for i in range(2) for group in groups if len(group) > i]
+        # Reserve for escaped JSON as well as the two URLs on a recovery row.
+        batch = dict(version=2, events=[], candidates=candidates, gaps=gaps)
+        size = len(json.dumps(batch, separators=(',', ':')).encode()) + 1
+        for row in extra[:spare]:
+            size += len(json.dumps(row, separators=(',', ':')).encode()) + 1
+            if size + len(gaps) * 3 * 37000 > MAX_BYTES:
+                break
+            candidates.append(row)
     return {'batch': {'version': 2, 'events': [], 'candidates': candidates,
                       'gaps': gaps},
             'coverage': {'required': len(source_urls), 'successful': len(source_urls) - len(gaps)}}
@@ -564,7 +593,7 @@ def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
     retry = sorted({by_hash[key] for key in keys if key in by_hash} - skipped_sources(batch))
     if not retry:
         return previous
-    result = collect(retry, scan_fn, budget)
+    result = collect(retry, scan_fn, budget, include_extra=False)
     retried = {hashlib.sha256(url.encode()).hexdigest()[:16] for url in retry}
     retained = [item for item in batch['candidates'] if item['source_url'] not in retry]
     candidates = retained + result['batch']['candidates']
