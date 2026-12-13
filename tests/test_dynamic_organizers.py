@@ -58,6 +58,39 @@ class DynamicOrganizerTests(unittest.TestCase):
                 self.assertIsNone(m.evidence(other,NOW))
                 self.assertIsNone(cloud_discovery.reviewed_identity(other,NOW))
 
+    def test_account_grant_is_exact_from_snapshot_to_local_projection(self):
+        site = 'https://www.facebook.com/'
+        first, second = site+'FirstMosque', site+'SecondMosque'
+        one = dict(profile(), official_host='facebook.com', source_urls=[first],
+                   state='NJ', city='Somerset', address='123 Main Street, Somerset, NJ 08873')
+        other = dict(one, id='directory-'+'e'*20, source_urls=[second], name='Other Mosque')
+        saved = a.merge(self.seed, a.snapshot(self.snapshot([one, other]), self.reviewed, NOW), self.reviewed, NOW)
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)):
+            a.install_new_profiles(saved, NOW)
+            self.assertTrue({first, second} <= set(cloud_collect.seeds(NOW)))
+            post = first+'/posts/abc'
+            item = dict(source_id='daily-discovery', source_url=first, identity_url=first, kind='local',
+                        url=post, evidence_url=post, title='Confirmed event')
+            self.assertEqual(m.evidence(item, NOW), one['id'])
+            for swap in [dict(identity_url=second), dict(source_url=second), dict(url=second),
+                         dict(evidence_url=second), dict(url=first, evidence_url=first),
+                         dict(organizer_id=other['id']), dict(url=second+'/posts/abc', evidence_url=second+'/posts/abc')]:
+                self.assertIsNone(m.evidence(dict(item, **swap), NOW))
+            catalog = m.apply({'events': [item]}, NOW)
+            self.assertEqual(catalog['events'][0]['organizer_id'], one['id'])
+            self.assertEqual({r['official_account'] for r in catalog['community_organizers']}, {first, second})
+            held = a.merge(saved, self.snapshot([other]), self.reviewed, NOW)
+            a.install_new_profiles(held, NOW)
+            self.assertNotIn(first, cloud_collect.seeds(NOW))
+            self.assertIn(second, cloud_collect.seeds(NOW))
+            self.assertFalse(m.apply({'events': [item]}, NOW)['events'])
+        for url in [first, first.lower().replace('www.', ''), site, first+'/posts/12', site+'groups',
+                    'https://login.facebook.com/FirstMosque', 'https://facebook.com.invalid/other']:
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                n.validate([one, dict(other, source_urls=[url])], [], NOW)
+        with self.assertRaises(ValueError):
+            n.validate([dict(one, source_urls=[first, second])], [], NOW)
+
     def test_native_private_snapshot_installs_new_identity_without_changing_baseline25(self):
         incoming = a.snapshot(self.snapshot(), self.reviewed, NOW)
         saved = a.merge(self.seed, incoming, self.reviewed, NOW)

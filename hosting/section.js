@@ -70,10 +70,41 @@ function connectEventsPreferences() {
     if (place) restoreCity();
     else if (area.value === 'nearby') changeArea('central');
   };
-  globalThis.addEventListener('pageshow', event => { if (event.persisted) syncSavedCity(); });
+  globalThis.addEventListener('pageshow', event => { if (event.persisted) { syncSavedCity(); syncMosque(); } });
   globalThis.addEventListener('storage', event => {
     if (event.key === 'ummahnear.preferences.v1' || event.key === null) syncSavedCity();
+    if (event.key === 'ummahnear.saved-mosque.v1' || event.key === null) syncMosque();
   });
 }
 
 connectEventsPreferences();
+
+// The Mosques section owns this preference. Never copy it into a share URL.
+function syncMosque() {
+  const picker = get('area');
+  const previous = area.saved;
+  let saved = null;
+  try {
+    const raw = localStorage.getItem('ummahnear.saved-mosque.v1');
+    const record = raw?.startsWith('{') ? JSON.parse(raw) : {id:raw,state:''};
+    if (typeof record.id === 'string' && /^[a-z0-9_-]{1,120}$/i.test(record.id) &&
+        (record.state === '' || Object.hasOwn(Nearby.states,record.state))) {
+      saved = {id:record.id,state:record.state};
+    }
+  } catch { /* This optional choice is unavailable with storage disabled. */ }
+  area.saved = saved;
+  const option = [...picker.options].find(o=>o.value==='saved');
+  if (saved && !option) {
+    const item = node('option', 'My mosque');
+    item.value = 'saved';
+    item.setAttribute('data-i18n','');
+    picker.append(item);
+    applyLanguage();
+  }
+  if (!saved) option?.remove();
+  if (area.value === 'saved' && (previous?.id !== saved?.id || previous?.state !== saved?.state)) {
+    picker.value = saved ? 'saved' : 'central';
+    picker.onchange();
+  }
+}
+syncMosque();

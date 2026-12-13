@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
+from functools import lru_cache, partial
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -141,7 +141,8 @@ class SafeRedirect(HTTPRedirectHandler):
 
 
 @lru_cache(maxsize=250)
-def read(url, limit=2_000_000):
+def read(url, limit=2_000_000, *, verification=False):
+    # A publication recheck uses a separate cache key from the initial scan.
     if url not in (FEED, APPROVAL_FEED):
         d.validate_public_url(url)
     # Published Sheets can cache a fixed CSV URL after new rows arrive.
@@ -204,7 +205,7 @@ def read_page(url):
     raise ValueError('Too many organizer redirects')
 
 
-def read_social(url):
+def read_social(url, *, verification=False):
     # Account and permalink scoped reads may never follow a redirect to a
     # different profile or to a generic login page.
     if not social.parts(url)[0]:
@@ -214,7 +215,7 @@ def read_social(url):
         if not read_robots(origin + '/robots.txt').can_fetch(AGENT, url):
             raise ValueError('Organizer disallows automated access')
         try:
-            return read(url)
+            return read(url, verification=True) if verification else read(url)
         except OrganizerRedirect as redirect:
             target = checked_redirect(url, redirect.target)
             if (hop or urlsplit(target).query or urlsplit(target).fragment or
@@ -409,6 +410,11 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     source, url = clean_url(item['source_url']), clean_url(item['url'])
     if not same_organizer_url(source, url):
         raise ValueError('Unexpected organizer redirect')
+    if urlsplit(source).hostname.removeprefix('www.') in social.HOSTS:
+        profile = reviewed_identity(item, now)
+        if profile and social.granted_account(profile) == source == url:
+            return []  # A granted account is read by DailyPosts, never as a website.
+        raise ValueError('Official account approval required')
     profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
         raise ValueError('Official organizer website required')
@@ -667,32 +673,43 @@ def verify(item, now, fetch=read_page):
         raise ValueError('Unsupported cloud event scope')
     # A hosting platform cannot attest to every organizer hosted on that domain.
     source_host = urlsplit(item['source_url']).hostname
-    if any(source_host == h or source_host.endswith('.' + h) for h in
-           ('eventbrite.com', 'facebook.com', 'instagram.com', 'ummahx.org', 'ummahapp.io', 'google.com')):
+    profile = reviewed_identity(item, now)
+    owner = social.granted_account(profile) if profile else None
+    if not owner and any(source_host == h or source_host.endswith('.' + h) for h in
+                         ('eventbrite.com', *social.HOSTS, 'ummahx.org', 'ummahapp.io', 'google.com')):
         raise ValueError('Official organizer website required')
     if not same_organizer_url(item['source_url'], item['identity_url']):
         raise ValueError('Identity must be on official website')
-    profile = reviewed_identity(item, now)
     if not profile:
         raise ValueError('Official organizer approval required')
-    identity = fetch(item['identity_url'])
-    source_body = plain(identity)
-    if item['source_url'] != item['identity_url']:
-        source_body += ' ' + plain(fetch(item['source_url']))
-    if not organizer_named(profile, source_body):
-        # The approved calendar may be an ICS feed with no visible name.
-        home = profile.get('identity_url')
-        if not home or not same_organizer_url(item['source_url'], home):
-            raise ValueError('Organizer identity not found')
-        homepage = identity if home == item['identity_url'] else fetch(home)
-        if not organizer_named(profile, plain(homepage)) and not linked_identity(profile, home, homepage, fetch):
-            raise ValueError('Organizer identity not found')
-    item['organizer'] = profile['name']
     post_url = item['evidence_url']
+    social_fetch = read_social if fetch is read_page else fetch
+    if owner:
+        if (item['source_url'] != owner or item['identity_url'] != owner
+                or item['url'] != post_url or not social.post_for(post_url, owner)):
+            raise ValueError('Official post author unconfirmed')
+        if fetch is read_page:
+            social_fetch = partial(read_social, verification=True)
+        identity = social_fetch(owner)
+        if not social.confirmed_account(owner, identity, profile):
+            raise ValueError('Organizer identity not found')
+    else:
+        identity = fetch(item['identity_url'])
+        source_body = plain(identity)
+        if item['source_url'] != item['identity_url']:
+            source_body += ' ' + plain(fetch(item['source_url']))
+        if not organizer_named(profile, source_body):
+            # The approved calendar may be an ICS feed with no visible name.
+            home = profile.get('identity_url')
+            if not home or not same_organizer_url(item['source_url'], home):
+                raise ValueError('Organizer identity not found')
+            homepage = identity if home == item['identity_url'] else fetch(home)
+            if not organizer_named(profile, plain(homepage)) and not linked_identity(profile, home, homepage, fetch):
+                raise ValueError('Organizer identity not found')
+    item['organizer'] = profile['name']
     official_post = bool(social.parts(post_url)[0])
     if official_post:
-        owners, leads = social.account_links(identity, profile)
-        social_fetch = read_social if fetch is read_page else fetch
+        owners, leads = ([owner], []) if owner else social.account_links(identity, profile)
         if not any(social.post_for(post_url, a) for a in owners):
             owners = [a for a in leads
                       if social.post_for(post_url, a) and social.reciprocal(social_fetch(a), item['identity_url'])]
@@ -820,6 +837,7 @@ def newly_approved_observations(now, original_scan, observations=None):
     observed = {source_key(item['source_url']) for item, _ in observations or [] if item.get('source_url')}
     sources = list(dict.fromkeys(d.canonical_url(p['source_urls'][-1])
         for p in REGISTRY['mosques'] if p.get('_directory_profile') and approved(p, now)
+        and social.granted_account(p) not in SKIPPED_MOSQUE_SOURCES
         and d.instant(p['reviewed_at']) <= now
         and (original_scan < d.instant(p['reviewed_at'])
              or observations is not None and source_key(p['source_urls'][-1]) not in observed)))
@@ -850,7 +868,7 @@ def supplemental_pages(now, observations):
             if set(item) == {'source_url','url'}}
     skipped = {urlsplit(u).hostname.removeprefix('www.') for u in SKIPPED_MOSQUE_SOURCES}
     for profile in REGISTRY['mosques']:
-        if not approved(profile, now) or profile['official_host'] in skipped:
+        if not approved(profile, now) or profile['official_host'] in skipped or social.granted_account(profile):
             continue
         home = profile.get('identity_url')
         mosque = social.reviewed_mosque(profile)
@@ -892,8 +910,7 @@ def load(now, social_scan=None):
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
     if social_scan is None:
-        from mosque_affiliations import REGISTRY, approved
-        social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques'] if approved(p, now)})
+        social_scan = social.DailyPosts.from_roster(now, include_websites=False)
     else:
         extra = list(supplemental_pages(now, observations))
         REPORT['supplemental_pages'] = len(extra)
@@ -905,7 +922,7 @@ def load(now, social_scan=None):
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
-    social_rows, social_counts = social_scan.collect(now, read_social, event_records)
+    social_rows, social_counts = social_scan.collect(now, read_social, event_records, skipped=SKIPPED_MOSQUE_SOURCES)
     for row in social_rows:
         try:
             clean.append((normalize_candidate(row), last_run))

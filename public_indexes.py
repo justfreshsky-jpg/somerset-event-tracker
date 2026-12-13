@@ -94,8 +94,11 @@ def overture(batch):
     target = Path(os.environ['RUNNER_TEMP'])/'overture-reader'
     if not target.is_dir():
         raise ValueError('No optional reader')
-    points = [c['coords'] for c in batch if c['coords'] and not c['official_url']]
+    profiles = [{key: c[key] for key in ('candidate_id', 'coords', 'name')}
+                for c in batch if c['coords'] and not c['official_url']]
+    if not profiles:
+        return []
     reader = Path(__file__).with_name('overture_places.py')
     output = subprocess.run([sys.executable,'-B',str(reader)],env={'PYTHONPATH':str(target)},
-                            input=json.dumps(points).encode(),capture_output=True,timeout=120,check=True)
+                            input=json.dumps(profiles).encode(),capture_output=True,timeout=120,check=True)
     return json.loads(output.stdout)

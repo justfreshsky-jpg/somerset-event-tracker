@@ -102,8 +102,84 @@ function dateText(date) {
   return new Date(date + 'T12:00:00Z').toLocaleDateString(locale(), {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
 }
 
+// Keep an explicitly saved mosque separate from the radius cache. Only the
+// requested state file is downloaded. Never put the mosque ID in a request.
+let savedFeed = null;
+function currentFeed(now = new Date()) {
+  if (area.value !== 'saved' || mode.value === 'national') return catalog;
+  if (savedFeed && savedFeed.expires > now.getTime()) return savedFeed;
+  return {events:[], sources:[]};
+}
+
+async function loadSavedMosque(request) {
+  savedFeed = null;
+  const saved = area.saved;
+  if (!catalog || !saved || area.value !== 'saved') return;
+  locationMessage = 'Loading mosque…';
+  updateFilters();
+  try {
+    let data = catalog;
+    if (saved.state) {
+      const index = await jsonFile('catalog-index.json',100000);
+      if (request !== locationRequest) return;
+      const revision = Date.parse(index.generated_at);
+      if (index.version !== 1 || !Array.isArray(index.states) || index.states.length > 51 ||
+          !Number.isFinite(revision) || revision > Date.now()+300000 ||
+          !(revision >= Math.max(Date.parse(catalog.generated_at),nearbyRevision))) throw Error();
+      const entry = index.states.find(row=>row.state===saved.state);
+      if (!entry || !/^[A-Z]{2}$/.test(saved.state) || entry.url !== 'catalog/us-'+saved.state+'.json' ||
+          !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error();
+      data = await jsonFile(entry.url,2000000,entry.sha256);
+      if (data.version !== 2 || data.generated_at !== index.generated_at) throw Error();
+    }
+    if (request !== locationRequest) return;
+    const mosque = data.mosques?.find(m=>m.id===saved.id);
+    const expires = mosque?.expires_at ? Date.parse(mosque.expires_at) : saved.state ? NaN : Infinity;
+    if (!mosque || !(expires > Date.now()) || !Array.isArray(data.events) || !Array.isArray(data.sources) ||
+        data.organizer_holds?.some(row=>row.organizer_id===Tracker.savedOrganizer(saved.id))) throw Error();
+    savedFeed = {events:data.events, sources:data.sources, name:mosque.name, expires};
+    locationMessage = '';
+  } catch {
+    if (request !== locationRequest) return;
+    locationMessage = 'Saved mosque unavailable';
+    locationRetry = 'saved';
+  }
+  updateFilters();
+}
+
+function shareInvitation(event) {
+  const button = node('button', t('Share'), 'share-invitation');
+  button.type = 'button';
+  button.setAttribute('aria-label', t('Share')+' · '+eventText(event,'title'));
+  button.onclick = async () => {
+    if ((area.value==='saved' && mode.value!=='national' && !currentFeed().name) ||
+        !Tracker.visibleEvents([event],currentFeed().sources,{mode:mode.value,area:area.value,
+        savedId:area.saved?.id,center:area.center,radius:chosenRadius()}).length) { render(); return; }
+    const schedule = eventSchedule(event);
+    const text = [eventText(event,'title'), event.organizer,
+      ...Array.from(schedule.children, line=>Array.from(line.children, el=>el.textContent).join(' ') || line.textContent),
+      event.kind==='online' ? t('Online') : locationLines(event).join(', ')].filter(Boolean).join('\n');
+    const url = event.url;
+    if (typeof navigator.share === 'function') {
+      try { await navigator.share({text,url}); return; }
+      catch (error) { if (error.name==='AbortError') return; }
+    }
+    const invitation = text+'\n'+url;
+    try {
+      await navigator.clipboard.writeText(invitation);
+      button.textContent=t('Copied');
+      setTimeout(()=>{button.textContent=t('Share');},3000);
+    } catch {
+      // Some in-app browsers disable both native sharing and clipboard access.
+      window.prompt(t('Copy invitation'),invitation);
+    }
+  };
+  return button;
+}
+
 function matchingPrograms(now = new Date()) {
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
+  const feed = currentFeed(now);
+  const dated = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
   return Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -171,6 +247,8 @@ function render() {
     const calendar = calendarLink(event);
     if (calendar) card.append(calendar);
 
+    if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) card.append(shareInvitation(event));
+
     if (event.occurrences.length > 1) {
       const dates = node('details');
       dates.append(node('summary', t('More dates') + ' (' + (event.occurrences.length - 1) + ')'));
@@ -211,7 +289,8 @@ function updateFilters() {
   shown = 12;
   if (catalog) {
     const selected = get('organizer').value;
-    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
+    const feed = currentFeed();
+    const scoped = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
     get('organizer').replaceChildren(node('option', t('All organizers')));
     get('organizer').firstChild.value = 'all';
     for (const label of [...new Set(scoped.map(Tracker.organizerKey))].sort()) {
@@ -241,10 +320,17 @@ get('radius').onchange = () => {
   if(area.value === 'nearby' && area.center) loadNearby(++locationRequest);
 };
 function renderLocationStatus() {
+  if(area.value==='saved' && mode.value!=='national'){
+    const feed=currentFeed();
+    get('radius-control').hidden=true;
+    get('retry-location').hidden=locationRetry!=='saved';
+    get('location-status').textContent=feed.name || t(locationMessage || 'Saved mosque unavailable');
+    return;
+  }
   const independentScope = ['national','online'].includes(mode.value) || mode.value==='central' && get('format').value==='online';
   get('radius-control').hidden = independentScope || area.value !== 'nearby';
   get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
-  get('location-status').textContent = area.value === 'nearby' && independentScope
+  get('location-status').textContent = area.value !== 'central' && independentScope
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
     ? radiusLabel() + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
@@ -313,6 +399,8 @@ get('area').onchange=()=>{
   get('location-editor').hidden = area.value !== 'nearby';
   get('location-editor').open = area.value === 'nearby';
   get('location-browse').open = false;
+  if(area.value==='saved') loadSavedMosque(locationRequest);
+  else savedFeed=null;
   updateFilters();renderLocationStatus();
   if(area.value!=='nearby') {get('location-input').value='';get('location-state').value='';renderCityChoices();}
 };
@@ -383,6 +471,7 @@ get('location-form').onsubmit=async event=>{
   } catch {if(request===locationRequest){locationMessage='Location lookup could not load. Try again or use your location.';locationRetry='lookup';renderLocationStatus();}}
 };
 get('retry-location').onclick=()=>{
+  if(area.value==='saved'){locationRetry='';loadSavedMosque(++locationRequest);return;}
   const action=locationRetry;locationRetry='';renderLocationStatus();
   get('location-editor').open = true;
   get('location-input').focus();
@@ -482,6 +571,7 @@ async function loadCatalog() {
     updateFilters();
     retry.hidden = true;
     if(area.center) loadNearby(locationRequest);
+    if(area.value==='saved') loadSavedMosque(locationRequest);
   } catch {
     loadFailed = true;
     renderLoadError();

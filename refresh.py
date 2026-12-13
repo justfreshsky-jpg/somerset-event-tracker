@@ -297,6 +297,12 @@ def build_catalog(sources, fetcher, catalogs, now):
                     if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
                         record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
                 REPORT['retained_after_outage'] = len(retained)
+                # Only standalone grants are required social sources. A
+                # previously recorded policy skip is accounted for below.
+                social_counts = REPORT.get('official_social', {})
+                if (social_counts.get('granted_accounts', 0) !=
+                        social_counts.get('granted_accounts_read', 0) + social_counts.get('granted_accounts_protected', 0)):
+                    record.update(status='partial', message='Discovery source coverage is incomplete.')
                 for prefix in ('native', 'new_organizer'):
                     coverage = REPORT.get(prefix + '_coverage')
                     if not coverage:

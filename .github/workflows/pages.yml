@@ -131,8 +131,8 @@ jobs:
     needs: [due, verify, discover]
     if: ${{ !cancelled() && needs.verify.result == 'success' && needs.discover.result == 'success' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    # Bound slow stages while leaving time to publish before the private import.
-    timeout-minutes: 40
+    # 42 minutes of bounded stages plus three for setup, export, cache and upload.
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -195,7 +195,7 @@ jobs:
           retention-days: 1
       - id: deploy
         name: Deploy the verified uploaded artifact
-        timeout-minutes: 11
+        timeout-minutes: 16
         uses: actions/github-script@v7
         env:
           PAGES_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}

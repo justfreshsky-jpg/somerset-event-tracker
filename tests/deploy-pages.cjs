@@ -139,10 +139,36 @@ test('terminal, malformed and unavailable statuses fail without another deployme
   }
 });
 
-test('pending status reaches a ten-minute deadline without cancellation or another POST', async () => {
+test('slow file sync still requires matching served bytes after the old cutoff', async () => {
+  const f = fixture();
+  f.statuses.unshift(...Array(134).fill({status: 'syncing_files'}));
+  const checks = [];
+  f.args.verify = async () => {
+    checks.push(f.clock);
+    return checks.length === 2;
+  };
+  await deploy(f.args);
+  assert.deepEqual(checks, [670000, 685000]);
+  assert.equal(f.posts().length, 1);
+  assert.deepEqual(f.outputs, [['page_url', 'https://ummahnear.com/']]);
+});
+
+test('pending status reaches a fifteen-minute deadline without cancellation or another POST', async () => {
   const f = fixture(); f.statuses = [{status: 'deployment_in_progress'}];
   await assert.rejects(deploy(f.args), /verification timed out/);
-  assert.equal(f.clock, 600000); assert.equal(f.posts().length, 1);
+  assert.equal(f.clock, 900000); assert.equal(f.posts().length, 1);
+  assert.deepEqual(f.outputs, []);
+});
+
+test('slow artifact lookup leaves a margin before the deployment step times out', async () => {
+  const f = fixture();
+  f.lists.unshift(...Array(11).fill({total_count: 0, artifacts: []}));
+  f.args.verify = async () => false;
+  await assert.rejects(deploy(f.args), /verification timed out/);
+  const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/pages.yml'), 'utf8');
+  const stepMinutes = Number(workflow.match(/- id: deploy\n\s+name: [^\n]+\n\s+timeout-minutes: (\d+)/)[1]);
+  assert.equal(f.clock, stepMinutes * 60000 - 30000);
+  assert.equal(f.posts().length, 1);
   assert.deepEqual(f.outputs, []);
 });
 

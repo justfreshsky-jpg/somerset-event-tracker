@@ -17,7 +17,8 @@ def validate(values, existing, now):
     if not isinstance(values, list) or len(json.dumps(values).encode()) > MAX_BYTES:
         raise ValueError('New organizer capacity requires review')
     original_hosts = {p['official_host'] for p in existing if not p.get('_directory_profile')}
-    ids, hosts, result = set(), set(), []
+    from official_social import account
+    ids, hosts, accounts, result = set(), set(), set(), []
     for value in values:
         if not isinstance(value, dict) or set(value) != FIELDS:
             raise ValueError('Unexpected new organizer fields')
@@ -27,13 +28,10 @@ def validate(values, existing, now):
                 or any(host == h or host.endswith('.' + h) or h.endswith('.' + host) for h in hosts | original_hosts)
                 or host.startswith('www.') or d.canonical_url('https://' + host) != 'https://' + host + '/'):
             raise ValueError('Unexpected new organizer identity')
-        ids.add(key); hosts.add(host)
+        ids.add(key)
         from organizer_exclusions import excluded
         if excluded({'organizer': value['name'], 'source_url': 'https://' + host + '/'}):
             raise ValueError('Organizer is outside the approved publication scope')
-        if any(host == h or host.endswith('.' + h) for h in ('facebook.com', 'instagram.com', 'google.com',
-               'eventbrite.com', 'prayersconnect.com', 'zabihah.com', 'youtube.com', 'ummahx.org', 'ummahapp.io')):
-            raise ValueError('An official mosque website is required')
         for field, limit in [('name', 160), ('address', 240), ('city', 100)]:
             d.text(value[field], limit)
         if value['state'] not in d.STATES or value['tz'] not in US_TIMEZONES:
@@ -46,6 +44,18 @@ def validate(values, existing, now):
         if (not isinstance(urls, list) or not 1 <= len(urls) <= 2 or len(set(urls)) != len(urls)
                 or any(d.canonical_url(u) != u or urlsplit(u).hostname.removeprefix('www.') != host for u in urls)):
             raise ValueError('New sources must belong to the approved organizer')
+        if d.shared_host(host):
+            # A platform is never itself an organizer. Only an exact account
+            # from the private producer can be admitted. Keep aliases and
+            # revoked accounts reserved across subsequent snapshots.
+            if len(urls) != 1 or account(urls[0]) != urls[0]:
+                raise ValueError('An official mosque website or one verified account is required')
+            identity = (host, urlsplit(urls[0]).path.casefold())
+            if identity in accounts or excluded({'organizer': value['name'], 'source_url': urls[0]}):
+                raise ValueError('Duplicate or excluded social account')
+            accounts.add(identity)
+        else:
+            hosts.add(host)
         reviewed, expires = d.instant(value['reviewed_at']), d.instant(value['expires_at'])
         if not reviewed <= now or not reviewed < expires <= reviewed + timedelta(days=90):
             raise ValueError('Invalid new organizer approval dates')
