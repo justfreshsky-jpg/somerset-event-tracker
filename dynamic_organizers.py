@@ -56,8 +56,17 @@ def validate(values, existing, now):
 
 
 def profiles(values):
+    def identity(value):
+        urls = value['source_urls']
+        # The reviewer can confirm the root when an old default document
+        # is gone. Do not keep sending visitors to that retired document.
+        if (len(urls) == 2 and re.fullmatch(r'(?:index|home|default)(?:\.(?:html?|php|aspx?))?',
+                                          urlsplit(urls[0]).path.lstrip('/'), re.I)
+                and urls[1] == 'https://' + urlsplit(urls[0]).netloc + '/'):
+            return urls[1]
+        return urls[0]
     return [{**value, 'approval_state': 'approved', 'source_ids': [],
-             'identity_url': value['source_urls'][0], '_directory_profile': True} for value in values]
+             'identity_url': identity(value), '_directory_profile': True} for value in values]
 
 
 def merge(previous, incoming):

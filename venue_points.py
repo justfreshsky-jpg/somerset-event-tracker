@@ -1,5 +1,6 @@
 """Enrich only public, in-person listings after approval. Never accept user input."""
 from datetime import timedelta
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ from source_policy import RejectRedirect
 from website_leads import name_key, street, words
 
 
+@lru_cache(maxsize=1)
 def directory(now):
     """Pin both files to one commit. Old or unavailable inventory is optional."""
     api = api_client(os.environ['GITHUB_TOKEN'])
@@ -31,6 +33,45 @@ def directory(now):
     if not timedelta() <= now - instant(batch['checked_at']) <= timedelta(hours=48):
         return []
     return [row for row in batch['candidates'] if timedelta() <= now - instant(row['checked_at']) <= timedelta(hours=48)]
+
+
+def attach_campuses(profiles, rows, now):
+    """Corroborate event venues only. Never create identities or new fetch targets."""
+    from mosque_affiliations import approved
+    from organizer_exclusions import excluded
+    from source_policy import same_organizer_url
+    from website_leads import identity_names
+    from collections import defaultdict
+    by_host = defaultdict(list)
+    for row in rows:
+        if row.get('official_url'):
+            by_host[host(row['official_url'])].append(row)
+    for profile in profiles:
+        profile.pop('_campuses', None)
+        if not profile.get('_directory_profile') or not approved(profile, now):
+            continue
+        candidates = by_host.get(profile['official_host'], [])
+        if not 2 <= len(candidates) <= 50:
+            continue
+        if not any(r['candidate_id'] == profile['id'] and r['address'] == profile['address'] for r in candidates):
+            continue
+        base = identity_names(profile['name'])
+        campuses = []
+        for row in candidates:
+            if (row['candidate_id'] == profile['id'] or row['state'] != profile['state']
+                    or row.get('tz') != profile['tz'] or not row.get('coords')
+                    or not same_organizer_url(profile['identity_url'], row['official_url'])
+                    or excluded({'organizer': row['name'], 'source_url': row['official_url']})
+                    or not any(len(n) >= 12 and len(n.split()) >= 3 for n in base & identity_names(row['name']))
+                    or not street(row['address']) or street(row['address']) == street(profile['address'])
+                    or not re.search(r'\b\d{5}\b', row['address'].partition(',')[2])):
+                continue
+            point = coordinates(*row['coords'])
+            if point:
+                campuses.append(dict(_directory_profile=True, address=row['address'], state=row['state'],
+                                     city=row['city'], name=row['name'], coords=point))
+        if campuses:
+            profile['_campuses'] = campuses
 
 
 def town(value):

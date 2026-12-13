@@ -79,6 +79,15 @@ def files(budget):
             yield Remote(budget,asset['href'],asset['file:size'])
 
 
+def postal_address(row):
+    """A unique US postal address can corroborate a site even if the name differs."""
+    addresses = {(a.get('freeform'), a.get('region')) for a in row.get('addresses') or []
+                 if isinstance(a, dict) and a.get('country') == 'US'
+                 and isinstance(a.get('freeform'), str) and len(a['freeform']) <= 240
+                 and re.fullmatch('[A-Z]{2}', a.get('region') or '')}
+    return next(iter(addresses)) if len(addresses) == 1 else ('', '')
+
+
 def sample(points, day, budget):
     """Rotate US row groups touching unresolved public profiles. No coordinates in requests."""
     import pyarrow.parquet as pq
@@ -105,7 +114,8 @@ def sample(points, day, budget):
             r'\b(masjid|mosque|islamic|muslim|musalla|masjed)\b', (r.get('names') or {}).get('primary') or '',re.I)]
         if not indices:
             continue
-        data = p.read_row_group(i, columns=['id','websites','bbox','operating_status'],use_threads=False)
+        data = p.read_row_group(i, columns=['id','websites','bbox','operating_status','addresses.list.element.freeform',
+                                          'addresses.list.element.region','addresses.list.element.country'],use_threads=False)
         for j in indices:
             row = data.slice(j,1).to_pylist()[0]
             if row['operating_status'] == 'permanently_closed' or not row['websites']:
@@ -113,8 +123,10 @@ def sample(points, day, budget):
             if not re.fullmatch(r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}',row['id']):
                 continue
             point = row['bbox']
+            address, state = postal_address(row)
             for site in row['websites'][:5]:
                 yield dict(name=labels[j]['names']['primary'],official_url=site,
+                           address=address,state=state,
                            coords=[point['ymin'],point['xmin']],
                            directory_url='https://explore.overturemaps.org/?id='+row['id'])
 

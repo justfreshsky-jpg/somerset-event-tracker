@@ -1,0 +1,101 @@
+"""Offline checks for directory leads, verified identity and multiple venues."""
+import json
+from datetime import datetime, timedelta, timezone
+from unittest import TestCase
+from unittest.mock import patch
+
+import cloud_discovery as cloud
+import event_formats as formats
+import venue_points as venues
+from overture_places import postal_address
+from website_leads import website_leads
+
+NOW = datetime.now(timezone.utc)
+HOME = 'https://vcic.org/'
+BASE = dict(name='The Valley Community Islamic Centre Inc. (VCIC)', city='Edison', state='NJ',
+            address='12 Main St, Edison, NJ 08817, US', coords=[40.5, -74.4],
+            tz='America/New_York', official_url=HOME, candidate_id='one')
+CAMPUS = dict(BASE, name='Valley Community Islamic Center (South Campus)', city='Trenton',
+              address='35 Central Street, Trenton, NJ 08608, US', coords=[40.22, -74.76], candidate_id='two')
+
+
+def grant():
+    return dict(BASE, id='one', _directory_profile=True, identity_url=HOME, official_host='vcic.org',
+                approval_state='approved', reviewed_at=(NOW-timedelta(days=1)).isoformat(),
+                expires_at=(NOW+timedelta(days=60)).isoformat())
+
+
+class WiderCoverage(TestCase):
+    def test_retired_index_and_canonical_home_keep_one_seed(self):
+        import dynamic_organizers
+        import cloud_collect
+        record = dict(grant(), source_urls=[HOME+'index.php',HOME])
+        profile, = dynamic_organizers.profiles([record])
+        self.assertEqual(profile['identity_url'], HOME)
+        with patch('mosque_affiliations.REGISTRY', {'mosques':[profile]}), patch('mosque_affiliations.ORGANIZERS', []):
+            self.assertEqual(cloud_collect.seeds(NOW), [HOME])
+        other, = dynamic_organizers.profiles([dict(record,source_urls=[HOME+'campus/one',HOME])])
+        self.assertEqual(other['identity_url'], HOME+'campus/one')
+
+    def test_distinctive_aliases_and_complete_postal_host_acronym(self):
+        profile = grant()
+        self.assertTrue(cloud.organizer_named(profile, 'Valley Community Islamic Center'))
+        self.assertTrue(cloud.organizer_named(profile, 'VCIC 12 Main St Edison NJ 08817'))
+        self.assertFalse(cloud.organizer_named(profile, 'VCIC 12 Main St Edison NJ 08818'))
+        self.assertFalse(cloud.organizer_named(dict(profile, official_host='other.org'), 'VCIC 12 Main St Edison NJ 08817'))
+        self.assertFalse(cloud.organizer_named(profile, 'Islamic Center'))
+
+    def test_only_explicit_same_host_identity_page(self):
+        seen = []
+        def fetch(url):
+            seen.append(url)
+            return 'Valley Community Islamic Center'
+        links = ('<a href="https://elsewhere.org/about">About</a><a href="/about?token=bad">Bad</a>'
+                 '<a href="/contact/">Contact</a><a href="/locations">Visit</a>')
+        self.assertTrue(cloud.linked_identity(grant(), HOME, links, fetch))
+        self.assertEqual(seen, [HOME+'contact'])
+        self.assertFalse(cloud.linked_identity(grant(), HOME, '<a href="/other">News</a>', fetch))
+        self.assertEqual(len(seen), 1)
+
+    def test_larger_campus_search_requires_both_address_and_name(self):
+        row = dict(BASE, official_url=None)
+        place = dict(BASE, name='Valley Community Islamic Center', directory_url='https://www.wikidata.org/wiki/Q1',
+                     coords=[40.502, -74.4], address='12 Main Street')
+        self.assertEqual(website_leads([row], [place])['one']['url'], HOME)
+        for changes in [dict(name='Another Site'), dict(address=''), dict(address='13 Main St'),
+                        dict(coords=[40.51, -74.4]), dict(state='PA')]:
+            self.assertFalse(website_leads([row], [dict(place, **changes)]))
+        self.assertIsNone(website_leads([row], [place, dict(place, official_url='https://other.org/')])['one'])
+
+    def test_overture_address_must_be_unique_and_us_based(self):
+        parts = dict(country='US', freeform='12 Main Street', region='NJ')
+        self.assertEqual(postal_address(dict(addresses=[parts])), ('12 Main Street','NJ'))
+        for data in [[], [dict(parts,country='CA')], [parts, dict(parts,freeform='14 Other Rd')]]:
+            self.assertEqual(postal_address(dict(addresses=data)), ('',''))
+
+    def test_secondary_campus_requires_official_announcement_and_independent_match(self):
+        profile = grant()
+        rows = [BASE, CAMPUS]
+        venues.attach_campuses([profile], rows, NOW)
+        self.assertEqual(len(profile['_campuses']),1)
+        event = dict(name='Family evening', startDate='2026-12-29T18:00:00-05:00',
+                     location='Activities Hall, 35 Central St., Trenton, NJ 08608, USA',
+                     url='/event/evening', **{'@type':'Event'})
+        body = '<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        with patch.object(cloud, 'reviewed_identity', return_value=profile):
+            row, = cloud.event_records(HOME, HOME, HOME, body, profile)
+            self.assertIn(event['name'],cloud.structured_evidence(body, row))
+            self.assertEqual(row['url'],HOME+'event/evening')
+            self.assertEqual(cloud.official_coordinates(body, row, profile),CAMPUS['coords'])
+        for bad in ['35 Central St, Trenton, NJ', '35 Central St, Trenton, NJ 08609',
+                    '35 Central St, Newark, NJ 08608', '135 Central St, Trenton, NJ 08608']:
+            self.assertEqual(formats.normalize_location(dict(event,location=bad),profile)['location'],bad)
+        for r in [dict(CAMPUS, official_url='https://other.org/'), dict(CAMPUS, name='Other Center'),
+                  dict(CAMPUS, tz='America/Chicago'), dict(CAMPUS, coords=None)]:
+            venues.attach_campuses([profile], [BASE,r], NOW)
+            self.assertNotIn('_campuses', profile)
+        venues.attach_campuses([profile],[BASE,CAMPUS,CAMPUS],NOW)
+        self.assertEqual(formats.normalize_location(event,profile),event)
+        profile['_approval_hold'] = True
+        venues.attach_campuses([profile],rows,NOW)
+        self.assertNotIn('_campuses',profile)

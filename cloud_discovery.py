@@ -618,10 +618,43 @@ def organizer_named(profile, body):
     text = ' ' + normalize(body) + ' '
     names = [profile['name'], *profile.get('aliases', [])]
     if profile.get('_directory_profile'):
-        base = re.sub(r'\s*\([^)]*\)', '', profile['name'])
-        if len(normalize(base)) >= 10 and len(normalize(base).split()) >= 2:
-            names.append(base)
+        from website_leads import identity_names, street
+        import unicodedata
+        folded_body = ''.join(c for c in unicodedata.normalize('NFKD', body)
+                              if not unicodedata.combining(c))
+        text = ' ' + re.sub(r'\bmasjed\b', 'masjid', normalize(folded_body)) + ' '
+        names.extend(identity_names(profile['name']))
+        host = profile.get('official_host', '').split('.')[0]
+        address = profile.get('address', '')
+        zip_match = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address)
+        if (host and zip_match and street(address) and profile.get('city') and profile.get('state')
+                and host.upper() in re.findall(r'\(([A-Z]{4,10})\)', profile['name'])
+                and ' ' + host + ' ' in text):
+            from event_formats import address_key
+            postal = ' '.join((address.split(',')[0], profile['city'], profile['state'], zip_match[1]))
+            if ' ' + address_key(postal) + ' ' in ' ' + address_key(body) + ' ':
+                return True
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
+
+
+def linked_identity(profile, home, body, fetch):
+    """Try one published same-site identity page only for a current approved host."""
+    if not profile.get('_directory_profile') or not home or not profile.get('official_host'):
+        return False
+    links = []
+    for href in re.findall(r'''<a\b[^>]*?\shref\s*=\s*["']([^"']+)["']''', body, re.I):
+        try:
+            url = clean_url(urljoin(home, html.unescape(href)))
+            parsed = urlsplit(url)
+            if (url != home and not parsed.query and same_organizer_url(home, url)
+                    and parsed.hostname.removeprefix('www.') == profile['official_host']
+                    and re.fullmatch(r'/(?:about(?:-us)?|contact(?:-us)?|who-we-are|our-masjid|locations?)(?:\.html?)?', parsed.path, re.I)):
+                links.append(url)
+        except ValueError:
+            continue
+    if not links:
+        return False
+    return organizer_named(profile, plain(fetch(links[0])))
 
 
 def verify(item, now, fetch=read_page):
@@ -649,9 +682,10 @@ def verify(item, now, fetch=read_page):
     if not organizer_named(profile, source_body):
         # The approved calendar may be an ICS feed with no visible name.
         home = profile.get('identity_url')
-        if (not home or home in (item['identity_url'], item['source_url']) or
-                not same_organizer_url(item['source_url'], home) or
-                not organizer_named(profile, plain(fetch(home)))):
+        if not home or not same_organizer_url(item['source_url'], home):
+            raise ValueError('Organizer identity not found')
+        homepage = identity if home == item['identity_url'] else fetch(home)
+        if not organizer_named(profile, plain(homepage)) and not linked_identity(profile, home, homepage, fetch):
             raise ValueError('Organizer identity not found')
     item['organizer'] = profile['name']
     post_url = item['evidence_url']
@@ -843,6 +877,15 @@ def load(now, social_scan=None):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
+    if os.environ.get('GITHUB_TOKEN'):
+        from mosque_affiliations import REGISTRY
+        import venue_points
+        try:
+            venue_points.attach_campuses(REGISTRY['mosques'], venue_points.directory(now), now)
+        except Exception:
+            for profile in REGISTRY['mosques']:
+                profile.pop('_campuses', None)
+            print('Optional campus evidence unavailable.')
     additions, additional_gaps = newly_approved_observations(now, last_run, observations)
     observations.extend(additions)
     observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]

@@ -131,6 +131,31 @@ def address_key(value):
 
 
 def normalize_location(event, profile):
+    """Use another campus only with a unique, full organizer-issued postal address."""
+    primary = _at_venue(event, profile)
+    campuses = profile.get('_campuses')
+    if primary is not event or not campuses:
+        return primary
+    place = event.get('location')
+    address = place.get('address') if isinstance(place, dict) else place
+    if not isinstance(address, str) or not re.search(r'\b\d{5}(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address):
+        return event
+    matches = []
+    for campus in campuses:
+        matched = _at_venue(event, campus)
+        if matched is not event:
+            matches.append((matched, campus))
+    if len(matches) != 1:
+        return event
+    matched, campus = matches[0]
+    location = matched['location']
+    if 'geo' in location:
+        return event
+    lat, lon = campus['coords']
+    return {**matched, 'location': {**location, 'geo': {'latitude': lat, 'longitude': lon}}}
+
+
+def _at_venue(event, profile):
     """Resolve a string address only when it explicitly matches the approved venue."""
     from directory_discovery import STATES, state_code
     place = event.get('location')

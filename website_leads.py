@@ -37,6 +37,22 @@ def name_key(value):
     return re.sub(r'\b(?:centre|ctr)\b', 'center', text)
 
 
+def identity_names(value):
+    """Explicit full aliases only. Acronyms need a separate address and host check."""
+    value = ''.join(c for c in unicodedata.normalize('NFKD', value or '')
+                    if not unicodedata.combining(c)).replace("'", '').replace('’', '')
+    forms = [value, re.sub(r'\s*\([^)]*\)', '', value), *re.findall(r'\(([^)]+)\)', value)]
+    result = set()
+    for i, label in enumerate(forms):
+        key = re.sub(r'\bmasjed\b', 'masjid', name_key(label))
+        if key and (i == 0 or len(key) >= 10 and len(key.split()) >= 2):
+            result.add(key)
+        core = re.sub(r'^the | (?:inc|incorporated|corp|corporation)$', '', key)
+        if len(core.split()) >= 3:
+            result.add(core)
+    return result
+
+
 def street(value):
     tokens = words((value or '').split(',')[0]).split()
     if len(tokens) < 2 or not re.fullmatch(r'\d+[a-z]?(?:-\d+)?', tokens[0]):
@@ -51,7 +67,7 @@ PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
 SELECT DISTINCT ?item ?name ?point ?site ?number ?street WHERE {
   ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
-        (k:website|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site;
+        (k:website|k:url|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site;
         geo:hasGeometry/geo:asWKT ?shape .
   BIND(geof:centroid(?shape) AS ?point)
   FILTER(geof:latitude(?point) >= 17 && geof:latitude(?point) <= 72 &&
@@ -161,6 +177,7 @@ def website_leads(candidates, places):
         lat, lon = point
         cell_y, cell_x = (math.floor(v * 50) for v in point)
         name, address = name_key(candidate['name']), street(candidate['address'])
+        aliases = identity_names(candidate['name'])
         matches = {}
         for member in by_candidate.get(candidate['candidate_id'], []):
             url = website(member.get('official_url'))
@@ -173,9 +190,16 @@ def website_leads(candidates, places):
                         continue
                     y, x = place['coords']
                     metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
-                    if metres > 120 or place.get('state') and place['state'] != candidate['state']:
+                    if metres > 350 or place.get('state') and place['state'] != candidate['state']:
                         continue
-                    if not (name and name == name_key(place['name']) or address and address == street(place.get('address'))):
+                    other = street(place.get('address'))
+                    if address and other and address != other:
+                        continue
+                    exact_street = bool(address and address == other)
+                    same_name = bool(aliases & identity_names(place['name']))
+                    # Pins can be on opposite edges of a campus. Beyond 120m
+                    # require BOTH independent signals, never proximity alone.
+                    if not (exact_street and same_name or metres <= 120 and (same_name or exact_street)):
                         continue
                     url = website(place.get('official_url'))
                     if not url or urlsplit(url).query:
