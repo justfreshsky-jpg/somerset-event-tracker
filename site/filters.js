@@ -37,7 +37,7 @@
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
       }).format(now);
       if (nearby && event.kind !== 'online') {
-        if (!location || !location.validCoords(options.center) || location.miles(options.center,event.coords) > location.radiusMiles) return false;
+        if (!location || !location.validCoords(options.center) || location.miles(options.center,event.coords) > location.radius(options.radius) + 1e-9) return false;
       } else if (!relevant(event)) return false;
       if (options.format === 'online' && event.kind !== 'online' || options.format === 'in-person' && event.kind === 'online') return false;
       const haystack=searchText([event.title, event.note, event.translations?.[options.language]?.title, event.translations?.[options.language]?.note, event.organizer, aliases[event.organizer], event.source_id, event.venue, event.city, event.state].filter(Boolean).join(' '));

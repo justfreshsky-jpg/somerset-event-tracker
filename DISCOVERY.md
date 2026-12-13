@@ -19,7 +19,7 @@ the live loader uses only the native version 2 batch:
 {"version":2,"events":[],"candidates":[{"source_url":"https://official.example/","url":"https://official.example/events/program"}],"gaps":[]}
 ```
 
-At most 80 URL candidates and 40 fixed-reason gaps are accepted. The bounded
+At most 24,000 URL candidates and 8,000 fixed-reason gaps are accepted. The bounded
 collector uses approved official seeds and same-host event index links.
 Blocked social media and image-only announcements remain gaps; no directory bulk
 extraction or private sign-in is attempted. It cannot classify a mosque or
@@ -104,3 +104,38 @@ deadline. A single homepage linked from the account must identify the mosque
 and point back to the same account. The batch carries aggregate lookup counts,
 the site lead and its original directory reference. Raw account handles are
 discarded. A lead cannot approve an organizer, verify a post or renew an event.
+
+## Daily coverage and supplemental sources
+
+An approved identity contributes its reviewed official source each day. Exact
+duplicate URLs share a read. The 8,000-seed guard fails explicitly on overflow.
+An attempted site can be unreadable. Keep individual failures in the receipt,
+retain existing expiry rules, and rebuild tomorrow's seed list from all current
+approvals. After the primary pass, an advertised RSS/Atom feed or a declared
+sitemap can supply additional same-organizer URLs within the existing time and
+three-candidate limit. Only the ordinary verifier can accept event facts.
+
+The existing directory stage checks the [Chicago council](https://www.ciogc.org/members-2/)
+and [New York network](https://www.shuranewyork.org/member-network/) under their
+robots policies. Chicago links require an unambiguous state/name match. New York
+address records can support matching a corporate suffix variant in an independent
+index. An association record alone never qualifies an organizer.
+
+The optional [Overture Places](https://docs.overturemaps.org/guides/places/)
+reader uses the public STAC release and geographically partitioned data. It
+rotates through at most 36 row groups per day, matching missing public profiles
+locally. The child process has no account tokens, a 128 MB transfer ceiling
+and a 120 second timeout. Range requests use only fixed public data hosts. The
+dependency is installed from pinned optional wheels in runner temporary storage.
+If the reader is unavailable, the regular checks continue. No device coordinates
+or private records are used. Source metadata and license notices are in the
+[Overture Places guide](https://docs.overturemaps.org/guides/places/) and
+[release catalog](https://stac.overturemaps.org/catalog.json). The Places data
+is offered under CDLA Permissive 2.0 and Apache 2.0. No raw extract is published.
+
+Venue enrichment uses a hash-checked directory snapshot at most 48 hours old.
+An official event venue must match a unique public street and town. Off-site
+matches also require corroboration from the US Census Geocoder. Census
+interpolations never supply a final point. Missing or conflicting evidence
+leaves the listing outside radius results. Distance uses the event venue.
+The browser never calls the geocoder. Coverage is limited to readable sources.

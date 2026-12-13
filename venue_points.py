@@ -1,0 +1,138 @@
+"""Enrich only public, in-person listings after approval. Never accept user input."""
+from datetime import timedelta
+import hashlib
+import json
+import os
+import re
+import time
+from urllib.parse import urlencode, urlsplit
+from urllib.request import build_opener, Request
+
+from directory_discovery import coordinates
+from health_status import api_client, content_bytes, instant
+from source_policy import RejectRedirect
+from website_leads import name_key, street, words
+
+
+def directory(now):
+    """Pin both files to one commit. Old or unavailable inventory is optional."""
+    api = api_client(os.environ['GITHUB_TOKEN'])
+    ref = api('GET', '/git/ref/heads/health-status')['object']['sha']
+    if not re.fullmatch('[a-f0-9]{40}', ref):
+        raise ValueError('Invalid inventory commit')
+
+    def read(name, limit):
+        return content_bytes(api, api('GET', '/contents/directory-candidates.' + name + '?ref=' + ref), limit)
+
+    raw = read('json', 8_000_000)
+    if hashlib.sha256(raw).hexdigest() != read('sha256', 100).decode().strip():
+        raise ValueError('Directory hash mismatch')
+    batch = json.loads(raw)['batch']
+    if not timedelta() <= now - instant(batch['checked_at']) <= timedelta(hours=48):
+        return []
+    return [row for row in batch['candidates'] if timedelta() <= now - instant(row['checked_at']) <= timedelta(hours=48)]
+
+
+def town(value):
+    return re.sub(r' (twp|township)$', '', words(value))
+
+
+def route(value):
+    # US-1 and Route 1 South need separate identity and town evidence too.
+    return re.sub(r'^(\d+) (?:us|route) (\d+)(?: s)?$', r'\1 route \2', street(value))
+
+
+def host(value):
+    return (urlsplit(value or '').hostname or '').removeprefix('www.')
+
+
+def census(address, city, state):
+    """Only independently listed public venue addresses. Interpolations are corroboration only."""
+    query = urlencode(dict(address=f'{address}, {city}, {state}', benchmark='Public_AR_Current', format='json'))
+    url = 'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?' + query
+    with build_opener(RejectRedirect()).open(Request(url), timeout=4) as response:
+        matches = json.loads(response.read(65536))['result']['addressMatches']
+    if len(matches) != 1:
+        return None
+    match = matches[0]
+    parts = match['addressComponents']
+    if parts['state'] != state or town(parts['city']) != town(city) or street(match['matchedAddress']) != street(address):
+        return None
+    return coordinates(match['coordinates']['y'], match['coordinates']['x'])
+
+
+def matches(row, venue):
+    if (row['state'] != venue['state'] or not route(venue['address']) or
+            route(row['address']) != route(venue['address']) or town(row['city']) != town(venue['city'])):
+        return False
+    a, b = host(row['official_url']), host(venue['url'])
+    if a and a != b:
+        return False
+    return bool(a and a == b or name_key(row['name']) == name_key(venue['name']))
+
+
+def enrich(events, roster, rows, lookup=census):
+    sites = {v['id']: v for v in roster}
+    deadline = time.monotonic() + 18
+    cache = {}
+    index = {}
+    for row in rows:
+        key = (row['state'], town(row['city']), route(row['address']))
+        if key[2] and row.get('coords'):
+            index.setdefault(key, []).append(row)
+    lookups = 0
+    recovered = set()
+    for event in events:
+        if event.get('coords') is not None or event['kind'] == 'online':
+            continue
+        # A title, city, organizer name, ZIP or nearby campus cannot stand in
+        # for a street. Resolve the actual venue, including off-site events.
+        parts = [part.strip() for part in event['venue'].split(',')]
+        streets = [part for part in parts if street(part)]
+        if len(streets) != 1:
+            continue
+        address = streets[0]
+        suffix = parts[parts.index(address)+1:]
+        if suffix and town(suffix[0]) != town(event['city']):
+            continue
+        if len(suffix) > 1 and suffix[1].split(' ')[0].upper() != event['state']:
+            continue
+        key = (event['state'], town(event['city']), route(address))
+        rows_here = index.get(key, [])
+        if len(rows_here) != 1:
+            continue
+        row = rows_here[0]
+        site = sites.get(event.get('organizer_id')) or sites.get(event['source_id'])
+        if site and site['state'] == event['state'] and town(site['city']) == key[1] and (
+                street(site['address']) == street(address) and matches(row,site)):
+            point = coordinates(*row['coords'])
+        else:
+            # For a different venue require an exact public address plus an
+            # independent US Census street match within about a city block.
+            if street(address) != street(row['address']):
+                continue
+            if key not in cache and lookups < 12 and time.monotonic() < deadline:
+                lookups += 1
+                try:
+                    cache[key] = lookup(row['address'].split(',')[0], row['city'], row['state'])
+                except (OSError, ValueError, TypeError, KeyError):
+                    cache[key] = None
+            check = cache.get(key)
+            point = coordinates(*row['coords']) if check and sum(
+                (a-b)**2 for a,b in zip(row['coords'],check)) < .001**2 else None
+        if point:
+            event['coords'] = point
+            recovered.add(key)
+    return len(recovered)
+
+
+def apply(catalog, now):
+    if not os.environ.get('GITHUB_TOKEN'):
+        return
+    try:
+        rows = directory(now)
+        if rows:
+            count = enrich(catalog['events'], catalog['state_directory'], rows)
+            print(f'Additional public venues located: {count}')
+    except Exception:
+        print('Optional public venue matching unavailable.')

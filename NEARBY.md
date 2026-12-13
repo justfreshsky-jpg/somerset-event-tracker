@@ -9,7 +9,7 @@ coordinates stay in tab memory and are cleared on return to Central Jersey.
 The host receives ordinary static-file requests, including the relevant state
 catalog filename; it does not receive the precise location or search string.
 
-Distances are straight-line Haversine miles with a fixed 20-mile boundary.
+Distances are straight-line Haversine miles with a 30-mile default and optional 20 or 50 mile boundaries.
 Manual selection uses an approximate representative Census place/ZCTA point.
 Not all USPS ZIP codes have a Census ZIP area. Ambiguous cities require a state or ZIP.
 No city centroid is substituted for missing event venue coordinates.
@@ -18,7 +18,7 @@ Online and ISNA/ICNA tabs retain their independent national scope.
 `tools/build_locations.py` produces the checked-in offline lookup from the 2026
 Census Gazetteer public downloads; source URLs and downloaded ZIP hashes are
 recorded in the JSON. Regenerate deliberately, not at every daily event build.
-The lookup loads for a place search or to label a requested device position. No external geocoder or paid API is used.
+The lookup loads for a place search or to label a requested device position. Browser locations never go to an external geocoder.
 
 The publisher's catalog-index.json has version 1 and states with `state`, `url`, `sha256`,
 and `bounds: [south, west, north, east]`. Each relative catalog/us-XX.json is a version 2

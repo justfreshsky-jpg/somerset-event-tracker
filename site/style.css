@@ -115,3 +115,6 @@ footer .copyright{margin-left:auto;text-align:right}
   border: 1px solid var(--green); border-radius: 8px;
   background: white; color: var(--green); font-weight: 650;
 }
+
+#radius-control[hidden]{display:none}
+#radius-control{margin-top:12px}

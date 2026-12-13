@@ -1,5 +1,5 @@
 (function(root) {
-  const radiusMiles = 20, earthMiles = 3958.7613;
+  const radiusMiles = 30, earthMiles = 3958.7613;
   const validCoords = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
   function miles(a,b) {
     if (!validCoords(a) || !validCoords(b)) return Infinity;
@@ -7,9 +7,10 @@
     const h = Math.sin(dlat/2)**2 + Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dlon/2)**2;
     return 2*earthMiles*Math.asin(Math.sqrt(Math.min(1, Math.max(0,h))));
   }
-  function intersects(center, bounds) {
+  const radius = value => [20, 30, 50].includes(Number(value)) ? Number(value) : radiusMiles;
+  function intersects(center, bounds, distance) {
     if (!validCoords(center) || !Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite)) return false;
-    const lat = radiusMiles / earthMiles * 180 / Math.PI;
+    const lat = radius(distance) / earthMiles * 180 / Math.PI;
     const lon = lat / Math.max(0.01, Math.cos((Math.abs(center[0])+lat)*Math.PI/180));
     return bounds[2] >= center[0]-lat && bounds[0] <= center[0]+lat && [-360,0,360].some(shift => bounds[3]+shift >= center[1]-lon && bounds[1]+shift <= center[1]+lon);
   }
@@ -41,7 +42,7 @@
   const stateCodes = new Map(Object.entries(states).flatMap(([code, name]) => [[fold(name), code], [fold(code), code]]));
   function nearestCity(data, coords) {
     if (!validCoords(coords)) return null;
-    let closest = null, distance = radiusMiles;
+    let closest = null, distance = 20;
     for (const row of data.cities) {
       if (!states[row[1]]) continue;
       const candidate = miles(coords, row.slice(2));
@@ -52,6 +53,6 @@
     }
     return closest;
   }
-  const api = {states, radiusMiles, earthMiles, validCoords, miles, intersects, lookup, nearestCity};
+  const api = {states, radius, radiusMiles, earthMiles, validCoords, miles, intersects, lookup, nearestCity};
   if (typeof module !== 'undefined' && module.exports) module.exports=api; else root.Nearby=api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

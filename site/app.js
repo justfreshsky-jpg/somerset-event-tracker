@@ -103,7 +103,7 @@ function dateText(date) {
 }
 
 function matchingPrograms(now = new Date()) {
-  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center});
+  const dated = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
   return Tracker.groupPrograms(dated.filter(event =>
     (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
     (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
@@ -119,7 +119,7 @@ function render() {
     online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
-  get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Within 20 miles') + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
+  get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? radiusLabel() + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
   if(mode.value==='central') get('view-title').textContent=t(get('format').value==='online'?'Online':'Events');
   renderLocationStatus();
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
@@ -211,7 +211,7 @@ function updateFilters() {
   shown = 12;
   if (catalog) {
     const selected = get('organizer').value;
-    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, format:get('format').value, area:area.value, center:area.center});
+    const scoped = Tracker.visibleEvents(catalog.events, catalog.sources, {mode: mode.value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
     get('organizer').replaceChildren(node('option', t('All organizers')));
     get('organizer').firstChild.value = 'all';
     for (const label of [...new Set(scoped.map(Tracker.organizerKey))].sort()) {
@@ -233,13 +233,21 @@ get('period').onchange = updateFilters;
 get('clear').onclick = clearFilters;
 get('show-more').onclick = () => { shown += 12; render(); if(get('show-more').hidden) box.focus(); };
 
+function chosenRadius() { return Nearby.radius(get('radius').value); }
+function radiusLabel() { return t('Within ' + chosenRadius() + ' miles'); }
+get('radius').onchange = () => {
+  updateFilters();
+  renderLocationStatus();
+  if(area.value === 'nearby' && area.center) loadNearby(++locationRequest);
+};
 function renderLocationStatus() {
   const independentScope = ['national','online'].includes(mode.value) || mode.value==='central' && get('format').value==='online';
+  get('radius-control').hidden = independentScope || area.value !== 'nearby';
   get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
   get('location-status').textContent = area.value === 'nearby' && independentScope
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
-    ? t('Within 20 miles') + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
+    ? radiusLabel() + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
     : '';
 }
 async function jsonFile(path, limit=2000000, hash) {
@@ -276,7 +284,7 @@ async function loadNearby(request) {
     for(const entry of index.states) {
       if(!/^[A-Z]{2}$/.test(entry.state) || entry.url!=='catalog/us-'+entry.state+'.json' || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error('Invalid shard');
       if(request!==locationRequest || area.value!=='nearby') return;
-      if(!Nearby.intersects(area.center,entry.bounds) || loadedStates.has(entry.sha256)) continue;
+      if(!Nearby.intersects(area.center,entry.bounds,chosenRadius()) || loadedStates.has(entry.sha256)) continue;
       try {
         const data=await jsonFile(entry.url,2000000,entry.sha256);
         if(data.version!==2 || data.generated_at!==index.generated_at || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Invalid catalog');

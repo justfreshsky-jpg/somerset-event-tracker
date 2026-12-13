@@ -15,7 +15,7 @@
   <link rel="canonical" href="https://events.ummahnear.com/">
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png">
   <link rel="apple-touch-icon" sizes="192x192" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=20261210-location">
+  <link rel="stylesheet" href="style.css?v=20261213-radius">
 </head>
 <body>
 <main>
@@ -29,7 +29,14 @@
   </header>
   <section id="find" class="controls" aria-label="Find events">
     <div class="area-controls">
-      <label for="area"><span data-i18n>Choose area</span><select id="area"><option value="central" data-i18n>Central Jersey</option><option value="nearby" data-i18n>Near me · 20 miles</option></select></label>
+      <label for="area"><span data-i18n>Choose area</span><select id="area"><option value="central" data-i18n>Central Jersey</option><option value="nearby" data-i18n>Near me</option></select></label>
+      <label id="radius-control" for="radius" hidden><span data-i18n>Distance</span>
+        <select id="radius">
+          <option value="20" data-i18n>20 miles</option>
+          <option value="30" selected data-i18n>30 miles</option>
+          <option value="50" data-i18n>50 miles</option>
+        </select>
+      </label>
       <details id="location-editor" hidden>
         <summary id="location-summary" data-i18n>Set or change location</summary>
         <form id="location-form">
@@ -75,9 +82,9 @@
   <footer class="content-note" dir="ltr"><a href="mailto:info@ummahnear.com" dir="auto" data-i18n>Contact</a><span class="copyright">© 2026 UmmahNear Events</span></footer>
 </main>
 
-<script src="location.js?v=20261210-location"></script>
-<script src="filters.js?v=20261209-three-tabs"></script>
-<script src="i18n.js?v=20261210-location"></script>
-<script src="app.js?v=20261210-location"></script>
+<script src="location.js?v=20261213-radius"></script>
+<script src="filters.js?v=20261213-radius"></script>
+<script src="i18n.js?v=20261213-radius"></script>
+<script src="app.js?v=20261213-radius"></script>
 </body>
 </html>
