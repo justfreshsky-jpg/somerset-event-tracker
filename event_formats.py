@@ -49,13 +49,21 @@ class Microdata(HTMLParser):
 def calendar_events(body):
     """Read explicit VEVENT occurrences; unsupported recurrence remains a gap."""
     lines = re.sub(r'\r?\n[ \t]', '', body).splitlines(); rows = []; current = None
+    fields_used = {'SUMMARY', 'DTSTART', 'DTEND', 'LOCATION', 'URL', 'DESCRIPTION',
+                   'STATUS', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
+    alarm = False
     for line in lines:
-        if line == 'BEGIN:VEVENT': current = {}
+        if line == 'BEGIN:VEVENT':
+            current = {}
+            alarm = False
+        elif line == 'BEGIN:VALARM': alarm = True
+        elif line == 'END:VALARM': alarm = False
         elif line == 'END:VEVENT' and current is not None:
-            if not any(k in current for k in ('RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID')): rows.append(current)
+            if not alarm and not any(k in current for k in ('RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID')): rows.append(current)
             current = None
-        elif current is not None and ':' in line:
+        elif current is not None and not alarm and ':' in line:
             key, value = line.split(':', 1); fields = key.split(';'); params = dict(f.split('=', 1) for f in fields[1:] if '=' in f)
+            if fields[0] not in fields_used: continue
             if fields[0] in current: current['_duplicate'] = True
             current[fields[0]] = (value, params)
     result = []
@@ -85,6 +93,13 @@ def calendar_events(body):
     return result
 
 
+EVENT_TYPES = {'Event', 'SocialEvent', 'EducationEvent', 'BusinessEvent', 'ChildrensEvent',
+               'Festival', 'FoodEvent', 'MusicEvent', 'SportsEvent', 'CourseInstance',
+               'ExhibitionEvent', 'LiteraryEvent', 'ScreeningEvent', 'TheaterEvent',
+               'VisualArtsEvent', 'DanceEvent', 'ComedyEvent', 'Hackathon'}
+JSON_LD = re.compile(r"""<script\b[^>]*\stype\s*=\s*(?:"application/ld\+json(?:;[^"]*)?"|'application/ld\+json(?:;[^']*)?'|application/ld\+json(?=[\s>]))[^>]*>(.*?)</script\s*>""", re.S | re.I)
+
+
 def events(body):
     if 'BEGIN:VCALENDAR' in body[:1000]: return calendar_events(body)
     found = []
@@ -93,9 +108,10 @@ def events(body):
             for item in value: visit(item)
         elif isinstance(value, dict):
             types = value.get('@type', []); types = [types] if isinstance(types, str) else types
-            if isinstance(types, list) and any(t in {'Event','SocialEvent','EducationEvent','BusinessEvent','ChildrensEvent','Festival','FoodEvent','MusicEvent','SportsEvent'} for t in types): found.append(value)
-            for key in ('@graph','itemListElement','item','subEvent'): visit(value.get(key))
-    for script in re.findall(r'<script[^>]+type=["\x27]application/ld\+json["\x27][^>]*>(.*?)</script>', body, re.S | re.I):
+            if isinstance(types, list) and any(isinstance(t, str) and re.sub(r'^https?://schema\.org/', '', t) in EVENT_TYPES for t in types):
+                found.append(value)
+            for key in ('@graph','itemListElement','item','subEvent','mainEntity'): visit(value.get(key))
+    for script in JSON_LD.findall(body):
         try: visit(json.loads(script))
         except (ValueError, TypeError): continue
     parser = Microdata(); parser.feed(body); found.extend(parser.events)
@@ -116,7 +132,10 @@ def address_key(value):
 
 def normalize_location(event, profile):
     """Resolve a string address only when it explicitly matches the approved venue."""
+    from directory_discovery import STATES, state_code
     place = event.get('location')
+    if isinstance(place, str):
+        place = {'@type': 'Place', 'address': place}
     if not isinstance(place, dict): return event
     if place.get('@type') in ('http://schema.org/VirtualLocation', 'https://schema.org/VirtualLocation'):
         return {**event, 'location': {**place, '@type': 'VirtualLocation'}}
@@ -125,13 +144,35 @@ def normalize_location(event, profile):
         address = dict(address)
         if isinstance(address.get('addressCountry'), dict):
             address['addressCountry'] = address['addressCountry'].get('name', '')
-        if profile.get('_directory_profile') and address.get('addressLocality') == profile['city']+', '+profile['state']:
-            address['addressLocality'] = profile['city']
+        if profile.get('_directory_profile'):
+            if address.get('addressLocality') == profile['city']+', '+profile['state']:
+                address['addressLocality'] = profile['city']
+            region = state_code(str(address.get('addressRegion', '')))
+            if region:
+                address['addressRegion'] = region
+            street = address_key(profile['address'].split(',')[0])
+            if ('addressCountry' not in address and street[:1].isdigit()
+                    and address_key(str(address.get('streetAddress', ''))) == street
+                    and address.get('addressLocality') == profile['city'] and region == profile['state']):
+                address['addressCountry'] = 'US'
         return {**event,'location':{**place,'address':address}}
     if not isinstance(address, str) or not profile.get('_directory_profile'): return event
     norm = address_key
     street = profile['address'].split(',')[0]
-    if not all(norm(part) in norm(address) for part in (street, profile['city'], profile['state'])): return event
+    if not street[:1].isdigit() or profile['state'] not in STATES or not profile['city']: return event
+    # Match the full address, including a spelled-out state. A substring such as
+    # "12 Main" in "112 Main" must never place an event at the approved mosque.
+    supplied = norm(address)
+    name = norm(profile.get('name', ''))
+    if name and supplied.startswith(name + ' '):
+        supplied = supplied[len(name)+1:]
+    base = norm(street + ' ' + profile['city'])
+    for region in (profile['state'], STATES[profile['state']]):
+        match = re.fullmatch(re.escape(base + ' ' + norm(region)) + r'(?: (\d{5})(?: \d{4})?)?(?: us| usa| united states(?: of america)?)?', supplied)
+        if match: break
+    if not match: return event
+    zipcode = re.search(r'\b\d{5}\b', profile['address'][len(street):])
+    if zipcode and match[1] and match[1] != zipcode[0]: return event
     return {**event,'location':{**place,'address':{'streetAddress':street,'addressLocality':profile['city'],'addressRegion':profile['state'],'addressCountry':'US'}}}
 
 
