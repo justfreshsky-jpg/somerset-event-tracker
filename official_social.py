@@ -8,14 +8,15 @@ import json
 import re
 from threading import Lock
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, parse_qsl
 from zoneinfo import ZoneInfo
 
 from discovery import canonical_url
+from source_policy import same_organizer_url
 from event_formats import events
 
 HOSTS = {'facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'bsky.app'}
-RESERVED = {'groups', 'events', 'posts', 'share', 'sharer', 'p', 'reel', 'reels', 'watch',
+RESERVED = {'sharer.php', 'share.php', 'profile.php', 'dialog', 'redirect', 'login.php', 'groups', 'events', 'posts', 'share', 'sharer', 'p', 'reel', 'reels', 'watch',
             'login', 'accounts', 'intent', 'i', 'home', 'explore', 'search', 'hashtag', 'pages'}
 
 
@@ -23,7 +24,9 @@ def parts(url):
     try:
         p = urlsplit(canonical_url(url))
         host = p.hostname.removeprefix('www.')
-        if host in HOSTS and not p.query:
+        tracking = {'instagram.com': {'igsh', 'igshid'}, 'facebook.com': {'mibextid'},
+                    'twitter.com': {'s','t'}, 'x.com': {'s','t'}}
+        if host in HOSTS and all(k in tracking.get(host, set()) for k,_ in parse_qsl(p.query,keep_blank_values=True)):
             return host, p.path.strip('/').split('/')
     except (TypeError, ValueError):
         pass
@@ -63,12 +66,39 @@ class Links(HTMLParser):
     def __init__(self, body):
         super().__init__()
         self.links, self.meta = [], {}
+        self.stack, self.follow, self.footer, self.websites = [], [], [], []
         self.feed(body)
+        self.close()
+
+    def handle_endtag(self, tag):
+        for idx in range(len(self.stack)-1, -1, -1):
+            if self.stack[idx][0] == tag:
+                del self.stack[idx:]
+                return
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        section, hidden = self.stack[-1][1:] if self.stack else (False, False)
+        section = section or tag in ('nav', 'header', 'footer')
+        hidden = (hidden or tag in ('article', 'aside', 'blockquote', 'template', 'noscript', 'q')
+                  or 'hidden' in attrs or attrs.get('aria-hidden') == 'true')
+        if tag not in ('area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'):
+            self.stack.append((tag, section, hidden))
+        if hidden:
+            return
+        if tag == 'a' and section and attrs.get('href'):
+            label = (attrs.get('aria-label') or attrs.get('title') or '').strip().lower()
+            self.websites.append(attrs['href'])
+            owner = account(attrs['href'])
+            if owner:
+                self.footer.append(owner)
+                host = parts(owner)[0].split('.')[0]
+                if re.fullmatch(r'(?:follow us on|visit us on|our) ' + host + r'(?: page| profile)?[!.]?', label):
+                    self.follow.append(owner)
         if tag in ('a','link') and attrs.get('href'):
             self.links.append((attrs['href'], (attrs.get('rel') or '').lower().split()))
+            if 'me' in self.links[-1][1]:
+                self.websites.append(attrs['href'])
         if tag == 'meta' and attrs.get('property') and attrs.get('content'):
             self.meta[attrs['property'].lower()] = attrs['content']
 
@@ -84,12 +114,16 @@ def reviewed_mosque(profile):
     return {}
 
 
-def official_accounts(body, profile):
+def account_links(body, profile):
     reviewed = reviewed_mosque(profile).get('public_social_urls', [])
     declared = []
-    if 'rel' in body.lower() and 'me' in body.lower():
+    follow, footer = [], []
+    lower = body.lower()
+    if any(host in lower for host in HOSTS):
         try:
-            declared = [url for url, rel in Links(body).links if 'me' in rel]
+            parsed = Links(body)
+            declared = [url for url, rel in parsed.links if 'me' in rel]
+            follow, footer = parsed.follow, parsed.footer
         except (AssertionError, ValueError):
             pass
     if 'sameAs' in body:
@@ -110,7 +144,35 @@ def official_accounts(body, profile):
                 if any(k in ('Mosque', 'Organization', 'PlaceOfWorship','ReligiousOrganization') for k in kinds):
                     links = node.get('sameAs', [])
                     declared.extend(links if isinstance(links, list) else [links])
-    return sorted({a for url in [*reviewed, *declared] if isinstance(url, str) and (a := account(url))})
+    trusted = {a for url in [*reviewed, *declared] if isinstance(url, str) and (a := account(url))}
+    # Only an unambiguous first-person declaration in site navigation can
+    # supplement the maintained roster. Guest, share and generic links cannot.
+    leads = set()
+    for host in HOSTS:
+        options = {a for a in footer if parts(a)[0] == host}
+        if len(options) == 1 and not any(parts(a)[0] == host for a in trusted):
+            (trusted if options.intersection(follow) else leads).update(options)
+    return sorted(trusted), sorted(leads)
+
+
+def official_accounts(body, profile):
+    return account_links(body, profile)[0]
+
+
+def reciprocal(body, identity):
+    # Generic icons are leads only. Require the public account itself to link
+    # directly to the approved website, without a tracker or intermediate host.
+    if gated(body):
+        return False
+    for href in Links(body).websites:
+        try:
+            url = canonical_url(href)
+            if same_organizer_url(identity, url) and not urlsplit(url).query and (
+                    urlsplit(url).path == '/' or url == canonical_url(identity)):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def gated(body):
@@ -194,6 +256,7 @@ class DailyPosts:
     def __init__(self, mosque_ids):
         self.mosque_ids = mosque_ids
         self.accounts = {}
+        self.observed = set()
         self.lock = Lock()
 
     @classmethod
@@ -209,54 +272,74 @@ class DailyPosts:
         return scan
 
     def observe(self, source, identity, body, profile):
-        for owner in official_accounts(body, profile):
+        declared, leads = account_links(body, profile)
+        if body:
+            with self.lock:
+                self.observed.add(profile['id'])
+        for owner in declared + leads:
             with self.lock:
                 key = (profile['id'], owner)
-                entry = (source, identity, owner, profile)
-                if key not in self.accounts or entry[:2] < self.accounts[key][:2]:
+                entry = (source, identity, owner, profile, owner not in declared)
+                old = self.accounts.get(key)
+                if old is None or (entry[4], identity, source) < (old[4], old[1], old[0]):
                     self.accounts[key] = entry
 
-    def collect(self, now, read, expand, seconds=60):
+    def collect(self, now, read, expand, seconds=90):
+        # Account reads first, then one post per account per round. A busy
+        # page cannot spend the whole window ahead of the other organizers.
         deadline = time.monotonic() + seconds
-        def scan(entry):
-            source, identity, owner, profile = entry
-            counts, rows = Counter(), []
+        failures = (OSError, ValueError, KeyError, TypeError, AssertionError, RecursionError)
+        def links(entry):
+            owner = entry[2]
             if time.monotonic() >= deadline:
-                return rows, Counter(deferred=1)
+                return None, 'deferred'
             try:
                 body = read(owner)
-                if gated(body):
+                if not body.strip() or gated(body):
                     raise ValueError('Access blocked')
-                counts['accounts_read'] += 1
-                urls = []
+                if entry[4] and not reciprocal(body, entry[1]):
+                    return None, 'accounts_unconfirmed'
+                urls = {}
                 for href, _ in Links(body).links:
-                    link = urljoin(owner, href)
-                    if post_for(link, owner):
-                        url = canonical_url(link)
-                        if url not in urls:
-                            urls.append(url)
-                            if len(urls) == 5:
-                                break
-                for url in urls[:5]:
-                    if time.monotonic() >= deadline:
-                        counts['deferred'] += 1
-                        break
                     try:
-                        facts = document(url, read(url), [owner], profile)
-                        rows.extend(expand(source, identity, url, facts, profile))
-                        counts['posts_with_facts'] += 1
-                    except (OSError, ValueError, KeyError, TypeError, AssertionError):
-                        counts['posts_skipped'] += 1
-            except (OSError, ValueError, KeyError, TypeError, AssertionError):
-                counts['accounts_skipped'] += 1
-            return rows, counts
+                        link = urljoin(owner, href)
+                        if post_for(link, owner):
+                            urls[canonical_url(link).split('?')[0]] = None
+                    except ValueError:
+                        continue
+                return list(urls), 'accounts_read'
+            except failures:
+                return None, 'accounts_skipped'
+
+        def post(task):
+            (source, identity, owner, profile, _), url = task
+            if time.monotonic() >= deadline:
+                return [], 'posts_deferred'
+            try:
+                facts = document(url, read(url), [owner], profile)
+                rows = expand(source, identity, url, facts, profile)
+                return rows, 'posts_with_facts' if rows else 'posts_skipped'
+            except failures:
+                return [], 'posts_skipped'
+
         ordered = sorted(self.accounts.values(), key=lambda e:(e[3]['id'],e[2]))
         if ordered:
             offset = now.date().toordinal() % len(ordered)
             ordered = ordered[offset:] + ordered[:offset]
         result, counts = [], Counter(accounts_known=len(ordered))
         with ThreadPoolExecutor(max_workers=4) as workers:
-            for rows, subtotal in workers.map(scan, ordered):
-                result.extend(rows)
-                counts.update(subtotal)
+            pages = []
+            for entry, (urls, status) in zip(ordered, workers.map(links, ordered)):
+                counts[status] += 1
+                if urls:
+                    pages.append((entry, urls[:20]))
+                    if len(urls) > 20:
+                        counts['posts_deferred'] += len(urls)-20
+            for index in range(20):
+                tasks = [(entry, urls[index]) for entry, urls in pages if index < len(urls)]
+                if not tasks:
+                    break
+                for rows, status in workers.map(post, tasks):
+                    result.extend(rows)
+                    counts[status] += 1
         return result, dict(counts)

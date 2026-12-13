@@ -16,7 +16,7 @@ from functools import lru_cache
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public
+from source_policy import robots_policy, decode_public, same_organizer_url
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -209,10 +209,18 @@ def read_social(url):
     # different profile or to a generic login page.
     if not social.parts(url)[0]:
         raise ValueError('Unexpected social platform')
-    origin = 'https://' + urlsplit(url).netloc
-    if not read_robots(origin + '/robots.txt').can_fetch(AGENT, url):
-        raise ValueError('Organizer disallows automated access')
-    return read(url)
+    for hop in range(2):
+        origin = 'https://' + urlsplit(url).netloc
+        if not read_robots(origin + '/robots.txt').can_fetch(AGENT, url):
+            raise ValueError('Organizer disallows automated access')
+        try:
+            return read(url)
+        except OrganizerRedirect as redirect:
+            target = checked_redirect(url, redirect.target)
+            if (hop or urlsplit(target).query or urlsplit(target).fragment or
+                    urlsplit(target).path.rstrip('/') != urlsplit(url).path.rstrip('/')):
+                raise
+            url = target
 
 
 def plain(body):
@@ -399,7 +407,7 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
         raise ValueError('Unexpected structured candidate')
     source, url = clean_url(item['source_url']), clean_url(item['url'])
-    if urlsplit(source).hostname.removeprefix('www.') != urlsplit(url).hostname.removeprefix('www.'):
+    if not same_organizer_url(source, url):
         raise ValueError('Unexpected organizer redirect')
     profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
@@ -419,7 +427,7 @@ def event_records(source, identity, url, body, profile):
     for event in event_objects(body, profile):
         try:
             detail = clean_url(urljoin(url, event.get('url') or url))
-            if urlsplit(detail).hostname.removeprefix('www.') != urlsplit(url).hostname.removeprefix('www.'): continue
+            if not same_organizer_url(url, detail): continue
             title = plain(str(event.get('name', '')))
             start = event_date(event['startDate']); end = event_date(event.get('endDate') or event['startDate'])
             if not start.tzinfo or not end.tzinfo:
@@ -587,6 +595,19 @@ def official_coordinates(body, item, profile):
     return None
 
 
+def organizer_named(profile, body):
+    def normalize(value):
+        value = folded(re.sub("[’']", "", value.replace('&', ' and ')))
+        return re.sub(r'\b(?:centre|ctr)\b', 'center', re.sub(r'\bmosque\b', 'masjid', value))
+    text = ' ' + normalize(body) + ' '
+    names = [profile['name'], *profile.get('aliases', [])]
+    if profile.get('_directory_profile'):
+        base = re.sub(r'\s*\([^)]*\)', '', profile['name'])
+        if len(normalize(base)) >= 10 and len(normalize(base).split()) >= 2:
+            names.append(base)
+    return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
+
+
 def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
@@ -600,27 +621,35 @@ def verify(item, now, fetch=read_page):
     if any(source_host == h or source_host.endswith('.' + h) for h in
            ('eventbrite.com', 'facebook.com', 'instagram.com', 'ummahx.org', 'ummahapp.io', 'google.com')):
         raise ValueError('Official organizer website required')
-    if urlsplit(item['identity_url']).hostname != source_host:
+    if not same_organizer_url(item['source_url'], item['identity_url']):
         raise ValueError('Identity must be on official website')
     profile = reviewed_identity(item, now)
     if not profile:
         raise ValueError('Official organizer approval required')
     identity = fetch(item['identity_url'])
-    names = [profile['name'], *profile.get('aliases', [])] if profile else [item['organizer']]
-    source_body = plain(fetch(item['source_url'])) + ' ' + plain(identity)
-    if not any(folded(name) in folded(source_body) for name in names):
-        raise ValueError('Organizer identity not found')
-    if profile:
-        item['organizer'] = profile['name']
+    source_body = plain(identity)
+    if item['source_url'] != item['identity_url']:
+        source_body += ' ' + plain(fetch(item['source_url']))
+    if not organizer_named(profile, source_body):
+        # The approved calendar may be an ICS feed with no visible name.
+        home = profile.get('identity_url')
+        if (not home or home in (item['identity_url'], item['source_url']) or
+                not same_organizer_url(item['source_url'], home) or
+                not organizer_named(profile, plain(fetch(home)))):
+            raise ValueError('Organizer identity not found')
+    item['organizer'] = profile['name']
     post_url = item['evidence_url']
     official_post = bool(social.parts(post_url)[0])
     if official_post:
-        owners = social.official_accounts(identity, profile)
-        if not any(social.post_for(post_url, a) for a in owners):
-            raise ValueError('Official post author unconfirmed')
+        owners, leads = social.account_links(identity, profile)
         social_fetch = read_social if fetch is read_page else fetch
+        if not any(social.post_for(post_url, a) for a in owners):
+            owners = [a for a in leads
+                      if social.post_for(post_url, a) and social.reciprocal(social_fetch(a), item['identity_url'])]
+            if not owners:
+                raise ValueError('Official post author unconfirmed')
         body = social.document(post_url, social_fetch(post_url), owners, profile)
-    elif urlsplit(post_url).hostname != source_host:
+    elif not same_organizer_url(item['source_url'], post_url):
         links = [urljoin(item['identity_url'], html.unescape(u)) for u in re.findall(r'href=["\']([^"\']+)', identity, re.I)]
         approved_links = set()
         for link in links:
@@ -755,6 +784,33 @@ def newly_approved_observations(now, original_scan, observations=None):
         Counter(gap.split(':')[0] for gap in result['batch']['gaps']))
 
 
+def supplemental_pages(now, observations):
+    """Include approved identity pages missed by the event-index lead budget."""
+    from mosque_affiliations import REGISTRY, approved
+    def page_key(url):
+        parts = urlsplit(d.canonical_url(url))
+        return parts.hostname.removeprefix('www.'), parts.path, parts.query
+    seen = {page_key(item['url']) for item, _ in observations
+            if set(item) == {'source_url','url'}}
+    skipped = {urlsplit(u).hostname.removeprefix('www.') for u in SKIPPED_MOSQUE_SOURCES}
+    for profile in REGISTRY['mosques']:
+        if not approved(profile, now) or profile['official_host'] in skipped:
+            continue
+        home = profile.get('identity_url')
+        mosque = social.reviewed_mosque(profile)
+        if not home:
+            home = mosque.get('official_url') or mosque.get('url')
+        try:
+            home = d.canonical_url(home)
+        except (TypeError,ValueError):
+            continue
+        if urlsplit(home).hostname.removeprefix('www.') != profile['official_host']:
+            continue
+        if page_key(home) not in seen and same_organizer_url(home, home):
+            seen.add(page_key(home))
+            yield {'source_url':home, 'url':home}, now
+
+
 def load(now, social_scan=None):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
@@ -770,9 +826,13 @@ def load(now, social_scan=None):
     observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
     clean, invalid, initial_unavailable = [], 0, set()
-    from mosque_affiliations import REGISTRY
     if social_scan is None:
-        social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques']})
+        from mosque_affiliations import REGISTRY, approved
+        social_scan = social.DailyPosts({p['id'] for p in REGISTRY['mosques'] if approved(p, now)})
+    else:
+        extra = list(supplemental_pages(now, observations))
+        REPORT['supplemental_pages'] = len(extra)
+        observations.extend(extra)
     with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
     # map preserves input order even when organizer responses complete out of order.
@@ -787,6 +847,9 @@ def load(now, social_scan=None):
         except ValueError:
             invalid += 1
     REPORT['official_social'] = social_counts
+    REPORT['mosque_pages'] = dict(approved=len(social_scan.mosque_ids),
+                                  observed=len(social_scan.observed),
+                                  with_account_links=len({key[0] for key in social_scan.accounts}))
     pending = state.merge(clean, state.load(), now)
     def check(item):
         if item['source_url'] in SKIPPED_MOSQUE_SOURCES:

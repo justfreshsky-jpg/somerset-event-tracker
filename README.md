@@ -525,3 +525,11 @@ cover the four stages; old midnight expressions remain accepted only for receipt
 compatibility during cutover. A successful capacity test is not proof of a live
 cycle. Rolling quota is not reset or waived during activation, so the first
 transition can still defer when earlier work consumed that allowance.
+
+The daily publisher checks distinct approved identity pages alongside calendar
+leads. It checks signed-out social accounts before processing their posts in
+rounds, with four workers, a 90-second window and up to 20 linked posts per
+account. Generic navigation icons require a link back to the approved website.
+Account ownership, the original post link, event details and cancellations are
+checked again before publication. Unavailable, unconfirmed and deferred reads
+are counted separately. A page read alone never verifies an event.
