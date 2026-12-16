@@ -70,7 +70,7 @@ class InconclusivePolicy(ValueError):
 def collect_direct(sources, now, fetch, cutoff):
     """One late pass for transient gaps. Replay results in catalog order."""
     direct = {item['id'] for item in CENTRAL_MOSQUES} | {
-        'mcmc', 'mcmc-jummah', 'iceb-jummah', 'icna-national', 'icna-georgia'}
+        'mcmc', 'mcmc-jummah', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website'}
     results, failures, pending = {}, {}, []
     for source in sources:
         key = source['id']
@@ -115,7 +115,7 @@ def _temporary_transport(error):
     if isinstance(error, HTTPError):
         return False
     reason = error.reason if isinstance(error, URLError) else error
-    return (isinstance(reason, (TimeoutError, ConnectionResetError))
+    return (isinstance(reason, (TimeoutError, socket.timeout, ConnectionResetError))
             or isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN
             or type(reason) is OSError and reason.errno in {errno.ETIMEDOUT, errno.ECONNRESET, errno.ECONNABORTED})
 

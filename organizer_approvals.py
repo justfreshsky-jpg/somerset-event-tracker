@@ -258,7 +258,7 @@ def install_remote(now):
     return saved
 
 
-def install_new_profiles(saved, now):
+def install_new_profiles(saved, now, *, collecting=False):
     """Install only the private producer's validated minimal grants in memory."""
     import dynamic_organizers
     from mosque_affiliations import REGISTRY
@@ -267,7 +267,9 @@ def install_new_profiles(saved, now):
     held = set(checked.get('new_organizer_holds', []))
     for profile in additions:
         profile['_approval_hold'] = profile['id'] in held
-    REGISTRY['mosques'][:] = [p for p in REGISTRY['mosques'] if not p.get('_directory_profile')] + additions
+    fixed = [p for p in REGISTRY['mosques'] if not p.get('_directory_profile')]
+    dynamic_organizers.apply_reviewed_moves(additions, fixed, now, collecting=collecting)
+    REGISTRY['mosques'][:] = fixed + additions
 
 
 def sync(api, read_intake, reviewed, now, approval_floor=None):

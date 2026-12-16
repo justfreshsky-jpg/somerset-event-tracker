@@ -90,7 +90,7 @@ def seeds(now):
         if profile.get('_directory_profile'):
             # The private reviewer checks these same-host source links. Prefer
             # the event index while retaining one daily seed per identity.
-            result.append(d.canonical_url(profile['source_urls'][-1]))
+            result.append(d.canonical_url(profile.get('_reviewed_seed') or profile['source_urls'][-1]))
             continue
         choices = [s['url'] for s in SOURCES if s['id'] in profile['source_ids']
                    and urlsplit(s['url']).hostname.removeprefix('www.') == profile['official_host']
@@ -374,6 +374,12 @@ def scan(seed, deadline, defer=None):
         if not indexes:
             raise
         body, actual = get(indexes[0])
+    from dynamic_organizers import REVIEWED_MOVES, confirm_move
+    if seed in REVIEWED_MOVES.values():
+        from mosque_affiliations import REGISTRY
+        moved = [p for p in REGISTRY['mosques'] if p.get('_reviewed_seed') == seed]
+        if moved and (len(moved) != 1 or actual != seed or not confirm_move(moved[0], seed, body)):
+            raise ValueError('Unexpected organizer redirect')
     if actual == 'https://isna.net/upcoming-events':
         from isna_source import fetch_isna
         # The official list is literal data in one linked asset, not visible HTML.
@@ -685,7 +691,7 @@ def proof(previous, run, env, now, result, *, manual=False):
 def load_approval_state(now):
     import organizer_approvals as approvals
     saved = approvals.apply(json.loads(approvals.LOCAL.read_text()), approvals.profiles(), now)
-    approvals.install_new_profiles(saved, now)
+    approvals.install_new_profiles(saved, now, collecting=True)
 
 
 def main():

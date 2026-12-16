@@ -101,3 +101,12 @@ class DeferredSourceTests(unittest.TestCase):
             with self.assertRaises(URLError):
                 reader(IDS[0], NOW)
             self.assertEqual([c.kwargs['timeout'] for c in builder.return_value.open.call_args_list], [15, 15, 10])
+
+    def test_directory_timeout_recovers_but_denial_never_retries(self):
+        source = next(s for s in src.SOURCES if s['id'] == 'mcnj-website')
+        for error, attempts in [(src.socket.timeout(), 2), (HTTPError(source['url'],403,'blocked',{},None),1)]:
+            fetch = Mock(side_effect=[error, []])
+            reader = src.collect_direct([source], NOW, fetch, time.monotonic()+90)
+            result = build_catalog([source], reader, [], NOW)
+            self.assertEqual(fetch.call_count, attempts)
+            self.assertEqual(result['sources'][0]['status'], 'ok' if attempts == 2 else 'error')
