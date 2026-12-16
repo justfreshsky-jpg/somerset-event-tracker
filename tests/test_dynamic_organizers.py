@@ -119,6 +119,22 @@ class DynamicOrganizerTests(unittest.TestCase):
             self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
             self.assertEqual(cloud_collect.identity_roles(NOW)['required'], 26)
 
+    def test_scope_change_requires_independent_hold_and_keeps_the_record(self):
+        saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
+        held = a.merge(saved, self.snapshot([]), self.reviewed, NOW)
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)), \
+             patch.object(a, 'SUSPENDED_DIRECTORY_IDS', {profile()['id']}):
+            for snapshot, required in [(saved,26), (held,25)]:
+                a.install_new_profiles(snapshot, NOW, collecting=True)
+                found = next(p for p in m.REGISTRY['mosques'] if p['id'] == profile()['id'])
+                self.assertFalse(m.approved(found, NOW))
+                self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
+                self.assertEqual(cloud_collect.identity_roles(NOW)['required'], required)
+                self.assertTrue(any(h['organizer_id'] == found['id']
+                                    for h in m.apply({'events': []}, NOW)['organizer_holds']))
+        self.assertEqual(saved['new_organizer_holds'], [])
+        self.assertEqual(held['new_organizer_holds'], [profile()['id']])
+
     def test_identity_changes_conflicts_private_fields_and_capacity_fail_closed(self):
         for change in [dict(official_host='nbic.org', source_urls=['https://nbic.org/']),
                        dict(official_host='facebook.com', source_urls=['https://facebook.com/']),

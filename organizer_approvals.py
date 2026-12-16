@@ -258,6 +258,11 @@ def install_remote(now):
     return saved
 
 
+# Opaque scope changes reviewed independently of the producer. An ordinary
+# missing, held or expired grant alone never retires a required source.
+SUSPENDED_DIRECTORY_IDS = frozenset({'directory-694874c0ddeb9a1dd218'})
+
+
 def install_new_profiles(saved, now, *, collecting=False):
     """Install only the private producer's validated minimal grants in memory."""
     import dynamic_organizers
@@ -266,7 +271,10 @@ def install_new_profiles(saved, now, *, collecting=False):
     additions = dynamic_organizers.profiles(checked.get('new_organizers', []))
     held = set(checked.get('new_organizer_holds', []))
     for profile in additions:
-        profile['_approval_hold'] = profile['id'] in held
+        suspended = profile['id'] in SUSPENDED_DIRECTORY_IDS
+        profile['_approval_hold'] = suspended or profile['id'] in held
+        if suspended and profile['id'] in held:
+            profile['_outside_discovery'] = True
     fixed = [p for p in REGISTRY['mosques'] if not p.get('_directory_profile')]
     dynamic_organizers.apply_reviewed_moves(additions, fixed, now, collecting=collecting)
     REGISTRY['mosques'][:] = fixed + additions
