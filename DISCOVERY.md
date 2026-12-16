@@ -1,6 +1,6 @@
 # Deterministic event and source discovery
 
-The existing GitHub workflow owns discovery at 02:00 America/New_York. On
+The existing Workspace clock dispatches GitHub discovery at 02:00 America/New_York. On
 spring-forward day its intended start is 03:00. Native run provenance and the real cloud schedule require
 separate deployment verification; a fixture or manual preview is not evidence.
 Keep a single active discovery owner and preserve the existing public-only intake.
@@ -21,7 +21,7 @@ the live loader uses only the native version 2 batch:
 
 At most 24,000 URL candidates and 8,000 fixed-reason gaps are accepted. The bounded
 collector uses approved official seeds and same-host event index links.
-Blocked social media and image-only announcements remain gaps; no directory bulk
+Social media is outside the collection scope. Image-only announcements remain gaps; no directory bulk
 extraction or private sign-in is attempted. It cannot classify a mosque or
 synthesize dates. The publisher checks same-host public HTTPS,
 reviewed identity and structured Event JSON-LD. Date/time, venue, country, scheduled
@@ -39,8 +39,8 @@ discovery source instead of reporting a healthy empty scan.
 ## Confirmation and eligibility
 
 An approved organizer's clear current official announcement is sufficient for an
-event. Official calendars, registration platforms and authorized official social
-announcements are alternative evidence paths. Mirrors provide availability, not
+event. Official calendars and organizer-linked registration pages can provide
+event evidence. Mirrors provide availability, not
 independent identity confirmation. Unknown or conflicting organizers stay pending.
 The public registry is only a dated approval export; detailed review evidence is
 kept privately. Approval must be current and explicitly marked approved. Review
@@ -83,42 +83,16 @@ Each optional index uses a fixed query, one bounded response and the existing
 run deadline. Only public website leads for known US profiles enter the same
 private identity review. Overlapping records do not count as independent votes.
 
-The public publisher also checks official mosque accounts from the reviewed roster,
-website links marked rel=me, and sameAs links on matching mosque identities.
-Signed-out reads respect robots. The supplemental pass uses four workers, a
-90-second admission window and up to 20 distinct post links per account.
-Its receipt counts skipped and deferred reads. It accepts an attributable
-permalink with explicit event facts, checks the evidence again for publication,
-and retains the post link. Blocked, image-only and ambiguous posts cannot renew
-an event. The next ordinary scan checks the account again.
-
+Organizer websites supply event evidence. Production skips social accounts,
+posts and social links during directory enrichment, source checks, event
+verification and fallback publication. A missing website remains an open
+lead for the next permitted directory or website pass. An older account
+grant never counts as a successful website scan.
 
 The optional country indexes run only with sufficient directory time left.
 The US OpenStreetMap query has a 60-second timeout. Compressed and decoded
 responses are each capped at 2 MB. Name and street matches still require a
 nearby point and competing destinations remain unresolved.
-
-For missing sites the same profile read collects only listed public account
-links. The optional signed-out lookup respects access rules and the directory
-deadline. A single homepage linked from the account must identify the mosque
-and point back to the same account. The batch carries aggregate lookup counts,
-the site lead and its original directory reference. Raw account handles are
-discarded. A lead cannot approve an organizer, verify a post or renew an event.
-
-When a profile has no website, the collector can also match two independently
-maintained directory records. It requires one unambiguous full name, numbered
-street, city, state and locations within 120 metres. A known copy of the first
-directory or a duplicate of the second cannot corroborate it. The signed-out
-account must identify the same organization and location. The intake contains
-the second directory reference, an account digest and a match flag. Contradictory
-accounts are held. Website evidence takes priority.
-
-Only a current approval for one exact account can make it a required daily
-source. Approving that account grants no other profile on the platform. A
-blocked read never renews an event. A new post needs its original permalink,
-confirmed author and a second read before publication. The local catalog
-carries the exact public account on these approvals so consumers can enforce
-holds separately for each organizer.
 
 ## Daily coverage and supplemental sources
 
@@ -128,7 +102,32 @@ An attempted site can be unreadable. Keep individual failures in the receipt,
 retain existing expiry rules, and rebuild tomorrow's seed list from all current
 approvals. After the primary pass, an advertised RSS/Atom feed or a declared
 sitemap can supply additional same-organizer URLs within the existing time and
-three-candidate limit. Only the ordinary verifier can accept event facts.
+three-primary-candidate limit. Up to two more announcement links per source
+share the existing 256-link daily reserve after the primary pass. The publisher
+checks each lead before accepting event facts.
+
+### Counting national coverage
+
+Keep the approved organizer count, observed sites, pages yielding candidates,
+and published listings separate. A readable homepage may yield no dated program.
+The collector preserves the approved calendar and its first readable linked
+page, then considers sibling announcements even when the seed is itself the
+calendar. Additional details rotate within the existing request limits. A www
+alias must still pass organizer, tenant, HTTPS, network and robots checks.
+
+The publisher verifies explicit calendar occurrences independently. A shared
+feed can carry several different programs on the same day. A conflicting
+status for the same program or a calendar-wide cancellation still blocks it.
+A missing venue point prevents radius matching but does not discard a verified
+state listing.
+
+In the main feed, the original coverage fields and discovery.published refer
+to the compatibility projection. coverage.nationwide counts the combined
+catalog before splitting, including each dated listing once. Its program and
+mosque counts are separate. discovery.accepted counts verified observations
+before deduplication. discovery.page_outcomes distinguishes lead pages with
+candidates, pages without any, rejected pages and unavailable pages. Discovery
+diagnostics remain in data and monitoring, outside visitor cards.
 
 The existing directory stage checks the [Chicago council](https://www.ciogc.org/members-2/)
 and [New York network](https://www.shuranewyork.org/member-network/) under their
@@ -154,3 +153,20 @@ matches also require corroboration from the US Census Geocoder. Census
 interpolations never supply a final point. Missing or conflicting evidence
 leaves the listing outside radius results. Distance uses the event venue.
 The browser never calls the geocoder. Coverage is limited to readable sources.
+
+## Additional website matching and national capacity
+
+Unresolved profiles participate in the same daily lookup. The three open datasets
+share the published QLever endpoint and one robots check. The job skips denied
+paths and spaces queries. It never sends a venue, search string or user location.
+Directory leads may also use the English OpenStreetMap name, a council's labeled
+website link or a normalized postal abbreviation. Conflicts still block a lead.
+Rotating open-map groups use a stride coprime to the group count, so a short run
+cannot permanently favor the same first group.
+
+Already reviewed website identities can use limited spelling and declared
+acronym variants only alongside the full postal address. Event evidence,
+eligibility grants, expiry, cancellations and the local feed stay separate.
+The 2,001-site test exercises daily seed selection and three synthetic leads per
+site. Another test checks state output and preservation on overflow. These are
+capacity checks. Actual successful reads, approvals and dated events are distinct.

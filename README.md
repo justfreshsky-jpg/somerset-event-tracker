@@ -255,7 +255,7 @@ The mosque adapter can reuse an exact official page fetched successfully by the 
 in that publication. A failed read supplies no content, so the adapter reads the official
 page independently under the same access rules. Only the full adapter can verify events
 or confirm an empty schedule. Page bodies are held in memory for that build only.
-Optional social access probes are not required event-coverage proof. Known pending
+Social accounts and posts are outside the website-only collection scope. Known pending
 or explicitly held unapproved organizers are not fetched or counted as required.
 Unexpected unmapped source IDs remain failed obligations. Expired or malformed
 previously approved identities stay required failures and cannot publish. This
@@ -526,13 +526,12 @@ compatibility during cutover. A successful capacity test is not proof of a live
 cycle. Rolling quota is not reset or waived during activation, so the first
 transition can still defer when earlier work consumed that allowance.
 
-The daily publisher checks distinct approved identity pages alongside calendar
-leads. It checks signed-out social accounts before processing their posts in
-rounds, with four workers, a 90-second window and up to 20 linked posts per
-account. Generic navigation icons require a link back to the approved website.
-Account ownership, the original post link, event details and cancellations are
-checked again before publication. Unavailable, unconfirmed and deferred reads
-are counted separately. A page read alone never verifies an event.
+The daily publisher checks approved websites, calendars and announcement pages.
+The directory, page audit, retry queue and publication paths exclude social
+accounts and posts. Legacy account fixtures remain offline. An observed website
+counts once per approved mosque even when several pages are readable. A page
+read alone never verifies an event. A missing website cannot be replaced by a
+social profile.
 
 ## Reading controls and saved-mosque events
 

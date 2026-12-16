@@ -88,6 +88,31 @@ class Expansion(TestCase):
         self.assertEqual(indexes.council(body.replace('123','234'),indexes.NEW_YORK,[c],[alt]),[])
         self.assertFalse(website_leads([c],[dict(matched[0],coords=[40,-74])]))
 
+    def test_council_accessible_names_must_be_unique_and_match_the_correct_link(self):
+        c = dict(PLACE, state='IL', candidate_id='abc', official_url=None)
+        def council(body, *others):
+            return indexes.council('<a href="/">Home</a>' + body, indexes.CHICAGO, [c, *others], [])
+        logo = '<a href="https://example.org"><img alt="The Example Islamic Center Inc."></a>'
+        aria = '<a href="https://example.org" aria-label="Example Islamic Center"></a>'
+        for link in (logo, aria):
+            self.assertEqual(website_leads([c], council(link))['abc']['url'], URL)
+            self.assertEqual(council(link, dict(c, name=c['name']+' Inc.', candidate_id='two')), [])
+            for host in ['www.ciogc.org', 'maps.mawaqit.net', 'facebook.com', '127.0.0.1', 'en.wikipedia.org']:
+                self.assertEqual(council(link.replace('example.org', host)), [])
+        other = aria.replace('example.org', 'other.org')
+        self.assertIsNone(website_leads([c], council(logo + other))['abc'])
+        self.assertEqual(council(logo.replace('<a ', '<a aria-label="Another community" ')), [])
+        self.assertEqual(council(logo.replace('Example Islamic Center', 'Another Center')), [])
+
+    def test_ny_nested_name_still_needs_an_independent_nearby_site(self):
+        c = dict(PLACE, state='NY', candidate_id='abc', official_url=None)
+        body = ('<span class="member-card__name emphasis"><span>Example</span> Islamic Center</span>'
+                '<a class="small member-card__addr">123 Main Street, Queens, NY 11234</a>')
+        alt = dict(PLACE, name=c['name']+' Inc', address='', state='NY',
+                   directory_url='https://www.wikidata.org/wiki/Q1')
+        self.assertEqual(indexes.council(body, indexes.NEW_YORK, [c], []), [])
+        self.assertEqual(len(indexes.council(body, indexes.NEW_YORK, [c], [alt])), 1)
+
     def test_venue_matching(self):
         events=[dict(EVENT),dict(EVENT,kind='jummah'),dict(EVENT,kind='online'),
                 dict(EVENT,city='Different'),dict(EVENT,venue='234 Other Ave'),

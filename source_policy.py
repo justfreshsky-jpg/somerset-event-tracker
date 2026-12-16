@@ -6,6 +6,25 @@ from urllib.parse import unquote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 
+# The production feed uses organizer websites, including their own calendars.
+# Legacy account parsing remains available for offline compatibility tests only.
+SOCIAL_READS = False
+SOCIAL_DOMAINS = frozenset("""
+facebook.com fb.com fb.me instagram.com threads.net threads.com twitter.com x.com
+t.co youtube.com youtu.be bsky.app tiktok.com linkedin.com snapchat.com whatsapp.com
+wa.me telegram.me t.me discord.com discord.gg reddit.com
+""".split())
+
+
+def social_host(host):
+    host = (host or '').lower().rstrip('.')
+    return any(host == name or host.endswith('.' + name) for name in SOCIAL_DOMAINS)
+
+
+def skip_social(url):
+    return not SOCIAL_READS and social_host(urlsplit(url or '').hostname)
+
+
 class RejectRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         # These readers check policy before fetching. A different path/origin has

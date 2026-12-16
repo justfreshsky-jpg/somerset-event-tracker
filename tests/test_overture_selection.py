@@ -36,6 +36,15 @@ def sample_at(lat, lon, name='Valley Community Center'):
 
 
 class OvertureSelection(TestCase):
+    def test_partial_daily_reads_rotate_every_group_to_the_front(self):
+        self.assertEqual(list(places.group_order(0, 1)), [])
+        for size in [1, 17, 34, 51, 67, 170]:
+            orders = [list(places.group_order(size, day)) for day in range(size)]
+            self.assertEqual({order[0] for order in orders}, set(range(size)))
+            for order in orders:
+                self.assertEqual(len(order), min(36, size))
+                self.assertEqual(len(set(order)), len(order))
+
     def test_full_campus_range_still_needs_both_name_and_street(self):
         for lat, lon in [(66.003, -150), (66, -150.007)]:
             with self.subTest(lat=lat, lon=lon):

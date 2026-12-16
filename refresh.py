@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import discovery
 from organizer_exclusions import excluded
+from source_policy import skip_social
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "site/events.json"
@@ -60,6 +61,8 @@ def public_url(value):
 def normalize(event, source, checked):
     """Whitelist the public schema; reject malformed facts instead of guessing."""
     if excluded(event) or excluded(source):
+        return None
+    if any(skip_social(event.get(key)) for key in discovery.URL_FIELDS) or skip_social(source.get('url')):
         return None
     status = event.get("status", "scheduled")
     if status not in {"scheduled", "cancelled", "postponed", "rescheduled"}:
@@ -304,7 +307,9 @@ def build_catalog(sources, fetcher, catalogs, now):
                     # scan. Only an actual cloud scan can assert a missing lead.
                     if (url in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES
                             or REPORT.get('checked_at') == checked):
-                        retained.append(normalize(row, source, row['checked']))
+                        prior = normalize(row, source, row['checked'])
+                        if prior is not None:
+                            retained.append(prior)
                 if retained:
                     events = retained + events
                     if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
@@ -351,6 +356,10 @@ def build_catalog(sources, fetcher, catalogs, now):
         for event in events:
             key = tuple(str(event[k]).casefold() for k in
                         ("title", "start", "end", "time", "venue", "city", "kind"))
+            if source['id'] == discovery.SOURCE['id']:
+                # Online and multi-state programs can share every other fact.
+                key += (event['state'], event['organizer'].casefold(),
+                        urlsplit(event['source_url']).hostname.removeprefix('www.'))
             unique[key] = event
         record["event_count"] = len(unique)
         result["sources"].append(record)
@@ -376,14 +385,25 @@ def deduplicate_sources(events, sources):
     by_source = {source['id']: source for source in sources}
     def words(value):
         return re.sub(r'[\W_]+', '', unicodedata.normalize('NFKC', value).casefold())
+    # A calendar or export can carry several titled programs on one day.
+    # A single-event permalink still identifies revised wording across adapters.
+    titles = {}
+    for event in events:
+        if event['source_id'] == discovery.SOURCE['id']:
+            key = (discovery.canonical_url(event['url']), event['start'])
+            titles.setdefault(key, set()).add(words(event['title']))
+
     def keys(event):
-        result = {('facts', words(event['title']), event['start'], words(event['city']),
-                   words(event['venue']), words(event['time']))}
+        facts = ('facts', words(event['title']), event['start'], event['state'], words(event['city']),
+                 words(event['venue']), words(event['time']))
+        if event['kind'] == 'online':
+            facts += (words(event['organizer']),)
+        result = {facts}
         source_url = event.get('source_url') or by_source[event['source_id']]['url']
         try:
             url = discovery.canonical_url(event['url'])
             # A shared calendar/homepage URL is not an event's canonical identity.
-            if url != discovery.canonical_url(source_url):
+            if url != discovery.canonical_url(source_url) and len(titles.get((url, event['start']), ())) <= 1:
                 result.add(('url', url, event['start']))
         except ValueError:
             pass  # Existing adapters retain their own URL validation policy.
@@ -391,13 +411,30 @@ def deduplicate_sources(events, sources):
     result = [event for event in events if event['source_id'] != discovery.SOURCE['id']]
     reviewed = sorted((event for event in events if event['source_id'] == discovery.SOURCE['id']),
                       key=lambda event: event['checked'], reverse=True)
+    # Index already accepted keys once instead of reparsing every URL and
+    # title for every comparison in a nationwide catalog.
+    indexed = {}
+
+    def add(row):
+        for key in keys(row):
+            indexed.setdefault(key, {})[row['id']] = row
+
+    for row in result:
+        add(row)
     for event in reviewed:
-        matches = [old for old in result if keys(event) & keys(old)]
+        matches = {identifier: row for key in keys(event)
+                   for identifier, row in indexed.get(key, {}).items()}.values()
         if any((old['source_id'] != discovery.SOURCE['id'] and by_source[old['source_id']]['status'] == 'ok')
                or stamp(old['checked']) >= stamp(event['checked']) for old in matches):
             continue
-        result = [old for old in result if old not in matches]
+        if matches:
+            removed = {old['id'] for old in matches}
+            result = [old for old in result if old['id'] not in removed]
+            for old in matches:
+                for key in keys(old):
+                    indexed[key].pop(old['id'], None)
         result.append(event)
+        add(event)
     return result
 
 
@@ -405,6 +442,10 @@ def coverage(catalog, previous):
     """Count distinct programs separately from recurring dated occurrences."""
     from mosque_affiliations import REGISTRY, evidence, organizer_profile
     def organizer(event):
+        # Use the identity already assigned at verification, including on
+        # export runners without the in-memory national organizer roster.
+        if event.get('organizer_id'):
+            return event['organizer_id']
         profile = organizer_profile(event)
         if profile:
             return profile['id']
@@ -429,6 +470,17 @@ def coverage(catalog, previous):
         'unavailable_sources': [source['id'] for source in catalog['sources'] if source['status'] != 'ok'],
         'pending_discovery': cloud.get('pending', 0),
     }
+    if 'state_directory' in catalog:
+        mosque_ids = {m['id'] for m in REGISTRY['mosques']}
+        mosques = {e['organizer_id'] for e in catalog['events'] if e.get('organizer_id') in mosque_ids}
+        catalog['coverage']['nationwide'] = {
+            'dated_listings': len(catalog['events']),
+            'distinct_programs': len(programs),
+            'new_programs_since_previous_build': catalog['coverage']['new_programs_since_previous_build'],
+            'mosques_with_listings': len(mosques),
+            'discovery_listings': cloud['published'],
+            'without_coordinates': sum(e['kind'] == 'local' and not e.get('coords') for e in catalog['events']),
+        }
 
 
 def require_current_discovery(catalog):

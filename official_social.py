@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from discovery import canonical_url
 from source_policy import same_organizer_url
+import source_policy
 from event_formats import events
 
 HOSTS = {'facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'youtube.com', 'bsky.app'}
@@ -336,6 +337,8 @@ class DailyPosts:
         from mosque_affiliations import REGISTRY, approved
         profiles = [p for p in REGISTRY['mosques'] if approved(p, now)]
         scan = cls({p['id'] for p in profiles})
+        if not source_policy.SOCIAL_READS:
+            return scan
         for profile in profiles:
             owner = granted_account(profile)
             if owner:
@@ -350,6 +353,11 @@ class DailyPosts:
         return scan
 
     def observe(self, source, identity, body, profile):
+        if not source_policy.SOCIAL_READS:
+            if body and not source_policy.skip_social(identity):
+                with self.lock:
+                    self.observed.add(profile['id'])
+            return
         owner = granted_account(profile)
         if owner:
             if source != owner or identity != owner:
@@ -369,6 +377,8 @@ class DailyPosts:
                     self.accounts[key] = entry
 
     def collect(self, now, read, expand, seconds=90, *, skipped=()):
+        if not source_policy.SOCIAL_READS:
+            return [], {'enabled': False, 'accounts_known': 0, 'accounts_read': 0}
         # Account reads first, then one post per account per round. A busy
         # page cannot spend the whole window ahead of the other organizers.
         deadline = time.monotonic() + seconds

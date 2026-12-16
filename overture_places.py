@@ -120,6 +120,17 @@ def selected_labels(labels, profiles):
             yield j, sorted(matches)
 
 
+def group_order(size, day):
+    """Give every stable group a turn even if only the first read fits."""
+    if not size:
+        return
+    stride = min(size, 17)
+    while math.gcd(stride, size) != 1:
+        stride -= 1
+    for offset in range(min(36, size)):
+        yield (day * stride + offset) % size
+
+
 def sample(profiles, day, budget):
     """Rotate US row groups touching unresolved public profiles. No coordinates in requests."""
     import pyarrow.parquet as pq
@@ -140,10 +151,8 @@ def sample(profiles, day, budget):
                           if w <= east and e >= west and s <= north and n >= south]
                 if nearby:
                     groups.append((p, i, nearby))
-    if not groups:
-        return
-    for offset in range(min(36,len(groups))):
-        p, i, nearby = groups[(day * 17 + offset) % len(groups)]
+    for index in group_order(len(groups), day):
+        p, i, nearby = groups[index]
         labels = p.read_row_group(i,columns=['names.primary'],use_threads=False).to_pylist()
         indices = list(selected_labels(labels, nearby))
         if not indices:

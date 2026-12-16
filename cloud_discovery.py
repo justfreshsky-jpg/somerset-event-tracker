@@ -16,7 +16,7 @@ from functools import lru_cache, partial
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public, same_organizer_url
+from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -59,18 +59,18 @@ class VerifiedCancellation(ValueError):
     """An exact official event explicitly cancelled, not ambiguous status text."""
 
 
-def confirmed_cancellation(body, item, *, official_post=False):
-    from listing_sources import structured_events
+def confirmed_cancellation(body, item, *, official_post=False, events=None):
     if (item['evidence_url'] == item['source_url']
             or (not official_post and urlsplit(item['evidence_url']).hostname != urlsplit(item['source_url']).hostname)):
         return False
     if (item['time'] == UNKNOWN_TIME
             or re.search(r'\b(postponed|rescheduled)\b', plain(body), re.I)):
         return False
-    try:
-        events = event_objects(body, reviewed_identity(item))
-    except (ValueError, TypeError):
-        return False
+    if events is None:
+        try:
+            events = event_objects(body, reviewed_identity(item))
+        except (ValueError, TypeError):
+            return False
     matches = []
     for event in events:
         try:
@@ -95,7 +95,7 @@ def confirmed_cancellation(body, item, *, official_post=False):
     if matches != ['https://schema.org/EventCancelled']:
         return False
     try:
-        return structured_evidence(body, item, cancelled=True) is not None
+        return structured_evidence(body, item, cancelled=True, events=events) is not None
     except (ValueError, TypeError, KeyError):
         return False
 
@@ -113,6 +113,8 @@ def clean_url(value):
 
 
 def public_host(url):
+    if skip_social(url):
+        raise ValueError('Website source required')
     host = urlsplit(url).hostname
     addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
@@ -166,7 +168,12 @@ def read(url, limit=2_000_000, *, verification=False):
 
 def checked_redirect(source, target):
     d.validate_public_url(target)
-    if urlsplit(source).hostname.removeprefix('www.') != urlsplit(target).hostname.removeprefix('www.'):
+    # A robots document belongs to an origin. Content on a shared host
+    # additionally belongs to the approved tenant.
+    if urlsplit(source).path == '/robots.txt' and urlsplit(target).path == '/robots.txt':
+        if urlsplit(source).hostname.removeprefix('www.') == urlsplit(target).hostname.removeprefix('www.'):
+            return target
+    if not same_organizer_url(source, target):
         raise ValueError('Unexpected organizer redirect')
     return target
 
@@ -193,6 +200,8 @@ def read_page(url):
     # The transport still rejects redirects outside this explicit checked loop.
     seen = set()
     for _ in range(4):
+        if skip_social(url):
+            raise ValueError('Website source required')
         if url in seen:
             raise ValueError('Organizer redirect loop')
         seen.add(url)
@@ -209,7 +218,7 @@ def read_page(url):
 def read_social(url, *, verification=False):
     # Account and permalink scoped reads may never follow a redirect to a
     # different profile or to a generic login page.
-    if not social.parts(url)[0]:
+    if skip_social(url) or not social.parts(url)[0]:
         raise ValueError('Unexpected social platform')
     for hop in range(2):
         origin = 'https://' + urlsplit(url).netloc
@@ -409,7 +418,7 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
         raise ValueError('Unexpected structured candidate')
     source, url = clean_url(item['source_url']), clean_url(item['url'])
-    if not same_organizer_url(source, url):
+    if skip_social(source) or skip_social(url) or not same_organizer_url(source, url):
         raise ValueError('Unexpected organizer redirect')
     if urlsplit(source).hostname.removeprefix('www.') in social.HOSTS:
         profile = reviewed_identity(item, now)
@@ -420,9 +429,10 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     if not profile:
         raise ValueError('Official organizer website required')
     body = fetch(url)
-    if not body.strip() or re.search(
+    if (not body.strip() or re.search(
             r'<title[^>]*>\s*(?:access denied|just a moment|attention required|security check|403 forbidden)\b',
-            body, re.I):
+            body, re.I) or re.search(r'\b(?:verify you are human|checking your browser|complete the security check)\b',
+                                    plain(body), re.I)):
         raise OSError('Unreadable announcement page')
     if social_scan is not None and profile['id'] in social_scan.mosque_ids:
         social_scan.observe(source, url, body, profile)
@@ -497,13 +507,10 @@ def normalize_candidate(item):
     return item
 
 
-def structured_evidence(body, item, cancelled=False):
+def structured_evidence(body, item, cancelled=False, *, events=None):
     """Read the matching Event object, never unrelated JSON or another card."""
-    from listing_sources import structured_events
-    try:
+    if events is None:
         events = event_objects(body, reviewed_identity(item))
-    except (ValueError, TypeError):
-        return None
     matches, conflict = [], False
     for event in events:
         try:
@@ -551,7 +558,9 @@ def structured_evidence(body, item, cancelled=False):
     if str(event.get('eventStatus', '')).rsplit('/', 1)[-1] != ('EventCancelled' if cancelled else 'EventScheduled'):
         raise ValueError('Possible cancellation or reschedule needs review')
     description = plain(str(event.get('description', '')))
-    status_text = plain(body) if len(events) == 1 else description
+    status_text = plain(str(event['name']))
+    if len(events) == 1:
+        status_text += ' ' + plain(body)
     conflicts = r'\b(postponed|rescheduled)\b' if cancelled else r'\b(cancelled|canceled|postponed|rescheduled)\b'
     if re.search(conflicts, description + ' ' + status_text, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
@@ -582,20 +591,27 @@ def structured_evidence(body, item, cancelled=False):
     return plain(str(event['name'])) + ' ' + description
 
 
-def official_coordinates(body, item, profile):
+def official_coordinates(body, item, profile, *, events=None):
     """Use an official Event's geo, or the exact reviewed mosque street address."""
-    from listing_sources import structured_events
     from directory_discovery import coordinates
     if item['kind'] == 'online':
         return None
     matches = []
-    for event in event_objects(body, profile):
+    if events is None:
+        events = event_objects(body, profile)
+    for event in events:
         if folded(str(event.get('name', ''))) != folded(item['title']):
             continue
         try:
-            if not event.get('url') or clean_url(urljoin(item['evidence_url'], event['url'])) in (item['evidence_url'], item['url']):
+            if event.get('url') and clean_url(urljoin(item['evidence_url'], event['url'])) not in (item['evidence_url'], item['url']):
+                continue
+            # Repeated programs can change location across dates.
+            first = event_date(event['startDate'])
+            if first.tzinfo:
+                first = first.astimezone(ZoneInfo(item['tz']))
+            if first.date().isoformat() == item['start']:
                 matches.append(event)
-        except (TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError):
             return None
     if len(matches) != 1:
         return None
@@ -638,13 +654,25 @@ def organizer_named(profile, body):
         host = profile.get('official_host', '').split('.')[0]
         address = profile.get('address', '')
         zip_match = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address)
-        if (host and zip_match and street(address) and profile.get('city') and profile.get('state')
-                and host.upper() in re.findall(r'\(([A-Z]{4,10})\)', profile['name'])
-                and ' ' + host + ' ' in text):
+        if zip_match and street(address) and profile.get('city') and profile.get('state'):
             from event_formats import address_key
             postal = ' '.join((address.split(',')[0], profile['city'], profile['state'], zip_match[1]))
             if ' ' + address_key(postal) + ' ' in ' ' + address_key(body) + ' ':
-                return True
+                declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
+                if host and host.upper() in declared and ' ' + host + ' ' in text:
+                    return True
+                # Spelling equivalences are confined to this already-approved
+                # host and independently printed complete postal address.
+                def spelling(value):
+                    value = re.sub(r'\b(?:noor|nour)\b', 'nur', value)
+                    value = re.sub(r'\b(?:tawheed|tauheed)\b', 'tawhid', value)
+                    value = re.sub(r'\b(?:rahmaan|rehman)\b', 'rahman', value)
+                    value = re.sub(r'\bhudaa\b', 'huda', value)
+                    value = re.sub(r'\b(?:al|an|ar) (nur|rahman|huda|tawhid)\b', r'al \1', value)
+                    return re.sub(r'\bislamic cntr\b', 'islamic center', value)
+                observed = spelling(text)
+                if any(len(n) >= 8 and ' ' in n and ' ' + spelling(normalize(n)) + ' ' in observed for n in names):
+                    return True
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
 
 
@@ -670,6 +698,9 @@ def linked_identity(profile, home, body, fetch):
 
 def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
+    # Previously cached leads may outlive a source policy change.
+    if any(skip_social(item[k]) for k in d.URL_FIELDS):
+        raise ValueError('Website source required')
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
         raise ValueError('Friday schedules use dedicated adapters')
     if item['tz'] not in US_TIMEZONES or (item['kind'] not in {'local', 'regional', 'national', 'online'}):
@@ -733,10 +764,18 @@ def verify(item, now, fetch=read_page):
             raise ValueError('Official website does not link to announcement')
     if not official_post:
         body = fetch(post_url)
-    if confirmed_cancellation(body, item, official_post=official_post):
+    events = event_objects(body, profile)
+    if confirmed_cancellation(body, item, official_post=official_post, events=events):
         raise VerifiedCancellation('Official event explicitly cancelled')
-    scoped = structured_evidence(body, item)
+    scoped = structured_evidence(body, item, events=events)
     evidence = plain(body)
+    if body.lstrip('\ufeff \r\n\t').startswith('BEGIN:VCALENDAR'):
+        # Only matched VEVENT facts count. An unrelated STATUS:CANCELLED
+        # must not suppress every program. Calendar-wide notices still hold.
+        if (scoped is None or not body.rstrip().endswith('END:VCALENDAR')
+                or re.search(r'(?im)^METHOD:CANCEL\s*$', body)):
+            raise ValueError('Conflicting structured event evidence')
+        evidence = plain(re.sub(r'(?ms)^BEGIN:VEVENT\r?$.*?^END:VEVENT\r?$', '', body))
     # Visible cancellation wording must not be overridden by stale JSON-LD.
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
@@ -753,7 +792,7 @@ def verify(item, now, fetch=read_page):
     if prayer:
         event['time'] = prayer.group(0) + ' — confirm with organizer'
     event.update(id=hashlib.sha256((item['evidence_url'] + item['start'] + item['title']).encode()).hexdigest()[:24],
-                 registry_id='cloud-' + key, coords=official_coordinates(body, item, profile) if scoped is not None else None,
+                 registry_id='cloud-' + key, coords=official_coordinates(body, item, profile, events=events) if scoped is not None else None,
                  status='scheduled', verified_at=now.isoformat())
     source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
                   identity_url=event['identity_url'], reviewed_at=now.isoformat())
@@ -822,7 +861,10 @@ def expand_observation(observation, now=None, social_scan=None):
             except (ValueError, TypeError, KeyError):
                 rejected += 1
         return accepted, rejected, set()
-    except OSError:
+    except (OSError, RecursionError, AttributeError, AssertionError, ValueError) as error:
+        if isinstance(error, ValueError) and failure_reason(error) not in {'access_blocked', 'source_unavailable'}:
+            return [], 1, set()
+        # A malformed organizer response must not abort unrelated workers.
         unavailable = set()
         if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
             try:
@@ -830,7 +872,7 @@ def expand_observation(observation, now=None, social_scan=None):
             except ValueError:
                 pass
         return [], 1, unavailable
-    except (ValueError, TypeError, KeyError):
+    except (TypeError, KeyError):
         return [], 1, set()
 
 
@@ -925,10 +967,21 @@ def load(now, social_scan=None):
         observations.extend(extra)
     with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
+    # Count readable pages separately from actual event leads and successful
+    # verifications. These are aggregates, never organizer or reader data.
+    pages = Counter()
     # map preserves input order even when organizer responses complete out of order.
     for (item, _), (candidates, rejected, unavailable) in zip(observations, expanded):
-        if not candidates and not rejected and not unavailable and set(item) == {'source_url', 'url'}:
-            RESOLVED_URLS.add(clean_url(item['url']))
+        if set(item) == {'source_url', 'url'}:
+            if unavailable:
+                pages['unavailable'] += 1
+            elif candidates:
+                pages['with_candidates'] += 1
+            elif rejected:
+                pages['rejected'] += 1
+            else:
+                pages['without_candidates'] += 1
+                RESOLVED_URLS.add(clean_url(item['url']))
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
@@ -938,6 +991,7 @@ def load(now, social_scan=None):
             clean.append((normalize_candidate(row), last_run))
         except ValueError:
             invalid += 1
+    REPORT['page_outcomes'] = dict(sorted(pages.items()))
     REPORT['official_social'] = social_counts
     REPORT['mosque_pages'] = dict(approved=len(social_scan.mosque_ids),
                                   observed=len(social_scan.observed),
@@ -974,8 +1028,11 @@ def load(now, social_scan=None):
     remaining = state.record(pending, [reason for _, reason in results], now)
     state.save(remaining)
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
-    if invalid:
-        reasons['invalid_candidate'] += invalid
+    if pages['unavailable']:
+        reasons['source_unavailable'] += pages['unavailable']
+    if invalid > pages['unavailable']:
+        reasons['invalid_candidate'] += invalid - pages['unavailable']
+    REPORT['expansion_errors'] = invalid
     REPORT.update(last_cloud_run=last_run.isoformat(), checked_at=now.isoformat(),
                   candidates=len(pending) + invalid, accepted=len(rows), rejected=sum(reasons.values()),
                   reasons=dict(sorted(reasons.items())), pending=len(remaining),

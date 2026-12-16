@@ -21,6 +21,7 @@ def page(caption=CAPTION):
     return '<link rel="canonical" href="'+POST+'"><meta property="og:description" content="'+escape(caption)+'">'
 
 
+@patch('source_policy.SOCIAL_READS', True)  # Offline legacy account fixtures.
 class SocialTests(unittest.TestCase):
     def test_daily_read_verification_and_source_link(self):
         batch = social.DailyPosts({'example'})

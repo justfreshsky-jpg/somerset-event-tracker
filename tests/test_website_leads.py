@@ -52,6 +52,51 @@ class WebsiteLeads(unittest.TestCase):
         self.assertEqual(self.match(dict(lead,coords=[40.74,-74.17])), {})
         self.assertIsNone(self.match(lead,dict(self.place,official_url='https://unrelated.org'))['a'])
 
+    def test_wikidata_dataset_and_validated_entity_reference(self):
+        from urllib.parse import parse_qs, urlsplit
+        endpoint = urlsplit(sources.QUERY_URL)
+        self.assertEqual((endpoint.scheme, endpoint.netloc, endpoint.path),
+                         ('https', 'qlever.dev', '/api/wikidata'))
+        query, = parse_qs(endpoint.query)['query']
+        for term in ['PREFIX wd:', 'PREFIX wdt:', 'PREFIX rdfs:', 'wd:Q32815', 'wdt:P17 wd:Q30',
+                     'wdt:P856 ?site', 'LIMIT 4001']:
+            self.assertIn(term, query)
+        def record(item, point='Point ( -74.17 40.73 )'):
+            return {key: {'value': value} for key, value in dict(
+                item=item, name=self.row['name'], point=point, site=self.place['official_url']).items()}
+        base = 'http://www.wikidata.org/entity/'
+        invalid = [record(base + key) for key in ('Q0', 'Q001', 'Q22?token=abc', 'Q1/other', 'P12', 'Q1٢')]
+        invalid.extend([record('https://another.org/entity/Q1'),
+                        record(base + 'Q1', 'POINT (40.73 -74.17)'),
+                        record(base + 'Q1', '<urn:other> POINT (-74.17 40.73)')])
+        with patch.object(sources, 'bindings', return_value=invalid + [record(base + 'Q42')]) as fetch:
+            lead, = sources.wikidata_places('fixture')
+            fetch.assert_called_once_with(sources.QUERY_URL, 'fixture')
+        self.assertEqual(self.match(lead)['a'], dict(url=self.place['official_url'],
+                                                   reference='https://www.wikidata.org/wiki/Q42'))
+
+    def test_explicit_english_map_name_keeps_the_same_identity_and_conflict_checks(self):
+        fields = dict(item='https://www.openstreetmap.org/node/42', name='مسجد',
+                      point='<http://www.opengis.net/def/crs/OGC/1.3/CRS84> POINT (-74.17 40.73)',
+                      english='Fixture Mosque', site=self.place['official_url'])
+        with patch.object(sources, 'bindings', return_value=[{k: {'value': v} for k,v in fields.items()}]):
+            options = sources.openstreetmap_places('fixture')
+        self.assertIn('Key:name:en', sources.OSM_QUERY)
+        self.assertEqual({place['name'] for place in options}, {'مسجد', 'Fixture Mosque'})
+        self.assertEqual(self.match(*options)['a']['reference'], fields['item'])
+        self.assertIsNone(self.match(*options, dict(self.place, official_url='https://other.org/'))['a'])
+        self.assertEqual(self.match(*(dict(p, coords=[40.732, -74.17]) for p in options)), {})
+
+    def test_postal_abbreviations_are_only_for_leads_and_keep_distinguishing_details(self):
+        self.row['address'] = '12 Example Circle Northeast, Newark, NJ'
+        other = dict(self.place, address='12 Example Cir NE')
+        self.assertNotEqual(sources.street(self.row['address']), sources.street(other['address']))
+        self.assertEqual(self.match(other)['a']['url'], self.place['official_url'])
+        for street in ('12 Example Cir NW', '12 Example Cir', '12 Example Cir NE Unit 7',
+                       '13 Example Cir NE', '12 Example Pl NE'):
+            self.assertEqual(self.match(dict(other, address=street, name=self.row['name'])), {})
+        self.assertEqual(self.match(dict(other, coords=[40.732, -74.17])), {})
+
     def test_cold_query_timeout_and_compressed_limit(self):
         import gzip, json, io
         from unittest.mock import MagicMock

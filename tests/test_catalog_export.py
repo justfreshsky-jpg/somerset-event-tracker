@@ -8,6 +8,27 @@ from catalog_export import directory_rows, export
 from refresh import build_catalog
 
 class CatalogTests(unittest.TestCase):
+    def test_large_state_and_atomic_capacity_stop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            site = Path(directory)
+            state_directory = [dict(id=f'fixture-{i}', name=f'Fixture {i}', city='City', state='CA',
+                                    address=f'{i} Example Rd', url=f'https://fixture-{i}.org/',
+                                    expires_at='2027-01-01T00:00:00Z') for i in range(2001)]
+            data = dict(version=2, generated_at='2026-12-01T12:00:00Z', sources=[],
+                        events=[], mosques=[], state_directory=state_directory)
+            (site/'events.json').write_text(json.dumps(data))
+            index = export(site)
+            shard = site/index['states'][0]['url']
+            saved = shard.read_bytes()
+            self.assertEqual(len(json.loads(saved)['mosques']), 2001)
+            data['state_directory'][-1]['address'] = 'a' * 2_000_000
+            (site/'events.json').write_text(json.dumps(data))
+            before = {p:p.read_bytes() for p in site.rglob('*.json')}
+            with self.assertRaisesRegex(ValueError, 'capacity'):
+                export(site)
+            self.assertEqual(before, {p:p.read_bytes() for p in site.rglob('*.json')})
+
+
     def test_export_preserves_private_scope_and_hashes_national_shards(self):
         with tempfile.TemporaryDirectory() as folder:
             site=Path(folder)

@@ -44,8 +44,6 @@ def export(site):
         events = [e for e in catalog['events'] if e['state'] == state and e['kind'] != 'online']
         coords = [e['coords'] for e in events if e.get('coords') is not None]
         mosques = [m for m in directory if m['state'] == state]
-        if not coords and not mosques:
-            continue
         source_ids = {e['source_id'] for e in events}
         shard = {**catalog, 'events': events, 'sources': [s for s in catalog['sources'] if s['id'] in source_ids]}
         for key in ('mosques', 'mosque_source_coverage', 'coverage', 'discovery'):
@@ -63,6 +61,10 @@ def export(site):
     public['organizer_holds'] = [h for h in catalog.get('organizer_holds', []) if h['organizer_id'] in compatible_ids]
     from refresh import coverage
     coverage(public, [])
+    # Compatibility-feed counts are local. Preserve the full build's totals
+    # alongside them without leaking state-only records into that projection.
+    if 'nationwide' in catalog.get('coverage', {}):
+        public['coverage']['nationwide'] = catalog['coverage']['nationwide']
     outputs['events.json'] = encoded(public)
     outputs['catalog-index.json'] = encoded(index)
     # Validate every output before replacing any working build file.

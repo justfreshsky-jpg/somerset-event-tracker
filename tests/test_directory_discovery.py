@@ -46,6 +46,20 @@ def identity(event='schedule'):
 
 
 class DirectoryTests(unittest.TestCase):
+    def test_bulk_website_indexes_share_one_policy_and_skip_denied_datasets(self):
+        rules = q.robots_policy('User-agent: *\nDisallow: /api/osm-planet')
+        with patch('cloud_discovery.read_robots', return_value=rules) as policy, \
+             patch('website_leads.wikidata_places', return_value=['fixture']) as w, \
+             patch('website_leads.openstreetmap_places') as blocked:
+            primary, extra = q.permitted_indexes()
+            self.assertEqual(primary(q.AGENT), ['fixture'])
+            with self.assertRaises(ValueError):
+                dict(extra)['openstreetmap'](q.AGENT)
+            blocked.assert_not_called()
+            w.assert_called_once_with(q.AGENT)
+            policy.assert_called_once_with('https://qlever.dev/robots.txt')
+
+
     def result(self):
         def get(url):
             return sitemap([URL]) if url == q.SITEMAP else archive() if url == q.DOWNLOAD else html()
@@ -336,6 +350,7 @@ class DirectoryTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
+@patch('source_policy.SOCIAL_READS', True)  # Historical lead compatibility.
 class PublicAccountLeads(unittest.TestCase):
     owner='https://www.facebook.com/FixtureMosque'
     site='https://fixture-mosque.org/'
