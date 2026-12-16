@@ -119,6 +119,22 @@ class DynamicOrganizerTests(unittest.TestCase):
             self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
             self.assertEqual(cloud_collect.identity_roles(NOW)['required'], 26)
 
+    def test_scope_change_requires_independent_hold_and_keeps_the_record(self):
+        saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
+        held = a.merge(saved, self.snapshot([]), self.reviewed, NOW)
+        with patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)), \
+             patch.object(a, 'SUSPENDED_DIRECTORY_IDS', {profile()['id']}):
+            for snapshot, required in [(saved,26), (held,25)]:
+                a.install_new_profiles(snapshot, NOW, collecting=True)
+                found = next(p for p in m.REGISTRY['mosques'] if p['id'] == profile()['id'])
+                self.assertFalse(m.approved(found, NOW))
+                self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
+                self.assertEqual(cloud_collect.identity_roles(NOW)['required'], required)
+                self.assertTrue(any(h['organizer_id'] == found['id']
+                                    for h in m.apply({'events': []}, NOW)['organizer_holds']))
+        self.assertEqual(saved['new_organizer_holds'], [])
+        self.assertEqual(held['new_organizer_holds'], [profile()['id']])
+
     def test_identity_changes_conflicts_private_fields_and_capacity_fail_closed(self):
         for change in [dict(official_host='nbic.org', source_urls=['https://nbic.org/']),
                        dict(official_host='facebook.com', source_urls=['https://facebook.com/']),
@@ -200,6 +216,49 @@ class DynamicOrganizerTests(unittest.TestCase):
                 catalog_export.export(site)
                 public = json.loads((site/'events.json').read_text())
                 self.assertEqual([h['organizer_id'] for h in public['organizer_holds']], [local['id']])
+
+
+class ReviewedMoves(unittest.TestCase):
+    def test_exact_move_requires_both_hosts_current_identity_and_no_collision(self):
+        root = 'https://www.new.example.org/'
+        grant = dict(profile(), official_host='old.example.org', source_urls=['https://old.example.org/'])
+        body = '<html>Example Mosque 123 Main Street Philadelphia PA 19104 upcoming events</html>'
+        for case in ('ok','expired','hold','no-redirect','different','blocked','conflict','name','collision','unreviewed'):
+            with self.subTest(case=case):
+                item = n.profiles([grant])[0]
+                key = (item['id'],item['official_host'])
+                item['_approval_hold'] = case=='hold'
+                if case=='expired':
+                    item['expires_at'] = NOW.isoformat()
+                original = copy.deepcopy(item)
+                moved = cloud_discovery.OrganizerRedirect(root+'robots.txt' if case!='different' else root+'other')
+                fixed = [{'official_host':'new.example.org'}] if case=='collision' else []
+                page = body.replace('123','321') if case=='conflict' else body.replace('Example','Other') if case=='name' else body
+                with patch.object(n,'REVIEWED_MOVES',{} if case=='unreviewed' else {key:root}), \
+                     patch.object(cloud_discovery,'read',side_effect=None if case=='no-redirect' else moved), \
+                     patch.object(cloud_discovery,'read_page',return_value=page,side_effect=ValueError() if case=='blocked' else None) as read:
+                    n.apply_reviewed_moves([item],fixed,NOW)
+                if case=='ok':
+                    self.assertEqual(item,dict(original, source_urls=[root],identity_url=root,official_host='new.example.org'))
+                    read.assert_called_once_with(root)
+                else:
+                    self.assertEqual(item,original)
+                    if case in ('expired','hold','collision','unreviewed'):
+                        read.assert_not_called()
+                self.assertEqual(grant['source_urls'],['https://old.example.org/'])
+
+    def test_collection_does_not_change_grant_or_read_outside_worker(self):
+        item = n.profiles([profile()])[0]
+        item['source_urls'] = [item['identity_url']]
+        root = 'https://reviewed.example.net/'
+        with patch.object(n, 'REVIEWED_MOVES', {(item['id'], item['official_host']): root}), \
+             patch.object(cloud_discovery, 'read_page') as read, \
+             patch.dict(m.REGISTRY, mosques=[item]):
+            n.apply_reviewed_moves([item], [], NOW, collecting=True)
+            read.assert_not_called()
+            self.assertIn(root, cloud_collect.seeds(NOW))
+            self.assertEqual(item['official_host'], 'example.org')
+            self.assertEqual(item['identity_url'], 'https://example.org/')
 
 
 if __name__ == '__main__':

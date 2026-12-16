@@ -1,5 +1,6 @@
 """Minimal private-producer grants for new public mosque identities, never raw evidence."""
 from datetime import timedelta
+from http.client import HTTPException
 import math
 import json
 import re
@@ -93,3 +94,61 @@ def merge(previous, incoming):
     if len(json.dumps(list(saved.values())).encode()) > MAX_BYTES:
         raise ValueError('New organizer capacity requires review')
     return [saved[key] for key in sorted(saved)]
+
+
+# Reviewed canonical replacements, never arbitrary redirect targets. Keys bind
+# a single directory identity and its original website, not an entire domain.
+REVIEWED_MOVES = {
+    ('directory-7cb5554237c53490ec43', 'wataugamasjid.com'): 'https://www.masjidalsahaabah.com/',
+}
+
+
+def confirm_move(profile, root, body):
+    """A redirect by itself cannot establish either identity or access."""
+    from cloud_discovery import OrganizerRedirect, organizer_named, plain, read
+    from cloud_collect import readable_page
+    from event_formats import address_key
+    try:
+        read('https://' + profile['official_host'] + '/robots.txt')
+    except OrganizerRedirect as redirect:
+        if redirect.target != root + 'robots.txt':
+            return False
+    else:
+        return False
+    text = plain(body)
+    postal = address_key(profile['address'].removesuffix(', US'))
+    return bool(readable_page(body) and organizer_named(profile, text)
+                and re.search(r'\b\d{5}$', postal)
+                and ' ' + postal + ' ' in ' ' + address_key(text) + ' ')
+
+
+def apply_reviewed_moves(additions, fixed, now, *, collecting=False):
+    """Use a corroborated replacement in this run only. Never rewrite a grant."""
+    from cloud_discovery import read_page
+    from mosque_affiliations import approved
+    from organizer_exclusions import excluded
+
+    reserved = {profile['official_host'] for profile in fixed + additions}
+    for profile in additions:
+        old = profile['official_host']
+        root = REVIEWED_MOVES.get((profile['id'], old))
+        if not root or not approved(profile, now) or profile['source_urls'] != ['https://' + old + '/']:
+            continue
+        host = urlsplit(root).hostname.removeprefix('www.')
+        if (d.canonical_url(root) != root or urlsplit(root).path != '/' or urlsplit(root).query
+                or d.shared_host(host) or excluded(dict(organizer=profile['name'], source_url=root))
+                or any(h == host or h.endswith('.'+host) or host.endswith('.'+h) for h in reserved)):
+            continue
+        if collecting:
+            # Discovery checks within the normal per-site worker budget. Its
+            # provisional URL must not become an identity or published grant.
+            profile['_reviewed_seed'] = root
+            continue
+        try:
+            if not confirm_move(profile, root, read_page(root)):
+                continue
+        except (OSError, ValueError, LookupError, HTTPException):
+            # Keep the original obligation if the move cannot be confirmed.
+            continue
+        profile.update(official_host=host, identity_url=root, source_urls=[root])
+        reserved.add(host)

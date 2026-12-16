@@ -547,6 +547,29 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(result, [{'source_url': 'https://www.example.org/', 'url': 'https://www.example.org/'}])
         self.assertIn('https://www.example.org/robots.txt', calls)
 
+    def test_reviewed_move_requires_fresh_proof_inside_scan(self):
+        import dynamic_organizers as moves
+        import mosque_affiliations as registry
+        root = 'https://new.example.org/'
+        old = {'official_host':'old.example.org', '_reviewed_seed':root}
+        page = '<html>Official community calendar of announcements and verified events</html>'
+        class Response(io.BytesIO):
+            headers = type('Headers', (), {'get_content_charset': lambda self: 'utf-8'})()
+            def __init__(self, req, **kwargs):
+                self.url = req.full_url
+                super().__init__(b'User-agent: *\nAllow: /' if self.url.endswith('/robots.txt') else page.encode())
+            def geturl(self):
+                return self.url
+        with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener, \
+             patch.dict(registry.REGISTRY, mosques=[old]), patch.object(moves, 'REVIEWED_MOVES', {'fixture':root}), \
+             patch.object(moves, 'confirm_move', side_effect=[False,True]) as confirm:
+            opener.return_value.open.side_effect = Response
+            result = c.collect([root], budget=10)
+            self.assertEqual(result['coverage']['successful'], 0)
+            self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'))
+            self.assertEqual(c.collect([root], budget=10)['coverage']['successful'], 1)
+            confirm.assert_called_with(old, root, page)
+
     def test_links_are_official_and_bounded(self):
         body = '<a href="/events/family">Event</a><a href="https://evil.org/events">other</a><a href="javascript:alert(1)">bad</a><a href="/events/flyer.jpg">image</a>'
         self.assertEqual(c.event_links(body, 'https://example.org/'), ['https://example.org/events/family'])
