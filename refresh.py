@@ -168,7 +168,7 @@ def validate_live_catalog(catalog):
             normalize(event, source, previous["last_success"])
 
 
-def previous_catalogs(path=OUTPUT, live_url=LIVE_CATALOG):
+def previous_catalogs(path=OUTPUT, live_url=LIVE_CATALOG, *, nationwide=False):
     catalogs = []
     live_available = False
     try:
@@ -181,12 +181,16 @@ def previous_catalogs(path=OUTPUT, live_url=LIVE_CATALOG):
                 raw = response.read(2_000_001)
             if len(raw) > 2_000_000:
                 raise ValueError("Oversize catalog")
-            live = json.loads(raw)
+            if nationwide:
+                from catalog_recovery import complete_previous
+                live = complete_previous(raw)
+            else:
+                live = json.loads(raw)
             validate_live_catalog(live)
             catalogs.append(live)
             live_available = True
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            print("Previous live catalog unavailable; using the dated local fallback.")
+            print("Complete live catalog unavailable; cannot establish the published baseline.")
     return catalogs, live_available
 
 
@@ -288,12 +292,21 @@ def build_catalog(sources, fetcher, catalogs, now):
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
                 for row in CANCELLED_EVENTS:
                     remember_cancellation(cancellations, row, source, now)
-                retained = [normalize(row, source, row['checked'])
-                            for row in previous.get(source['id'], {}).get('events', [])
-                            if (discovery.canonical_url(row['evidence_url']) in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES)
-                            and not excluded(row) and discovery.eligible(row, now)]
+                from cloud_discovery import RESOLVED_URLS
+                fresh = {row['id'] for row in events}
+                resolved = RESOLVED_URLS | {discovery.canonical_url(row['evidence_url']) for row in events}
+                retained = []
+                for row in previous.get(source['id'], {}).get('events', []):
+                    url = discovery.canonical_url(row['evidence_url'])
+                    if row['id'] in fresh or url in resolved or excluded(row) or not discovery.eligible(row, now):
+                        continue
+                    # A failed or missing page is not an authoritative empty
+                    # scan. Only an actual cloud scan can assert a missing lead.
+                    if (url in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES
+                            or REPORT.get('checked_at') == checked):
+                        retained.append(normalize(row, source, row['checked']))
                 if retained:
-                    events.extend(retained)
+                    events = retained + events
                     if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
                         record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
                 REPORT['retained_after_outage'] = len(retained)
@@ -432,7 +445,7 @@ def main():
     now = datetime.now(timezone.utc)
     recovery_cutoff = time.monotonic() + 10 * 60  # leave headroom in the 15-minute collection step
     approvals.install_remote(now)
-    previous, live_available = previous_catalogs()
+    previous, live_available = previous_catalogs(nationwide=True)
     if not live_available:
         raise RuntimeError('Live cancellation history unavailable; preserving the published catalog.')
     from mosque_affiliations import publication_sources, read_approved_source, approved_roster
