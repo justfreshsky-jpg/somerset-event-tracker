@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
-from source_policy import RejectRedirect, robots_policy, decode_public
+from source_policy import RejectRedirect, robots_policy, decode_public, skip_social
 from zoneinfo import ZoneInfo
 
 from organizer_exclusions import excluded
@@ -149,10 +149,7 @@ def read_public(url, binary=False):
     parsed = urlsplit(url)
     if parsed.hostname == 'docs.google.com' and url != HEDGES_FORM:
         raise ValueError('Unreviewed public registration page')
-    from mosque_coverage import SOCIAL_HOSTS
-    audit_urls = {u for m in MOSQUE_ROSTER for u in m.get('public_social_urls', [])}
-    audit_host = {parsed.hostname} if url in audit_urls and parsed.hostname in SOCIAL_HOSTS else set()
-    if parsed.scheme != "https" or parsed.hostname not in REVIEWED_MOSQUE_HOSTS | audit_host | {
+    if skip_social(url) or parsed.scheme != "https" or parsed.hostname not in REVIEWED_MOSQUE_HOSTS | {
         "www.ichcnj.org", "www.mcscmasjid.org", "isbri.org", "tawheeddawahnj.org", "masjidullah-plainfield.org", "www.icobnj.org", "www.icoewing.org", "www.iscj.org", "dinj.org", "ismcnj.org", "icmcmasjid.org", "ummahapp.io", "ummahx.org", "www.eventbrite.com", "uecnj.org",
         "www.themuslimcenter.org", "cair-nj.org", "docs.google.com", "www.darulislah.org",
         "mcmcnj.org", "www.icebnj.net", "os.myna.org", "icnaga.org", "icnaconvention.org",

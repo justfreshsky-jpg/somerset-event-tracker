@@ -21,7 +21,7 @@ the live loader uses only the native version 2 batch:
 
 At most 24,000 URL candidates and 8,000 fixed-reason gaps are accepted. The bounded
 collector uses approved official seeds and same-host event index links.
-Blocked social media and image-only announcements remain gaps; no directory bulk
+Social media is outside the collection scope. Image-only announcements remain gaps; no directory bulk
 extraction or private sign-in is attempted. It cannot classify a mosque or
 synthesize dates. The publisher checks same-host public HTTPS,
 reviewed identity and structured Event JSON-LD. Date/time, venue, country, scheduled
@@ -39,8 +39,8 @@ discovery source instead of reporting a healthy empty scan.
 ## Confirmation and eligibility
 
 An approved organizer's clear current official announcement is sufficient for an
-event. Official calendars, registration platforms and authorized official social
-announcements are alternative evidence paths. Mirrors provide availability, not
+event. Official calendars and organizer-linked registration pages can provide
+event evidence. Mirrors provide availability, not
 independent identity confirmation. Unknown or conflicting organizers stay pending.
 The public registry is only a dated approval export; detailed review evidence is
 kept privately. Approval must be current and explicitly marked approved. Review
@@ -83,42 +83,16 @@ Each optional index uses a fixed query, one bounded response and the existing
 run deadline. Only public website leads for known US profiles enter the same
 private identity review. Overlapping records do not count as independent votes.
 
-The public publisher also checks official mosque accounts from the reviewed roster,
-website links marked rel=me, and sameAs links on matching mosque identities.
-Signed-out reads respect robots. The supplemental pass uses four workers, a
-90-second admission window and up to 20 distinct post links per account.
-Its receipt counts skipped and deferred reads. It accepts an attributable
-permalink with explicit event facts, checks the evidence again for publication,
-and retains the post link. Blocked, image-only and ambiguous posts cannot renew
-an event. The next ordinary scan checks the account again.
-
+Organizer websites supply event evidence. Production skips social accounts,
+posts and social links during directory enrichment, source checks, event
+verification and fallback publication. A missing website remains an open
+lead for the next permitted directory or website pass. An older account
+grant never counts as a successful website scan.
 
 The optional country indexes run only with sufficient directory time left.
 The US OpenStreetMap query has a 60-second timeout. Compressed and decoded
 responses are each capped at 2 MB. Name and street matches still require a
 nearby point and competing destinations remain unresolved.
-
-For missing sites the same profile read collects only listed public account
-links. The optional signed-out lookup respects access rules and the directory
-deadline. A single homepage linked from the account must identify the mosque
-and point back to the same account. The batch carries aggregate lookup counts,
-the site lead and its original directory reference. Raw account handles are
-discarded. A lead cannot approve an organizer, verify a post or renew an event.
-
-When a profile has no website, the collector can also match two independently
-maintained directory records. It requires one unambiguous full name, numbered
-street, city, state and locations within 120 metres. A known copy of the first
-directory or a duplicate of the second cannot corroborate it. The signed-out
-account must identify the same organization and location. The intake contains
-the second directory reference, an account digest and a match flag. Contradictory
-accounts are held. Website evidence takes priority.
-
-Only a current approval for one exact account can make it a required daily
-source. Approving that account grants no other profile on the platform. A
-blocked read never renews an event. A new post needs its original permalink,
-confirmed author and a second read before publication. The local catalog
-carries the exact public account on these approvals so consumers can enforce
-holds separately for each organizer.
 
 ## Daily coverage and supplemental sources
 

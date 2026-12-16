@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from discovery import canonical_url
 from organizer_exclusions import excluded
 from source_policy import same_organizer_url
+import source_policy
 
 REGISTRY = json.loads((Path(__file__).parent / 'data/mosque-affiliations.json').read_text())
 # These are reviewed non-mosque publishers, not denomination classifications.
@@ -60,7 +61,13 @@ def organizer_profile(event, now=None):
     return None
 
 
+def website_in_scope(profile):
+    return source_policy.SOCIAL_READS or not source_policy.social_host(profile.get('official_host'))
+
+
 def approved(profile, now=None):
+    if not website_in_scope(profile):
+        return False
     now = now or datetime.now(timezone.utc)
     try:
         if not isinstance(profile['reviewed_at'], str) or not isinstance(profile['expires_at'], str):

@@ -58,6 +58,7 @@ class DynamicOrganizerTests(unittest.TestCase):
                 self.assertIsNone(m.evidence(other,NOW))
                 self.assertIsNone(cloud_discovery.reviewed_identity(other,NOW))
 
+    @patch('source_policy.SOCIAL_READS', True)  # Historical grant compatibility.
     def test_account_grant_is_exact_from_snapshot_to_local_projection(self):
         site = 'https://www.facebook.com/'
         first, second = site+'FirstMosque', site+'SecondMosque'

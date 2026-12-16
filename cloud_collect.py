@@ -15,7 +15,7 @@ import http.client
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public, same_organizer_url
+from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -105,9 +105,9 @@ def seeds(now):
 
 def identity_roles(now):
     """Overdue reviews stay required; expiry cannot make coverage look healthier."""
-    from mosque_affiliations import REGISTRY, ORGANIZERS, approved
+    from mosque_affiliations import REGISTRY, ORGANIZERS, approved, website_in_scope
     profiles = [p for p in REGISTRY['mosques'] + ORGANIZERS
-                if p.get('approval_state') == 'approved' and not p.get('_outside_discovery')]
+                if website_in_scope(p) and p.get('approval_state') == 'approved' and not p.get('_outside_discovery')]
     def fresh(value):
         try:
             reviewed = datetime.fromisoformat(value.replace('Z', '+00:00')).replace(tzinfo=timezone.utc)
@@ -310,6 +310,8 @@ def scan(seed, deadline, defer=None):
     from public_sources import _temporary_transport
     rules = {}
     sitemap_urls = []
+    if skip_social(seed):
+        raise ValueError('Website source required')
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
     import official_social as social
     if allowed_host in social.HOSTS:

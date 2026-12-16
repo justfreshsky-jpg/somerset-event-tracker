@@ -336,6 +336,7 @@ class DirectoryTests(unittest.TestCase):
 if __name__ == '__main__':
     unittest.main()
 
+@patch('source_policy.SOCIAL_READS', True)  # Historical lead compatibility.
 class PublicAccountLeads(unittest.TestCase):
     owner='https://www.facebook.com/FixtureMosque'
     site='https://fixture-mosque.org/'

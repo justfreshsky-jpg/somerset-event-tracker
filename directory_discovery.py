@@ -8,6 +8,7 @@ import hashlib
 import io
 from itertools import zip_longest
 import json
+import source_policy
 import math
 import os
 from pathlib import Path
@@ -76,7 +77,7 @@ def website(value):
     try:
         value = d.canonical_url(value)
         host = urlsplit(value).hostname.removeprefix('www.')
-        if d.shared_host(host):
+        if d.shared_host(host) or source_policy.skip_social(value):
             return None
         return value
     except (ValueError, AttributeError):
@@ -288,7 +289,9 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     from cloud_collect import source_gap
     deadline = time.monotonic() + budget
     fetch = fetch or reader(deadline)
-    indexes, east_accounts = [], {}
+    if not source_policy.SOCIAL_READS:
+        social_readers = None
+    indexes, east_accounts = [], {} if social_readers else None
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
         raw = fetch(source['url'])
         rows = parser(raw, now, east_accounts) if parser is east_coast_index else parser(raw, now)
@@ -306,7 +309,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     def enrich(value):
         url = value['directory_url']
         try:
-            listed = []
+            listed = [] if social_readers else None
             candidate = prayers_profile(fetch(url), url, now, listed)
             if listed:
                 accounts[candidate['candidate_id']] = listed
@@ -525,8 +528,7 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
         from website_leads import dbpedia_places, openstreetmap_places, wikidata_places
-        from cloud_discovery import read_social, read_page
-        result = collect(int(sys.argv[3]), now, social_readers=(read_social, read_page), budget=runtime_budget(now, os.environ), supplemental=wikidata_places, public_indexes=True,
+        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places, public_indexes=True,
                          extra_sources=[('openstreetmap', openstreetmap_places), ('dbpedia', dbpedia_places)])
         Path(sys.argv[2]).write_text(encoded(result))
         return

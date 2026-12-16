@@ -45,7 +45,9 @@ class AccountTests(unittest.TestCase):
         self.profile = PROFILE.copy()
         self.registry = {'mosques': [self.profile]}
         self.pages = {OWNER: account_page(), POST: post_page()}
+        # Exercise the historical grant contract with synthetic data only.
         stack = ExitStack()
+        stack.enter_context(patch('source_policy.SOCIAL_READS', True))
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(affiliations, 'REGISTRY', self.registry))
         stack.enter_context(patch.object(affiliations, 'ORGANIZERS', []))

@@ -4,7 +4,7 @@ import hashlib
 import io
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import zipfile
 
 import directory_discovery as directory
@@ -21,6 +21,7 @@ SOCIAL = (f'<link rel="canonical" href="{OWNER}/"><meta property="og:title" cont
           '<meta property="og:description" content="12 East Main Street, Edison, NJ 08817">')
 
 
+@patch('source_policy.SOCIAL_READS', True)  # Historical lead compatibility.
 class SocialLeads(unittest.TestCase):
     def collect(self, *, pc=None, east=None, body=SOCIAL, read=None, site=None):
         profile = dict(id=84000001, country='United States', hidden=False, kind='mosque', name='Example Mosque',

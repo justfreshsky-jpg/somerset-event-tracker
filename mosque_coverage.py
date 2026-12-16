@@ -5,9 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from urllib.parse import urljoin, urlsplit
 from central_mosques import MOSQUES
+from source_policy import skip_social
 
-SOCIAL_HOSTS = {'facebook.com','www.facebook.com','instagram.com','www.instagram.com',
-                'youtube.com','www.youtube.com','youtu.be','twitter.com','www.twitter.com','x.com'}
 DIRECTORIES = {'www.zabihah.com','prayersconnect.com','www.noormap.com','www.masjidway.com','themasjidapp.org'}
 
 
@@ -31,11 +30,11 @@ def shared_mosque_reader(roster, read):
 def inspect(url, read):
     from public_sources import plain
     from refresh import failure_details
+    if skip_social(url):
+        return {'url':url, 'status':'outside_scope'}
     try:
         body = read(url)
         text = plain(body)
-        social = urlsplit(url).hostname in SOCIAL_HOSTS
-        gated = social and bool(re.search(r'log in|login|sign in|sign up|temporarily blocked', text, re.I))
         feed_links=[]
         if body.lstrip().startswith(('<?xml','<rss','<feed')):
             root=ElementTree.fromstring(body)
@@ -44,11 +43,10 @@ def inspect(url, read):
                         if u.startswith(('https://','/'))})
         links = [u for u in links if urlsplit(u).scheme == 'https' and not urlsplit(u).username
                  and not urlsplit(u).query and not urlsplit(u).fragment
-                 and (urlsplit(u).hostname == urlsplit(url).hostname or urlsplit(u).hostname in SOCIAL_HOSTS)]
-        return {'url':url, 'status':'limited_social_access' if gated else 'script_or_empty_page' if len(text) < 160 else 'readable_page',
+                 and urlsplit(u).hostname == urlsplit(url).hostname]
+        return {'url':url, 'status':'script_or_empty_page' if len(text) < 160 else 'readable_page',
                 'event_coverage':'not_established_by_page_access',
-                'discovered_links':[u for u in links if urlsplit(u).hostname in SOCIAL_HOSTS or
-                                    u in feed_links or re.search(r'event|calendar|program|activit|announcement', u,re.I)][:40]}
+                'discovered_links':[u for u in links if u in feed_links or re.search(r'event|calendar|program|activit|announcement', u,re.I)][:40]}
     except Exception as error:
         return {'url':url, 'status':'unavailable', 'reason':failure_details(error)}
 
@@ -59,9 +57,9 @@ def review(now, read):
     from mosque_affiliations import approved_roster
     for m in approved_roster(MOSQUES, now):
         website = m.get('official_url', m['url'])
-        pages = list(dict.fromkeys([website, *m.get('audit_pages',[]),
-                    *m.get('extra_pages',[]), *(r['url'] for r in m.get('program_rules',[])),
-                    *m.get('public_social_urls',[])]))
+        declared = [website, *m.get('audit_pages',[]), *m.get('extra_pages',[]),
+                    *(r['url'] for r in m.get('program_rules',[]))]
+        pages = list(dict.fromkeys(u for u in declared if not skip_social(u)))
         groups.append((m,website,pages)); urls.update(pages)
     # Avoid concurrent requests (including robots reads) to the same organizer.
     by_host = {}

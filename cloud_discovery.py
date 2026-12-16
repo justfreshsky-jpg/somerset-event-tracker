@@ -16,7 +16,7 @@ from functools import lru_cache, partial
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public, same_organizer_url
+from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -113,6 +113,8 @@ def clean_url(value):
 
 
 def public_host(url):
+    if skip_social(url):
+        raise ValueError('Website source required')
     host = urlsplit(url).hostname
     addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
@@ -198,6 +200,8 @@ def read_page(url):
     # The transport still rejects redirects outside this explicit checked loop.
     seen = set()
     for _ in range(4):
+        if skip_social(url):
+            raise ValueError('Website source required')
         if url in seen:
             raise ValueError('Organizer redirect loop')
         seen.add(url)
@@ -214,7 +218,7 @@ def read_page(url):
 def read_social(url, *, verification=False):
     # Account and permalink scoped reads may never follow a redirect to a
     # different profile or to a generic login page.
-    if not social.parts(url)[0]:
+    if skip_social(url) or not social.parts(url)[0]:
         raise ValueError('Unexpected social platform')
     for hop in range(2):
         origin = 'https://' + urlsplit(url).netloc
@@ -414,7 +418,7 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
         raise ValueError('Unexpected structured candidate')
     source, url = clean_url(item['source_url']), clean_url(item['url'])
-    if not same_organizer_url(source, url):
+    if skip_social(source) or skip_social(url) or not same_organizer_url(source, url):
         raise ValueError('Unexpected organizer redirect')
     if urlsplit(source).hostname.removeprefix('www.') in social.HOSTS:
         profile = reviewed_identity(item, now)
@@ -682,6 +686,9 @@ def linked_identity(profile, home, body, fetch):
 
 def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
+    # Previously cached leads may outlive a source policy change.
+    if any(skip_social(item[k]) for k in d.URL_FIELDS):
+        raise ValueError('Website source required')
     if re.search(r'\b(jummah|jumuah|jumu.ah|friday prayer)\b', item['title'], re.I):
         raise ValueError('Friday schedules use dedicated adapters')
     if item['tz'] not in US_TIMEZONES or (item['kind'] not in {'local', 'regional', 'national', 'online'}):

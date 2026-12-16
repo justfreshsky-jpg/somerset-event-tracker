@@ -20,9 +20,9 @@ class CoverageTests(unittest.TestCase):
   m=dict(M,program_rules=[dict(RULE,pattern='Lesson.*?2026')])
   with patch('central_mosques.MOSQUES',[m]):
    self.assertEqual(fetch_mosque('example',NOW,lambda u:'Example mosque Lesson cancelled Mondays 7 PM 2026'),[])
- def test_social_login_is_not_complete_coverage(self):
-  result=inspect('https://www.facebook.com/example',lambda u:'Log in to Facebook')
-  self.assertEqual(result['status'],'limited_social_access')
+ def test_social_platforms_are_skipped_without_a_request(self):
+  result=inspect('https://www.facebook.com/example',self.fail)
+  self.assertEqual(result['status'],'outside_scope')
  def test_approved_roster_receipts_do_not_make_directory_verified(self):
   m=dict(M,url='https://www.zabihah.com/mosques/example',program_rules=[])
   profile={'id':'example','approval_state':'approved','reviewed_at':'2026-11-30','expires_at':'2027-02-28T00:00:00Z'}

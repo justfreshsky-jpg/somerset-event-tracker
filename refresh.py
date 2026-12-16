@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import discovery
 from organizer_exclusions import excluded
+from source_policy import skip_social
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "site/events.json"
@@ -60,6 +61,8 @@ def public_url(value):
 def normalize(event, source, checked):
     """Whitelist the public schema; reject malformed facts instead of guessing."""
     if excluded(event) or excluded(source):
+        return None
+    if any(skip_social(event.get(key)) for key in discovery.URL_FIELDS) or skip_social(source.get('url')):
         return None
     status = event.get("status", "scheduled")
     if status not in {"scheduled", "cancelled", "postponed", "rescheduled"}:
@@ -304,7 +307,9 @@ def build_catalog(sources, fetcher, catalogs, now):
                     # scan. Only an actual cloud scan can assert a missing lead.
                     if (url in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES
                             or REPORT.get('checked_at') == checked):
-                        retained.append(normalize(row, source, row['checked']))
+                        prior = normalize(row, source, row['checked'])
+                        if prior is not None:
+                            retained.append(prior)
                 if retained:
                     events = retained + events
                     if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
