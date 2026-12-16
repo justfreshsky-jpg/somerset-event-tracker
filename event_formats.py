@@ -17,9 +17,9 @@ class Microdata(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs); parent = next((r['object'] for r in reversed(self.stack) if r['object'] is not None), None)
-        obj = None; prop = attrs.get('itemprop', '').split()
+        obj = None; prop = (attrs.get('itemprop') or '').split()
         if 'itemscope' in attrs:
-            kind = attrs.get('itemtype', '').rstrip('/').rsplit('/', 1)[-1]
+            kind = (attrs.get('itemtype') or '').rstrip('/').rsplit('/', 1)[-1]
             obj = {'@type': kind}
             if kind.endswith('Event'):
                 self.events.append(obj)
@@ -49,6 +49,8 @@ class Microdata(HTMLParser):
 def calendar_events(body):
     """Read explicit VEVENT occurrences; unsupported recurrence remains a gap."""
     lines = re.sub(r'\r?\n[ \t]', '', body).splitlines(); rows = []; current = None
+    if any(line.strip().upper() == 'METHOD:CANCEL' for line in lines):
+        return []
     fields_used = {'SUMMARY', 'DTSTART', 'DTEND', 'LOCATION', 'URL', 'DESCRIPTION',
                    'STATUS', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
     alarm = False
@@ -110,7 +112,8 @@ def events(body):
             types = value.get('@type', []); types = [types] if isinstance(types, str) else types
             if isinstance(types, list) and any(isinstance(t, str) and re.sub(r'^https?://schema\.org/', '', t) in EVENT_TYPES for t in types):
                 found.append(value)
-            for key in ('@graph','itemListElement','item','subEvent','mainEntity'): visit(value.get(key))
+            for key in ('@graph','itemListElement','item','subEvent','mainEntity','event','events'):
+                visit(value.get(key))
     for script in JSON_LD.findall(body):
         try: visit(json.loads(script))
         except (ValueError, TypeError): continue
@@ -159,6 +162,9 @@ def _at_venue(event, profile):
     """Resolve a string address only when it explicitly matches the approved venue."""
     from directory_discovery import STATES, state_code
     place = event.get('location')
+    if isinstance(place, list) and len(place) == 1:
+        place = place[0]
+        event = {**event, 'location': place}
     if isinstance(place, str):
         place = {'@type': 'Place', 'address': place}
     if not isinstance(place, dict): return event
@@ -215,19 +221,54 @@ def text_events(body, profile):
     clean = re.sub(r'<(script|style|template)\b[^>]*>.*?</\1>', '', body, flags=re.S|re.I)
     norm = lambda s: ' '.join(re.findall(r'\w+', s.casefold()))
     street = profile['address'].split(',')[0]
-    if not street[:1].isdigit() or not all(norm(v) in norm(text(clean)) for v in (street, profile['city'], profile['state'])): return []
-    headings = list(re.finditer(r'<h([12])\b[^>]*>(.*?)</h\1>', clean, re.S|re.I)); result = []
+    identity = ' ' + norm(text(clean)) + ' '
+    address = (street, profile['city'], profile['state'])
+    if not street[:1].isdigit() or not all(' ' + norm(v) + ' ' in identity for v in address):
+        return []
+    # Site-wide navigation and legal/footer dates do not describe a program.
+    clean = re.sub(r'<(nav|footer|aside)\b[^>]*>.*?</\1>', '', clean, flags=re.S | re.I)
+    headings = list(re.finditer(r'<h([1-6])\b[^>]*>(.*?)</h\1>', clean, re.S | re.I))
+    result = []
     for index, heading in enumerate(headings):
         title = text(heading[2])
-        if not 5 <= len(title) <= 160 or not re.search(r'\b(program|conference|workshop|lecture|family night|iftar|fundraiser|festival|gathering)\b',title,re.I): continue
-        section = text(clean[heading.end():headings[index+1].start() if index+1<len(headings) else heading.end()+6000])
-        if len(section)>4000 or re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b',section,re.I): continue
-        if not re.search(r'\b(?:(?:at|in) the (?:masjid|mosque)|the (?:masjid|mosque) will be holding)\b',section,re.I): continue
-        dates = list(dict.fromkeys(re.findall(r'\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+20\d{2}\b',section,re.I)))
-        if len(dates)!=1: continue
-        try: day=datetime.strptime(dates[0].replace(',',''),'%B %d %Y').date().isoformat()
-        except ValueError: continue
+        if not 5 <= len(title) <= 160 or not re.search(
+                r'\b(program|conference|workshop|lecture|family night|iftar|fundraiser|festival|gathering|'
+                r'halaqa[h]?|seminar|youth night|open house|community dinner|eid celebration)\b', title, re.I):
+            continue
+        end = headings[index + 1].start() if index + 1 < len(headings) else len(clean)
+        section = text(re.split(r'</(?:article|section|li)\s*>', clean[heading.end():end], 1, flags=re.I)[0])
+        if len(section) > 4000 or re.search(
+                r'\b(cancelled|canceled|postponed|rescheduled|moved|offsite|every|weekly|monthly|'
+                r'deadline|register by|save the date|online only)\b', title + ' ' + section, re.I):
+            continue
+        if not re.search(r'\b(?:(?:at|in) the (?:masjid|mosque)|the (?:masjid|mosque) will be holding)\b', section, re.I):
+            continue
+        day = announcement_day(title + ' ' + section)
+        if not day:
+            continue
         result.append({'@type':'Event','name':title,'startDate':day,'endDate':day,'description':section,
                        'location':{'@type':'Place','address':{'streetAddress':street,'addressLocality':profile['city'],'addressRegion':profile['state'],'addressCountry':'US'}},
                        'eventStatus':'https://schema.org/EventScheduled'})
     return result
+
+
+def announcement_day(section):
+    """Require one complete, visible date with an unambiguous year."""
+    months = (r'January|February|March|April|May|June|July|August|September|October|November|December|'
+              r'Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec')
+    starts = list(re.finditer(r'\b(' + months + r')\.?\s+(\d{1,2})\b', section, re.I))
+    if len(starts) != 1 or re.search(r'\d{1,4}[-/]\d{1,2}[-/]\d{1,4}', section):
+        return None
+    start = starts[0]
+    year = re.match(r',?\s+(20\d{2})\b(?!\s*(?:[-–—]|to\b)\s*\d)', section[start.end():], re.I)
+    if not year:
+        return None
+    try:
+        day = datetime.strptime(f'{start[1][:3]} {start[2]} {year[1]}', '%b %d %Y')
+    except ValueError:
+        return None
+    weekday = re.search(r'\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s*$',
+                        section[:start.start()], re.I)
+    if weekday and weekday[1].lower() != day.strftime('%A').lower():
+        return None
+    return day.date().isoformat()

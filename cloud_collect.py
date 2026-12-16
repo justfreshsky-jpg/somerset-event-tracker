@@ -15,7 +15,7 @@ import http.client
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public
+from source_policy import robots_policy, decode_public, same_organizer_url
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -133,6 +133,7 @@ class Links(HTMLParser):
         super().__init__()
         self.urls = []
         self.calendar_apis = []
+        self.calendars = set()
         self.feeds = []
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
@@ -140,33 +141,59 @@ class Links(HTMLParser):
                 and (values.get('type') or '').lower().split(';')[0] in ('application/atom+xml','application/rss+xml')
                 and values.get('href')):
             self.feeds.append(values['href'])
-        if (tag == 'a' or tag == 'link' and values.get('type') == 'text/calendar') and values.get('href'):
-            self.urls.append(values['href'])
+        if tag in ('a', 'link') and values.get('href'):
+            calendar = (values.get('type') or '').split(';')[0].strip().lower() == 'text/calendar'
+            if calendar:
+                self.calendars.add(values['href'])
+            if tag == 'a' or calendar:
+                self.urls.append(values['href'])
         if (tag == 'link' and 'alternate' in (values.get('rel') or '').split()
                 and (values.get('href') or '').endswith('/wp-json/tribe/events/v1/')):
             self.calendar_apis.append(values['href'])
 
 
+def calendar_feed(url):
+    return bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', url, re.I))
+
+
+def calendar_index(url):
+    return bool(re.search(r'/(?:events?|calendar|events?-calendar|ourevents|upcoming-events|all-events|programs)'
+                          r'(?:/(?:list|month|day))?/?$', urlsplit(url).path, re.I))
+
+
+def detail_link(url):
+    return bool(re.search(r'/(?:events?|programs?|announcements?|workshops?|lectures?|classes|halaqas?)/[^/]+',
+                          urlsplit(url).path, re.I))
+
+
 def event_links(body, source):
     parser = Links()
     parser.feed(body)
-    result = []
+    result = {}
     for path in parser.urls:
         try:
             linked = urljoin(source, path)
-            # Older same-site menus may still publish HTTP links. Only try the
-            # HTTPS equivalent; scan() still checks robots and every redirect.
+            # Follow only a published, same-organizer HTTPS location.
             if (urlsplit(source).scheme == 'https' and urlsplit(linked).scheme == 'http'
                     and urlsplit(linked).netloc == urlsplit(source).netloc):
                 linked = 'https:' + linked[len('http:'):]
             url = d.canonical_url(linked)
-            if (urlsplit(url).hostname == urlsplit(source).hostname
-                    and re.search(r'event|calendar|program|announcement|conference|convention|\.ics(?:$|\?)|ical=', urlsplit(url).path+'?'+urlsplit(url).query, re.I)
-                    and not re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', urlsplit(url).path, re.I)):
-                result.append(url)
+            parts = urlsplit(url)
+            if not same_organizer_url(source, url) or re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', parts.path, re.I):
+                continue
+            if path in parser.calendars or calendar_feed(url):
+                result[url] = 0
+            elif calendar_index(url):
+                result[url] = 1
+            elif detail_link(url):
+                result[url] = 2
+            elif re.search(r'event|calendar|program|announcement|conference|convention|'
+                           r'/(?:workshops?|lectures?|classes|halaqas?)(?:[?]|/)', parts.path + '?' + parts.query, re.I):
+                result[url] = 3
         except ValueError:
             continue
-    return sorted(dict.fromkeys(result), key=lambda u: (not bool(re.search(r'\.ics(?:$|\?)|[?&]ical=',u)), not bool(re.search(r'/events?/[^/?]+',urlsplit(u).path))))[:40]
+    # Rank before truncation so a long menu cannot hide its own index.
+    return sorted(result, key=result.get)[:40]
 
 
 def calendar_sitemap_links(body, source):
@@ -189,7 +216,6 @@ def calendar_sitemap_links(body, source):
 
 def announcement_urls(parser, source, get, sitemaps):
     """An advertised feed supplies URLs only. Keep a healthy homepage on failure."""
-    from source_policy import same_organizer_url
     import xml.etree.ElementTree as ET
     for href in parser.feeds[:3]:
         try:
@@ -247,7 +273,6 @@ def readable_page(body):
 def published_calendar_urls(root, source, get):
     """Read one explicitly linked calendar API, without guessing routes or paging."""
     from urllib.parse import parse_qs
-    from source_policy import same_organizer_url
     metadata = json.loads(get(root)[0])
     route = metadata.get('routes', {}).get('/tribe/events/v1/events', {})
     links = route.get('_links', {}).get('self', [])
@@ -283,7 +308,6 @@ def scan(seed, deadline, defer=None):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport
-    from source_policy import same_organizer_url
     rules = {}
     sitemap_urls = []
     allowed_host = urlsplit(seed).hostname.removeprefix('www.')
@@ -410,7 +434,7 @@ def scan(seed, deadline, defer=None):
     parser = Links()
     parser.feed(body)
     apis = [u for u in parser.calendar_apis if same_organizer_url(actual, u)]
-    if apis and links and all(re.search(r'\.ics(?:$|\?)|[?&]ical=', u) for u in links):
+    if apis and links and all(calendar_feed(u) for u in links):
         urls = published_calendar_urls(apis[0], actual, get)
         return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
@@ -418,9 +442,7 @@ def scan(seed, deadline, defer=None):
     final = actual
     if links:
         def priority(u):
-            feed = bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', u))
-            index = bool(re.search(r'/(?:events?|calendar|event-calendar|events-calendar|ourevents|upcoming-events|programs)(?:/(?:list|month|day))?/?$', urlsplit(u).path))
-            return 0 if index and not feed else 1 if feed else 2
+            return 0 if calendar_index(u) and not calendar_feed(u) else 1 if calendar_feed(u) else 2
         alternatives = sorted((u for u in links if d.canonical_url(u) != d.canonical_url(actual)), key=priority)
         failed = set()
         # Try up to four already published official links. Old menu entries can
@@ -433,7 +455,10 @@ def scan(seed, deadline, defer=None):
                 page, final = get(second)
                 if not readable_page(page) and 'BEGIN:VCALENDAR' not in page[:1000]:
                     raise ValueError('Unreadable source')
-                candidates = [final] + event_links(page, final) + candidates
+                # A calendar can itself be the approved seed. Keep its other
+                # announcements even when the first detail page has no links.
+                siblings = [u for u in alternatives if u != second and (detail_link(u) or calendar_feed(u))]
+                candidates = [final] + event_links(page, final) + siblings + candidates
                 break
             except (HTTPError, ValueError) as error:
                 if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source'):
@@ -459,16 +484,18 @@ def scan(seed, deadline, defer=None):
     unique = {}
     for u in candidates: unique.setdefault(d.canonical_url(u), u)
     urls = list(unique.values())
-    urls.sort(key=lambda u: (0 if re.search(r'\.ics(?:$|\?)|[?&]ical=',u) else 1 if d.canonical_url(u)==d.canonical_url(actual) else 2 if re.search(r'/events?/[^/?]+',urlsplit(u).path) else 3))
+    # Reserve the reviewed seed and verified alternate before adding detail leads.
+    urls.sort(key=lambda u: (0 if d.canonical_url(u) == d.canonical_url(actual) else
+                             1 if u == final else 2 if calendar_feed(u) else 3 if detail_link(u) else 4))
     rows = [{'source_url': actual, 'url': u} for u in urls if same_organizer_url(actual, u)]
     if defer is not None and links:
-        # Keep the verified index even when a calendar export and a detail
-        # page have filled the primary slots. Only forward organizer links.
-        extra = [item for item in rows[3:] if item['url'] == final or
-                 re.search(r'/(?:events?|programs?|announcements?)/[^/]+', urlsplit(item['url']).path, re.I)]
-        extra.sort(key=lambda item: item['url'] != final)
+        # Optional detail links share the existing global budget.
+        extra = [item for item in rows[3:] if detail_link(item['url']) or calendar_feed(item['url'])]
         if extra:
-            defer(lambda: extra[:2])
+            # Rotate deeper details too, not just the hosts sharing the
+            # optional budget. No extra requests in the primary scan.
+            start = (datetime.now(EASTERN).date().toordinal() * 2) % len(extra)
+            defer(lambda: (extra[start:] + extra[:start])[:2])
     return rows[:3]
 
 
@@ -601,7 +628,7 @@ def validate_result(result):
             raise ValueError('Unexpected discovery fields')
         for url in candidate.values():
             d.validate_public_url(url)
-        if urlsplit(candidate['source_url']).hostname != urlsplit(candidate['url']).hostname:
+        if not same_organizer_url(candidate['source_url'], candidate['url']):
             raise ValueError('Mismatched candidate organizer')
     return result
 

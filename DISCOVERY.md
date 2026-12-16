@@ -1,6 +1,6 @@
 # Deterministic event and source discovery
 
-The existing GitHub workflow owns discovery at 02:00 America/New_York. On
+The existing Workspace clock dispatches GitHub discovery at 02:00 America/New_York. On
 spring-forward day its intended start is 03:00. Native run provenance and the real cloud schedule require
 separate deployment verification; a fixture or manual preview is not evidence.
 Keep a single active discovery owner and preserve the existing public-only intake.
@@ -128,7 +128,32 @@ An attempted site can be unreadable. Keep individual failures in the receipt,
 retain existing expiry rules, and rebuild tomorrow's seed list from all current
 approvals. After the primary pass, an advertised RSS/Atom feed or a declared
 sitemap can supply additional same-organizer URLs within the existing time and
-three-candidate limit. Only the ordinary verifier can accept event facts.
+three-primary-candidate limit. Up to two more announcement links per source
+share the existing 256-link daily reserve after the primary pass. The publisher
+checks each lead before accepting event facts.
+
+### Counting national coverage
+
+Keep the approved organizer count, observed sites, pages yielding candidates,
+and published listings separate. A readable homepage may yield no dated program.
+The collector preserves the approved calendar and its first readable linked
+page, then considers sibling announcements even when the seed is itself the
+calendar. Additional details rotate within the existing request limits. A www
+alias must still pass organizer, tenant, HTTPS, network and robots checks.
+
+The publisher verifies explicit calendar occurrences independently. A shared
+feed can carry several different programs on the same day. A conflicting
+status for the same program or a calendar-wide cancellation still blocks it.
+A missing venue point prevents radius matching but does not discard a verified
+state listing.
+
+In the main feed, the original coverage fields and discovery.published refer
+to the compatibility projection. coverage.nationwide counts the combined
+catalog before splitting, including each dated listing once. Its program and
+mosque counts are separate. discovery.accepted counts verified observations
+before deduplication. discovery.page_outcomes distinguishes lead pages with
+candidates, pages without any, rejected pages and unavailable pages. Discovery
+diagnostics remain in data and monitoring, outside visitor cards.
 
 The existing directory stage checks the [Chicago council](https://www.ciogc.org/members-2/)
 and [New York network](https://www.shuranewyork.org/member-network/) under their

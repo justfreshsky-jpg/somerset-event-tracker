@@ -176,7 +176,9 @@ class CloudTests(ReviewedFixtures, unittest.TestCase):
             rows = c.load(NOW)
         self.assertEqual([row['title'] for row in rows], ['first', 'last'])
         self.assertEqual(c.UNAVAILABLE_URLS, {'https://example.org/blocked'})
-        self.assertEqual(c.REPORT['reasons'], {'invalid_candidate': 1})
+        self.assertEqual(c.REPORT['reasons'], {'source_unavailable': 1})
+        self.assertEqual(c.REPORT['page_outcomes'], {'with_candidates': 2, 'unavailable': 1})
+        self.assertEqual(c.REPORT['expansion_errors'], 1)
 
     def test_load_retries_rotated_candidates_and_reports_fixed_reasons(self):
         import discovery_state as state
