@@ -44,6 +44,19 @@ class ReviewedFixtures:
 
 
 class CloudTests(ReviewedFixtures, unittest.TestCase):
+    def test_reviewed_spellings_require_exact_postal_location(self):
+        from cloud_discovery import organizer_named
+        profile = dict(name='Masjid Al Noor', official_host='fixture.org', _directory_profile=True,
+                       city='Edison', state='NJ', address='12345 Example Road, Edison, NJ 08817, US')
+        text = 'Masjid An Nour 12345 Example Rd Edison NJ 08817'
+        self.assertTrue(organizer_named(profile, text))
+        self.assertFalse(organizer_named(profile, text.replace('08817','08816')))
+        self.assertFalse(organizer_named(profile, text.replace('An Nour','Salam')))
+        self.assertFalse(organizer_named(dict(profile,_directory_profile=False), text))
+        other = dict(profile, name='Example Community Mosque - ECMN', official_host='ecmn.org')
+        self.assertTrue(organizer_named(other,text.replace('Masjid An Nour','ECMN')))
+
+
     def test_verifier_never_follows_an_unchecked_organizer_redirect(self):
         from urllib.request import Request
         handler = c.SafeRedirect()

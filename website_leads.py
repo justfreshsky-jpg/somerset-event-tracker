@@ -16,12 +16,15 @@ from urllib.request import build_opener, Request
 from source_policy import RejectRedirect
 
 
-QUERY = """SELECT DISTINCT ?item ?name ?point ?site WHERE {
+QUERY = """PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT DISTINCT ?item ?name ?point ?site WHERE {
   ?item wdt:P31/wdt:P279* wd:Q32815; wdt:P17 wd:Q30; wdt:P625 ?point;
         wdt:P856 ?site; rdfs:label ?name.
   FILTER(LANG(?name) = "en")
 } LIMIT 4001"""
-QUERY_URL = 'https://query.wikidata.org/sparql?' + urlencode({'query': QUERY, 'format': 'json'})
+QUERY_URL = 'https://qlever.dev/api/wikidata?' + urlencode({'query': QUERY})
 ROAD = {'street': 'st', 'road': 'rd', 'avenue': 'ave', 'boulevard': 'blvd', 'drive': 'dr',
         'lane': 'ln', 'court': 'ct', 'highway': 'hwy', 'parkway': 'pkwy', 'terrace': 'ter',
         'north': 'n', 'south': 's', 'east': 'e', 'west': 'w'}
@@ -59,6 +62,22 @@ def street(value):
     if len(tokens) < 2 or not re.fullmatch(r'\d+[a-z]?(?:-\d+)?', tokens[0]):
         return ''
     return ' '.join(ROAD.get(t, t) for t in tokens)
+
+
+def lead_street(value):
+    """Normalize postal variants only for directory leads, retaining all street tokens."""
+    parts = street(value).split()
+    if len(parts) < 3:
+        return ' '.join(parts)
+    directions = {'northeast': 'ne', 'northwest': 'nw', 'southeast': 'se', 'southwest': 'sw'}
+    suffixes = {'circle': 'cir', 'crescent': 'cres', 'expressway': 'expy', 'place': 'pl',
+                'plaza': 'plz', 'square': 'sq', 'trail': 'trl', 'turnpike': 'tpke'}
+    for i in (1, -1):
+        parts[i] = directions.get(parts[i], parts[i])
+    suffix = -2 if parts[-1] in {'n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'} else -1
+    if len(parts) + suffix >= 2:
+        parts[suffix] = suffixes.get(parts[suffix], parts[suffix])
+    return ' '.join(parts)
 
 
 def social_references(candidates, places):
@@ -125,7 +144,7 @@ def social_identity(owner, body, candidate, reference):
 OSM_QUERY = """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
-SELECT DISTINCT ?item ?name ?point ?site ?number ?street WHERE {
+SELECT DISTINCT ?item ?name ?english ?point ?site ?number ?street WHERE {
   ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
         (k:website|k:url|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site;
         geo:hasGeometry/geo:asWKT ?shape .
@@ -134,6 +153,7 @@ SELECT DISTINCT ?item ?name ?point ?site ?number ?street WHERE {
          geof:longitude(?point) >= -180 && geof:longitude(?point) <= -64)
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:housenumber> ?number;
                    <https://www.openstreetmap.org/wiki/Key:addr:street> ?street }
+  OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:name:en> ?english }
 } LIMIT 4001"""
 DBPEDIA_QUERY = """PREFIX dbo: <http://dbpedia.org/ontology/>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -180,16 +200,32 @@ def bindings(url, agent):
     return records
 
 
+def index_point(value):
+    """Read public index WKT in longitude/latitude order only."""
+    match = re.fullmatch(
+        r'(?:<http://www\.opengis\.net/def/crs/OGC/1\.3/CRS84>\s+)?'
+        r'POINT\s*\(\s*(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s*\)', value.strip(), re.I)
+    if match:
+        lon, lat = map(float, match.groups())
+        if 17 <= lat <= 72 and -180 <= lon <= -64:
+            return [lat, lon]
+
+
 def openstreetmap_places(agent):
     places = []
     for record in bindings(OSM_URL, agent):
         ref = record['item']['value']
-        point = re.fullmatch(r'POINT\(([-\d.]+) ([-\d.]+)\)', record['point']['value'], re.I)
+        point = index_point(record['point']['value'])
         if point and re.fullmatch(r'https://www\.openstreetmap\.org/(node|way|relation)/[1-9]\d*', ref):
             number = record.get('number', {}).get('value', '')
             street_name = record.get('street', {}).get('value', '')
-            places.append(dict(directory_url=ref, name=record['name']['value'], official_url=record['site']['value'],
-                               coords=[float(point[2]), float(point[1])], address=f'{number} {street_name}'.strip()))
+            names = {record['name']['value']}
+            english = record.get('english', {}).get('value', '')
+            if len(english) <= 160 and len(name_key(english).split()) >= 2:
+                names.add(english)
+            for name in sorted(names):
+                places.append(dict(directory_url=ref, name=name, official_url=record['site']['value'],
+                                   coords=point, address=f'{number} {street_name}'.strip()))
     return places
 
 
@@ -209,17 +245,28 @@ def wikidata_places(agent):
     places = []
     for record in records:
         item, name, point, site = (record[key]['value'] for key in ('item', 'name', 'point', 'site'))
-        entity = re.fullmatch(r'https?://www\.wikidata\.org/entity/(Q[1-9]\d*)', item)
-        coords = re.fullmatch(r'Point\(([-\d.]+) ([-\d.]+)\)', point)
+        entity = re.fullmatch(r'https?://www\.wikidata\.org/entity/(Q[1-9][0-9]{0,18})', item)
+        coords = index_point(point)
         if entity and coords:
-            places.append({'name': name, 'coords': [float(coords[2]), float(coords[1])],
+            places.append({'name': name, 'coords': coords,
                            'official_url': site, 'directory_url': 'https://www.wikidata.org/wiki/' + entity[1]})
     return places
 
 
-def website_leads(candidates, places):
+def lead_url(value):
     from directory_discovery import website
+    url = website(value)
+    if not url or urlsplit(url).query:
+        return None
+    host = urlsplit(url).hostname
+    if host.endswith('.') or any(host == domain or host.endswith('.' + domain) for domain in
+            ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org',
+             'dbpedia.org', 'qlever.dev', 'ciogc.org', 'shuranewyork.org', 'overturemaps.org', 'mawaqit.net')):
+        return None
+    return url
 
+
+def website_leads(candidates, places):
     by_candidate = defaultdict(list)
     by_cell = defaultdict(list)
     for place in places:
@@ -236,12 +283,12 @@ def website_leads(candidates, places):
             continue
         lat, lon = point
         cell_y, cell_x = (math.floor(v * 50) for v in point)
-        name, address = name_key(candidate['name']), street(candidate['address'])
+        name, address = name_key(candidate['name']), lead_street(candidate['address'])
         aliases = identity_names(candidate['name'])
         matches = {}
         for member in by_candidate.get(candidate['candidate_id'], []):
-            url = website(member.get('official_url'))
-            if candidate['state']=='IL' and name == name_key(member['name']) and url and not urlsplit(url).query:
+            url = lead_url(member.get('official_url'))
+            if candidate['state']=='IL' and name == name_key(member['name']) and url:
                 matches[(urlsplit(url).hostname.removeprefix('www.'),urlsplit(url).path)] = (url,member['directory_url'])
         for dy in (-1, 0, 1):
             for dx in (-1, 0, 1):
@@ -252,7 +299,7 @@ def website_leads(candidates, places):
                     metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
                     if metres > 350 or place.get('state') and place['state'] != candidate['state']:
                         continue
-                    other = street(place.get('address'))
+                    other = lead_street(place.get('address'))
                     if address and other and address != other:
                         continue
                     exact_street = bool(address and address == other)
@@ -261,13 +308,10 @@ def website_leads(candidates, places):
                     # require BOTH independent signals, never proximity alone.
                     if not (exact_street and same_name or metres <= 120 and (same_name or exact_street)):
                         continue
-                    url = website(place.get('official_url'))
-                    if not url or urlsplit(url).query:
+                    url = lead_url(place.get('official_url'))
+                    if not url:
                         continue
                     host = urlsplit(url).hostname.removeprefix('www.')
-                    if any(host == domain or host.endswith('.' + domain) for domain in
-                           ('wikidata.org', 'wikipedia.org', 'eastcoastmuslim.com', 'openstreetmap.org', 'dbpedia.org', 'qlever.dev', 'ciogc.org', 'shuranewyork.org', 'overturemaps.org')):
-                        continue
                     alias = (host, urlsplit(url).path)
                     matches.setdefault(alias, (url, place['directory_url']))
         if len(matches) == 1:

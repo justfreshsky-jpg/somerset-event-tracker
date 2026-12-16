@@ -654,13 +654,25 @@ def organizer_named(profile, body):
         host = profile.get('official_host', '').split('.')[0]
         address = profile.get('address', '')
         zip_match = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address)
-        if (host and zip_match and street(address) and profile.get('city') and profile.get('state')
-                and host.upper() in re.findall(r'\(([A-Z]{4,10})\)', profile['name'])
-                and ' ' + host + ' ' in text):
+        if zip_match and street(address) and profile.get('city') and profile.get('state'):
             from event_formats import address_key
             postal = ' '.join((address.split(',')[0], profile['city'], profile['state'], zip_match[1]))
             if ' ' + address_key(postal) + ' ' in ' ' + address_key(body) + ' ':
-                return True
+                declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
+                if host and host.upper() in declared and ' ' + host + ' ' in text:
+                    return True
+                # Spelling equivalences are confined to this already-approved
+                # host and independently printed complete postal address.
+                def spelling(value):
+                    value = re.sub(r'\b(?:noor|nour)\b', 'nur', value)
+                    value = re.sub(r'\b(?:tawheed|tauheed)\b', 'tawhid', value)
+                    value = re.sub(r'\b(?:rahmaan|rehman)\b', 'rahman', value)
+                    value = re.sub(r'\bhudaa\b', 'huda', value)
+                    value = re.sub(r'\b(?:al|an|ar) (nur|rahman|huda|tawhid)\b', r'al \1', value)
+                    return re.sub(r'\bislamic cntr\b', 'islamic center', value)
+                observed = spelling(text)
+                if any(len(n) >= 8 and ' ' in n and ' ' + spelling(normalize(n)) + ' ' in observed for n in names):
+                    return True
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
 
 

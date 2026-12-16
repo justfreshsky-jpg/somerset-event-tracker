@@ -153,3 +153,20 @@ matches also require corroboration from the US Census Geocoder. Census
 interpolations never supply a final point. Missing or conflicting evidence
 leaves the listing outside radius results. Distance uses the event venue.
 The browser never calls the geocoder. Coverage is limited to readable sources.
+
+## Additional website matching and national capacity
+
+Unresolved profiles participate in the same daily lookup. The three open datasets
+share the published QLever endpoint and one robots check. The job skips denied
+paths and spaces queries. It never sends a venue, search string or user location.
+Directory leads may also use the English OpenStreetMap name, a council's labeled
+website link or a normalized postal abbreviation. Conflicts still block a lead.
+Rotating open-map groups use a stride coprime to the group count, so a short run
+cannot permanently favor the same first group.
+
+Already reviewed website identities can use limited spelling and declared
+acronym variants only alongside the full postal address. Event evidence,
+eligibility grants, expiry, cancellations and the local feed stay separate.
+The 2,001-site test exercises daily seed selection and three synthetic leads per
+site. Another test checks state output and preservation on overflow. These are
+capacity checks. Actual successful reads, approvals and dated events are distinct.

@@ -524,12 +524,42 @@ def runtime_budget(now, env):
     return max(0, min(BUDGET, int((stop.astimezone(timezone.utc)-now).total_seconds())-15))
 
 
+def permitted_indexes():
+    """One shared policy lookup, then only the three fixed public bulk queries."""
+    from cloud_discovery import read_robots
+    from website_leads import (QUERY_URL, OSM_URL, DBPEDIA_URL,
+                               wikidata_places, openstreetmap_places, dbpedia_places)
+    checked, policy, last = False, None, 0.0
+
+    def guarded(url, lookup):
+        def fetch(agent):
+            nonlocal checked, policy, last
+            if not checked:
+                checked = True
+                policy = read_robots('https://qlever.dev/robots.txt')
+            if policy is None or not policy.can_fetch(agent, url):
+                raise ValueError('Optional index access unavailable')
+            rate = policy.request_rate(agent)
+            delay = max(2, policy.crawl_delay(agent) or 0,
+                        rate.seconds / rate.requests if rate else 0)
+            if delay > 5:
+                raise ValueError('Optional index spacing exceeds budget')
+            if last and (wait := last + delay - time.monotonic()) > 0:
+                time.sleep(wait)
+            last = time.monotonic()
+            return lookup(agent)
+        return fetch
+    return guarded(QUERY_URL, wikidata_places), [
+        ('openstreetmap', guarded(OSM_URL, openstreetmap_places)),
+        ('dbpedia', guarded(DBPEDIA_URL, dbpedia_places))]
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
-        from website_leads import dbpedia_places, openstreetmap_places, wikidata_places
-        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=wikidata_places, public_indexes=True,
-                         extra_sources=[('openstreetmap', openstreetmap_places), ('dbpedia', dbpedia_places)])
+        primary, extra = permitted_indexes()
+        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=primary, public_indexes=True,
+                         extra_sources=extra)
         Path(sys.argv[2]).write_text(encoded(result))
         return
     from cloud_collect import eligible_day, proof

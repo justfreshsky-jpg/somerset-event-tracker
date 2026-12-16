@@ -31,6 +31,24 @@ RESULT = {'batch': BATCH, 'coverage': {'required': 25, 'successful': 25}}
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_whole_approved_inventory_above_target_gets_one_daily_scan_per_site(self):
+        profiles = [dict(id=f'fixture-{i}', approval_state='approved', _directory_profile=True,
+                         official_host=f'fixture-{i}.org', source_urls=[f'https://fixture-{i}.org/'],
+                         reviewed_at='2026-11-30', expires_at='2027-02-28T00:00:00Z')
+                    for i in range(2001)]
+        called = []
+        def scan(url, deadline):
+            called.append(url)
+            return [dict(source_url=url, url=url+str(i)) for i in range(3)]
+        with patch('mosque_affiliations.REGISTRY', {'mosques':profiles}), patch('mosque_affiliations.ORGANIZERS', []):
+            urls = c.seeds(NOW)
+            result = c.collect(urls, scan)
+            self.assertCountEqual(called, [profile['source_urls'][0] for profile in profiles])
+            self.assertEqual(len(result['batch']['candidates']), 6003)
+            self.assertEqual(result['coverage'], {'required':2001, 'successful':2001})
+            self.assertEqual(c.include_identity_roles(result, NOW)['coverage'], {'required':4002, 'successful':4002})
+
+
     def manual_fixture(self):
         env = dict(ENV, GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='')
         run = dict(RUN, id=322, event='workflow_dispatch', created_at='2026-12-02T14:00:00Z',
