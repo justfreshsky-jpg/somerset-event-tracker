@@ -50,6 +50,7 @@ FIELDS = {'organizer', 'source_url', 'identity_url', 'evidence_url', 'url', 'tit
 PART_FIELDS = (FIELDS - set(d.URL_FIELDS)) | {'website_host', 'identity_path', 'event_host', 'event_path'}
 REPORT = {}
 UNAVAILABLE_URLS = set()
+RESOLVED_URLS = set()
 SKIPPED_MOSQUE_SOURCES = set()
 CANCELLED_EVENTS = []
 
@@ -419,6 +420,10 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     if not profile:
         raise ValueError('Official organizer website required')
     body = fetch(url)
+    if not body.strip() or re.search(
+            r'<title[^>]*>\s*(?:access denied|just a moment|attention required|security check|403 forbidden)\b',
+            body, re.I):
+        raise OSError('Unreadable announcement page')
     if social_scan is not None and profile['id'] in social_scan.mosque_ids:
         social_scan.observe(source, url, body, profile)
     return event_records(source, source, url, body, profile)
@@ -789,6 +794,8 @@ def failure_reason(error):
     return {
         'Friday schedules use dedicated adapters': 'dedicated_adapter',
         'Organizer disallows automated access': 'access_blocked',
+        'Unreadable robots policy': 'source_unavailable',
+        'Public response too large': 'source_unavailable',
         'Organizer identity not found': 'identity_unconfirmed',
         'Official website does not link to announcement': 'identity_unconfirmed',
         'Quoted event evidence not found': 'evidence_missing',
@@ -890,6 +897,7 @@ def load(now, social_scan=None):
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
     UNAVAILABLE_URLS.clear()
+    RESOLVED_URLS.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     CANCELLED_EVENTS.clear()
     read.cache_clear()
@@ -918,7 +926,9 @@ def load(now, social_scan=None):
     with ThreadPoolExecutor(max_workers=24) as pool:
         expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
     # map preserves input order even when organizer responses complete out of order.
-    for candidates, rejected, unavailable in expanded:
+    for (item, _), (candidates, rejected, unavailable) in zip(observations, expanded):
+        if not candidates and not rejected and not unavailable and set(item) == {'source_url', 'url'}:
+            RESOLVED_URLS.add(clean_url(item['url']))
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
@@ -956,6 +966,10 @@ def load(now, social_scan=None):
     transient = {'source_unavailable', 'access_blocked'}
     unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
     resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
+    # A reviewed conflict, cancellation, withdrawal or valid empty scan
+    # supersedes older facts. An unreadable page cannot withdraw them.
+    RESOLVED_URLS.update(resolved)
+    RESOLVED_URLS.difference_update(unavailable - resolved)
     UNAVAILABLE_URLS.update((unavailable | initial_unavailable) - resolved)
     remaining = state.record(pending, [reason for _, reason in results], now)
     state.save(remaining)
