@@ -58,6 +58,28 @@ class DiscoveryTests(unittest.TestCase):
         result['batch']['candidates'] = [{'source_url':'https://example.org/', 'url':'https://example.org/events'}]
         return env, run, now, result
 
+    def test_only_transient_transport_gets_one_late_read_before_skips(self):
+        from collections import Counter
+        outcomes = [TimeoutError(), URLError(ConnectionResetError()), HTTPError('', 403, '', {}, None),
+                    HTTPError('', 429, '', {}, None), ssl.SSLError(), ValueError('Unreadable robots policy'),
+                    TimeoutError('Discovery deadline'), None]
+        urls = ['https://site%d.example.org/' % i for i in range(len(outcomes))]
+        calls = Counter()
+        def fetch(url, deadline):
+            calls[url] += 1
+            error = outcomes[urls.index(url)]
+            if error and calls[url] == 1:
+                raise error
+            return [{'source_url': url, 'url': url}]
+        with patch.object(c.time, 'sleep'):
+            result = c.collect(urls, fetch, late_transport=True)
+        self.assertEqual([calls[u] for u in urls], [2,2,1,1,1,1,1,1])
+        self.assertEqual(result['coverage'], {'required':8,'successful':3})
+        self.assertEqual(len(result['batch']['gaps']), 5)
+        calls.clear()
+        c.collect(urls, fetch, budget=10, late_transport=True)
+        self.assertTrue(all(calls[url] == 1 for url in urls))
+
     def test_mark_and_defer_only_individual_approved_mosque_reads(self):
         import mosque_affiliations as m
         from unittest.mock import patch

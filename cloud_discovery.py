@@ -53,6 +53,7 @@ UNAVAILABLE_URLS = set()
 RESOLVED_URLS = set()
 PARTIAL_CALENDARS = {}
 SKIPPED_MOSQUE_SOURCES = set()
+FAILED_SCAN_KEYS = set()
 CANCELLED_EVENTS = []
 
 
@@ -180,9 +181,10 @@ def checked_redirect(source, target):
 
 
 def read_robots(url):
+    from public_sources import guarded_get
     for _ in range(4):
         try:
-            return robots_policy(read(url), url)
+            return robots_policy(guarded_get(url, read), url)
         except OrganizerRedirect as redirect:
             target = checked_redirect(url, redirect.target)
             if urlsplit(target).path != '/robots.txt':
@@ -197,6 +199,7 @@ def read_robots(url):
 
 @lru_cache(maxsize=100)
 def read_page(url):
+    from public_sources import guarded_get
     # Recheck robots for each destination, including www and trailing-slash hops.
     # The transport still rejects redirects outside this explicit checked loop.
     seen = set()
@@ -210,7 +213,7 @@ def read_page(url):
         if not rules.can_fetch(AGENT, url):
             raise ValueError('Organizer disallows automated access')
         try:
-            return read(url)
+            return guarded_get(url, read)
         except OrganizerRedirect as redirect:
             url = checked_redirect(url, redirect.target)
     raise ValueError('Too many organizer redirects')
@@ -387,7 +390,9 @@ def native_intake(now, fetch=read, env=None):
     writer.writerow([current['started_at'], raw])
     observations, started, gaps = intake(output.getvalue(), now)
     from cloud_collect import skipped_sources
-    skipped = skipped_sources(json.loads(raw))
+    batch = json.loads(raw)
+    skipped = skipped_sources(batch)
+    FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in batch['gaps'] if isinstance(gap, str))
     SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['native_coverage'] = current['coverage']
     REPORT['native_mosque_skips'] = len(skipped)
@@ -901,6 +906,7 @@ def newly_approved_observations(now, original_scan, observations=None):
     from cloud_collect import mark_mosque_skips, skipped_sources
     mark_mosque_skips(result, now)
     skipped = skipped_sources(result['batch'])
+    FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in result['batch']['gaps'])
     SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['new_organizer_mosque_skips'] = len(skipped)
     REPORT['new_organizer_coverage'] = result['coverage']
@@ -935,6 +941,40 @@ def supplemental_pages(now, observations):
             yield {'source_url':home, 'url':home}, now
 
 
+def missing_evidence_pages(now, observations, prior_events):
+    """Revisit public evidence omitted by rotation. Require a current source scan."""
+    # The collector retains a self-link even for an unavailable seed. That
+    # placeholder is not evidence for expanding a source's previous links.
+    current = {d.canonical_url(item['source_url']) for item, _ in observations
+               if hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] not in FAILED_SCAN_KEYS}
+    seen = {d.canonical_url(item.get('evidence_url') or item['url']) for item, _ in observations}
+    skipped = {urlsplit(url).hostname.removeprefix('www.') for url in SKIPPED_MOSQUE_SOURCES}
+    counts = Counter()
+    for row in sorted(prior_events, key=lambda r: r.get('expires_at') or ''):
+        if row.get('source_id') != d.SOURCE['id'] or excluded(row):
+            continue
+        try:
+            if not d.eligible(row, now):
+                continue
+            source = d.canonical_url(row['source_url'])
+            url = d.canonical_url(row['evidence_url'])
+            host = urlsplit(source).hostname.removeprefix('www.')
+            if (source not in current or url in seen or host in skipped or counts[host] >= 4
+                    or hashlib.sha256(source.encode()).hexdigest()[:16] in FAILED_SCAN_KEYS
+                    or skip_social(source) or skip_social(url) or not same_organizer_url(source, url)):
+                continue
+            lead = {'source_url': source, 'url': url}
+            if not reviewed_identity(lead, now):
+                continue
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        seen.add(url)
+        counts[host] += 1
+        yield lead, now
+        if sum(counts.values()) >= 32:
+            return
+
+
 def calendar_keys(item):
     """Match changes by dated title or a distinct event detail link."""
     keys = {('event', item['start'], folded(item['title']))}
@@ -958,7 +998,7 @@ def calendar_resolved(url, prior, resolved):
     return not index_failed and not (keys & deferred)
 
 
-def load(now, social_scan=None):
+def load(now, social_scan=None, *, prior_events=()):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
@@ -966,6 +1006,7 @@ def load(now, social_scan=None):
     RESOLVED_URLS.clear()
     PARTIAL_CALENDARS.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
+    FAILED_SCAN_KEYS.clear()
     CANCELLED_EVENTS.clear()
     read.cache_clear()
     read_page.cache_clear()
@@ -983,6 +1024,10 @@ def load(now, social_scan=None):
     observations.extend(additions)
     observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
+    if prior_events:
+        rechecks = list(missing_evidence_pages(now, observations, prior_events))
+        REPORT['prior_evidence_pages'] = len(rechecks)
+        observations.extend(rechecks)
     clean, invalid, initial_unavailable = [], 0, set()
     if social_scan is None:
         social_scan = social.DailyPosts.from_roster(now, include_websites=False)

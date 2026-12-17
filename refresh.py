@@ -490,6 +490,12 @@ def require_current_discovery(catalog):
 
 
 def main():
+    from public_sources import publication_access
+    with publication_access():
+        publish_catalog()
+
+
+def publish_catalog():
     import organizer_approvals as approvals
     from public_sources import SOURCES, collect_direct, fetch_events, read_public
     from central_mosques import MOSQUES
@@ -507,7 +513,10 @@ def main():
     page_coverage = review(now, read_page)
 
     def fetch_source(source_id, checked):
-        return fetch_events(source_id, checked, mosque_reader=read_page)
+        # The final catalog is the hash-checked live baseline. Only its public
+        # evidence URLs can supplement rotating leads, never its facts as new data.
+        return fetch_events(source_id, checked, mosque_reader=read_page,
+                            prior_events=previous[-1]['events'])
 
     def approved_fetch(source_id, checked):
         return read_approved_source(source_id, checked, fetch_source)

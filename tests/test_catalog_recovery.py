@@ -75,6 +75,56 @@ class RecoveryTests(unittest.TestCase):
                 self.assertEqual(len(result['events']), expected)
                 self.assertEqual(result['sources'][0]['status'], 'partial' if expected else 'ok')
 
+    def test_revisit_leads_require_active_same_organizer_and_current_scan(self):
+        row = self.before['events'][0]
+        source, page = row['source_url'], row['evidence_url']
+        observations = [({'source_url': source, 'url': source}, self.later)]
+        def leads(rows):
+            return list(cloud.missing_evidence_pages(self.later, observations, rows))
+        with patch.object(cloud, 'SKIPPED_MOSQUE_SOURCES', set()), \
+             patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}) as identity:
+            self.assertEqual(leads([row, row]), [({'source_url':source, 'url':page}, self.later)])
+            for changes in [dict(source_id='direct'),dict(status='cancelled'), dict(expires_at=VERIFIED),
+                            dict(evidence_url='https://unrelated.org/page'), dict(evidence_url=source),
+                            dict(source_url='https://example.org/unobserved'),
+                            dict(evidence_url=source+'?token=x')]:
+                self.assertEqual(leads([dict(row, **changes)]), [])
+            self.assertEqual(len(leads([dict(row, evidence_url=page+str(i)) for i in range(8)])), 4)
+            with patch.object(cloud, 'FAILED_SCAN_KEYS', {hashlib.sha256(source.encode()).hexdigest()[:16]}):
+                # Even a non-mosque gap can have a self-link placeholder.
+                self.assertEqual(leads([row]), [])
+            cloud.SKIPPED_MOSQUE_SOURCES.add(source)
+            self.assertEqual(leads([row]), [])
+            cloud.SKIPPED_MOSQUE_SOURCES.clear()
+            identity.return_value = None
+            self.assertEqual(leads([row]), [])
+
+    def test_rotated_announcement_has_to_be_verified_again(self):
+        import discovery_state as retry
+        source = EVENT['source_url']
+        seed = dict(source_url=source, url=source)
+        def pages(item, **kwargs):
+            if item['url'] == source:
+                return []
+            candidate = dict(EVENT, url=EVENT['evidence_url'])
+            return [{k: candidate.get(k, 'quote') for k in retry.CANDIDATE_FIELDS}]
+        with patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}), \
+             patch.object(cloud, 'native_intake', side_effect=lambda *_: ([(seed, self.later)],self.later,{})), \
+             patch.object(cloud, 'newly_approved_observations', return_value=([],{})), \
+             patch('mosque_affiliations.evidence', return_value=True), \
+             patch.object(cloud, 'structured_candidates', side_effect=pages), \
+             patch.object(retry, 'load', return_value=[]), patch.object(retry, 'save'), \
+             patch.object(cloud, 'verify', side_effect=[TimeoutError(), rows([dict(EVENT, verified_at=self.later.isoformat())], self.later)]) as verify:
+            def collect(_, now):
+                return cloud.load(now, prior_events=self.before['events'])
+            kept = refresh.build_catalog([d.SOURCE], collect, [self.before], self.later)
+            self.assertEqual(kept['events'][0]['verified_at'], VERIFIED)
+            self.assertEqual(kept['sources'][0]['status'], 'partial')
+            current = refresh.build_catalog([d.SOURCE], collect, [self.before], self.later)
+            self.assertEqual(current['events'][0]['verified_at'], self.later.isoformat())
+            self.assertEqual(current['sources'][0]['status'], 'ok')
+            self.assertEqual(verify.call_count, 2)
+
     def test_incomplete_or_mixed_release_cannot_be_baseline(self):
         files, digest = self.snapshot()
         for name in files:
