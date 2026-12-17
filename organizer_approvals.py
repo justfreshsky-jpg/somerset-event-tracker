@@ -63,9 +63,57 @@ def records(values, profiles, now):
     return result
 
 
+def verified_places(values, completed):
+    """A short-lived place attestation has no organizer, account or calendar rights."""
+    import discovery as d
+    from organizer_exclusions import excluded
+    from website_leads import place_key
+    fields = {'id', 'name', 'address', 'city', 'state', 'url', 'reviewed_at', 'expires_at'}
+    if not isinstance(values, list) or len(values) > 4000:
+        raise ValueError('Invalid directory-only snapshot')
+    ids, addresses = set(), set()
+    for place in values:
+        if not isinstance(place, dict) or set(place) != fields:
+            raise ValueError('Unexpected directory-only fields')
+        for field, limit in [('name', 160), ('address', 240), ('city', 100), ('url', 1000)]:
+            d.text(place[field], limit)
+        key = 'place-' + hashlib.sha256(place['url'].encode()).hexdigest()[:20]
+        if not isinstance(place['state'], str):
+            raise ValueError('Invalid directory-only state')
+        address = place_key(place)
+        if (place['id'] != key or key in ids or address in addresses or not all(address)
+                or not re.fullmatch(r'https://prayersconnect\.com/mosques/[0-9]{1,12}-[a-z0-9-]+/?', place['url'])
+                or place['state'] not in d.STATES or excluded(place)):
+            raise ValueError('Invalid directory-only identity')
+        start, end = instant(place['reviewed_at']), instant(place['expires_at'])
+        if not start <= completed < end <= start + timedelta(days=30):
+            raise ValueError('Invalid directory-only validity')
+        ids.add(key)
+        addresses.add(address)
+    return sorted(values, key=lambda p: p['id'])
+
+
+def add_places(directory, saved, now):
+    """Only extend state directory shards, after event and venue selection."""
+    from website_leads import place_key
+    excluded_ids = SUSPENDED_DIRECTORY_IDS | set(saved.get('new_organizer_holds', []))
+    organizers = saved.get('new_organizers', [])
+    reserved = {place_key(p) for p in [*directory, *organizers]}
+    ids = excluded_ids | {p['id'] for p in organizers}
+    for p in saved.get('verified_places', []):
+        if (instant(p['expires_at']) <= now or place_key(p) in reserved
+                or p['id'].replace('place-', 'directory-', 1) in ids):
+            continue
+        directory.append({k: v for k, v in p.items() if k != 'reviewed_at'})
+        reserved.add(place_key(p))
+    directory.sort(key=lambda p: (p['state'], p['name'].casefold(), p['id']))
+
+
 def snapshot(value, profiles, now):
     version = value.get('version') if isinstance(value, dict) else None
     fields = {'version', 'kind', 'automatic_run', 'approvals'} | ({'new_organizers'} if version == 2 else set())
+    if version == 2 and 'verified_places' in value:
+        fields.add('verified_places')
     if not isinstance(value, dict) or set(value) != fields or type(version) is not int or version not in (1, 2) or value['kind'] != KIND:
         raise ValueError('Unexpected owner approval snapshot')
     run = value['automatic_run']
@@ -83,6 +131,8 @@ def snapshot(value, profiles, now):
     if version == 2:
         import dynamic_organizers
         result['new_organizers'] = dynamic_organizers.validate(value['new_organizers'], profiles, completed)
+        if 'verified_places' in value:
+            result['verified_places'] = verified_places(value['verified_places'], completed)
     return result
 
 
@@ -144,6 +194,8 @@ def initial(profiles):
 def state(value, profiles, now):
     version = value.get('version') if isinstance(value, dict) else None
     fields = {'version', 'kind', 'latest_snapshot_at', 'approvals', 'transport'} | ({'new_organizers', 'new_organizer_holds'} if version == 2 else set())
+    if version == 2 and 'verified_places' in value:
+        fields.add('verified_places')
     if not isinstance(value, dict) or set(value) != fields or type(version) is not int or version not in (1, 2) or value['kind'] != 'organizer-approval-state':
         raise ValueError('Unexpected durable approval state')
     latest = value['latest_snapshot_at']
@@ -161,6 +213,8 @@ def state(value, profiles, now):
     if version == 2:
         import dynamic_organizers
         result['new_organizers'] = dynamic_organizers.validate(value['new_organizers'], profiles, now)
+        if 'verified_places' in value:
+            result['verified_places'] = verified_places(value['verified_places'], instant(latest))
         holds = value['new_organizer_holds']
         if not isinstance(holds, list) or len(holds) != len(set(holds)) or not set(holds) <= {p['id'] for p in result['new_organizers']}:
             raise ValueError('Unexpected new organizer hold')
@@ -191,6 +245,10 @@ def merge(previous, incoming, profiles, now):
                 raise ValueError('Approval verification moved backwards')
             saved[current['organizer_id']] = current
     result = dict(previous, latest_snapshot_at=completed, approvals=[saved[key] for key in sorted(saved)])
+    # Replace complete place lists. A missing entry never renews earlier evidence.
+    result.pop('verified_places', None)
+    if 'verified_places' in incoming:
+        result['verified_places'] = incoming['verified_places']
     if incoming['version'] == 2:
         import dynamic_organizers
         prior, current = previous.get('new_organizers', []), incoming['new_organizers']

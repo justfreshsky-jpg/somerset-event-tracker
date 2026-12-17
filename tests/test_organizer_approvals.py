@@ -1,5 +1,6 @@
 import base64
 import copy
+import hashlib
 import csv
 from datetime import datetime, timedelta, timezone
 import io
@@ -19,6 +20,37 @@ def iso(value):
 
 
 class ApprovalTests(unittest.TestCase):
+    def place(self, i):
+        url = f'https://prayersconnect.com/mosques/{i}-fixture'
+        return dict(id='place-'+hashlib.sha256(url.encode()).hexdigest()[:20], url=url, name='Fixture Mosque',
+                    address=f'{i} Example Road', city='Edison', state='NJ',
+                    reviewed_at=iso(START), expires_at=iso(START + timedelta(days=30)))
+
+    def test_places_replace_expire_deduplicate_and_never_enable_event_discovery(self):
+        places = [self.place(i+1) for i in range(2001)]
+        incoming = dict(self.snapshot(), version=2, new_organizers=[], verified_places=places)
+        saved = a.merge(self.seed, a.intake(self.csv(incoming), self.profiles, NOW), self.profiles, NOW)
+        checked = a.state(json.loads(a.encoded(saved)[0]), self.profiles, NOW)
+        self.assertEqual(checked['new_organizers'], [])
+        directory = [dict(places[0], id='existing')]
+        with patch.object(a,'SUSPENDED_DIRECTORY_IDS',{places[1]['id'].replace('place-','directory-')}):
+            a.add_places(directory, checked, NOW)
+        self.assertEqual(len(directory), 2000)
+        self.assertEqual(set(directory[-1]), set(places[0])-{'reviewed_at'})
+        for state, moment in ((checked, START + timedelta(days=30)),
+                              (a.merge(checked, dict(incoming, verified_places=[]), self.profiles, NOW), NOW)):
+            target = []
+            a.add_places(target, state, moment)
+            self.assertEqual(target, [])
+
+    def test_invalid_private_duplicate_expired_or_unbound_place_rejected(self):
+        p = self.place(1)
+        for rows in [[p,p], [p,dict(self.place(2),address='1 Example Rd')], [dict(p, evidence='hidden')],
+                     [dict(p, url='https://untrusted.invalid/')], [dict(p, expires_at=iso(START))],
+                     [dict(p, expires_at=iso(START+timedelta(days=31)))], [dict(p, state='ZZ')]]:
+            with self.assertRaises(ValueError):
+                a.snapshot(dict(self.snapshot(), version=2, new_organizers=[], verified_places=rows), self.profiles, NOW)
+
     def setUp(self):
         self.profiles = copy.deepcopy(m.REGISTRY['mosques'] + m.ORGANIZERS)
         self.seed = a.initial(self.profiles)

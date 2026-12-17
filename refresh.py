@@ -496,7 +496,7 @@ def main():
     from mosque_coverage import review, shared_mosque_reader
     now = datetime.now(timezone.utc)
     recovery_cutoff = time.monotonic() + 10 * 60  # leave headroom in the 15-minute collection step
-    approvals.install_remote(now)
+    saved = approvals.install_remote(now)
     previous, live_available = previous_catalogs(nationwide=True)
     if not live_available:
         raise RuntimeError('Live cancellation history unavailable; preserving the published catalog.')
@@ -533,6 +533,7 @@ def main():
     catalog['state_directory'] = directory_rows(catalog['mosques'], REGISTRY['mosques'], now)
     import venue_points
     venue_points.apply(catalog, now)
+    approvals.add_places(catalog['state_directory'], saved, now)
     coverage(catalog, previous)
     catalog['mosque_source_coverage'] = page_coverage
     temporary = OUTPUT.with_suffix(".tmp")

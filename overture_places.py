@@ -158,17 +158,27 @@ def sample(profiles, day, budget):
         if not indices:
             continue
         data = p.read_row_group(i, columns=['id','websites','bbox','operating_status','addresses.list.element.freeform',
-                                          'addresses.list.element.region','addresses.list.element.country'],use_threads=False)
+                                          'addresses.list.element.region','addresses.list.element.country',
+                                          'addresses.list.element.locality','sources.list.element.dataset'],use_threads=False)
         for j, matches in indices:
             row = data.slice(j,1).to_pylist()[0]
-            if row['operating_status'] == 'permanently_closed' or not row['websites']:
+            if row['operating_status'] == 'permanently_closed':
                 continue
             if not re.fullmatch(r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}',row['id']):
                 continue
             point = row['bbox']
             address, state = postal_address(row)
-            for site in row['websites'][:5]:
+            cities = {a.get('locality') for a in row.get('addresses') or [] if isinstance(a, dict)
+                      and a.get('country') == 'US' and (a.get('freeform'), a.get('region')) == (address, state)}
+            datasets = [s.get('dataset') for s in row.get('sources') or [] if isinstance(s, dict)]
+            independent = bool(datasets) and all(isinstance(s, str) and s.strip() and
+                              not re.search(r'prayers[\s_-]*connect', s, re.I) for s in datasets)
+            if not row['websites'] and not (independent and address and len(cities) == 1):
+                continue
+            for site in (row['websites'] or [None])[:5]:
                 place = dict(name=labels[j]['names']['primary'], official_url=site,
+                             city=next(iter(cities)) if len(cities) == 1 else '',
+                             independent=independent and row['operating_status'] == 'open',
                              address=address, state=state,
                              coords=[point['ymin'], point['xmin']],
                              directory_url='https://explore.overturemaps.org/?id='+row['id'])

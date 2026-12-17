@@ -80,8 +80,26 @@ The directory pass also queries [OpenStreetMap](https://www.openstreetmap.org/co
 (© OpenStreetMap contributors, ODbL) and [DBpedia](https://www.dbpedia.org/resources/sparql/)
 (Wikipedia-derived data) through the University of Freiburg's public QLever service.
 Each optional index uses a fixed query, one bounded response and the existing
-run deadline. Only public website leads for known US profiles enter the same
-private identity review. Overlapping records do not count as independent votes.
+run deadline. Public location matches and website leads for known US profiles
+enter separate checks. Overlapping records do not count as independent votes.
+
+## Directory-only locations
+
+The daily collection can supply a matching location reference from East Coast
+Muslim, OpenStreetMap or a rotating Overture Maps group. It compares full names
+or published aliases, numbered streets, city, state and a 350-metre campus
+limit. Repeated addresses, ambiguous references and known copies are withheld.
+The resulting reference is a lead only.
+
+The public reader accepts an optional complete list of dated public places in
+the existing version 2 snapshot. Only a current entry with a matching ID and
+public directory link can reach the state files. The reader drops expired,
+held, suspended and overlapping entries. Apply this step after all event and
+venue work. Never use these records in organizer selection, Friday times, event
+attribution or the legacy feed. A new empty list clears older places.
+
+Release the compatible reader first. Roll back the producer first and confirm
+a fresh snapshot without the optional field before reverting this reader.
 
 Organizer websites supply event evidence. Production skips social accounts,
 posts and social links during directory enrichment, source checks, event

@@ -41,10 +41,11 @@ def routed():
             r'dehydratedData:$R[17]={}})($R["tsr"])</script>').encode()
 
 
-def archive():
+def archive(**changes):
     value = {'type': 'FeatureCollection', 'features': [{'properties': {'url': 'https://eastcoastmuslim.com/masjids/example/',
         'name': 'Example Mosque', 'street': '1 Main Street', 'city': 'Edison', 'state': 'NJ', 'lat': 40.52,
         'lng': -74.38, 'website': 'https://example.org/', 'time_zone': 'America/New_York', 'phone': 'not-exported'}}]}
+    value['features'][0]['properties'].update(changes)
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as file:
         file.writestr('masjids.geojson', json.dumps(value))
@@ -61,6 +62,22 @@ def identity(event='schedule'):
 
 
 class DirectoryTests(unittest.TestCase):
+    def test_website_optional_place_pairing_does_not_export_provider_metadata(self):
+        for site in (None, 'https://example.org/'):
+            pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(website=None), URL: html(website=site)}
+            result = q.collect(0, NOW, pages.__getitem__)
+            _, batch, _ = q.inventory_files(result, NOW)
+            self.assertEqual(set(batch['place_matches']), {q.candidate_id(URL)})
+            self.assertNotIn('denomination', json.dumps(batch))
+            self.assertNotIn('private-contact', json.dumps(batch))
+            result['place_matches'][q.candidate_id(URL)] = URL
+            with self.assertRaises(ValueError):
+                q.inventory_files(result, NOW)
+            for bad in [dict(source='Prayers Connect'), dict(city='Newark'), dict(street='12 Main Road'),
+                        dict(name='Different Center'), dict(lat=41)]:
+                pages[q.DOWNLOAD] = archive(**bad)
+                self.assertFalse(q.collect(0, NOW, pages.__getitem__)['place_matches'])
+
     def test_server_route_extracts_only_matched_profile_facts(self):
         result = q.prayers_profile(routed(), URL, NOW)
         self.assertEqual(result, q.prayers_profile(html(name='Example & Co', address='1 Main Street'), URL, NOW))
