@@ -80,6 +80,58 @@ def lead_street(value):
     return ' '.join(parts)
 
 
+def place_reference(url):
+    return isinstance(url, str) and bool(re.fullmatch(
+        r'https://(?:eastcoastmuslim\.com/masjids?/[A-Za-z0-9_-]{1,240}/?'
+        r'|www\.openstreetmap\.org/(?:node|way|relation)/[1-9][0-9]{0,18}'
+        r'|explore\.overturemaps\.org/\?id=[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})', url))
+
+
+def place_key(row):
+    return row.get('state'), words(row.get('city') or ''), lead_street(row.get('address'))
+
+
+def place_matches(candidates, places, east_sources):
+    """Reference only. An external place is never a website or event grant."""
+    local = Counter(map(place_key, candidates))
+    indexed = defaultdict(list)
+    for p in places:
+        ref = p.get('directory_url')
+        if (not place_reference(ref) or not p.get('coords') or not isinstance(p.get('city'), str)
+                or not isinstance(p.get('address'), str) or not isinstance(p.get('name'), str)):
+            continue
+        if 'eastcoastmuslim.com/' in ref:
+            if east_sources.get(ref) is None:
+                continue  # mirrored, missing attribution check, or repeated URL
+        elif p.get('independent') is not True:
+            continue
+        indexed[place_key(p)].append(p)
+    results = {}
+    for c in candidates:
+        key = place_key(c)
+        if not all(key) or local[key] != 1 or not c.get('coords') or len(key[2].split()) < 3:
+            continue
+        aliases = {a for a in identity_names(c['name']) if len(a.split()) >= 2}
+        if not aliases:
+            continue
+        lat, lon = c['coords']
+        by_provider = defaultdict(set)
+        for p in indexed.get(key, ()):
+            if p.get('candidate_id') and p['candidate_id'] != c['candidate_id']:
+                continue
+            if not aliases.intersection(identity_names(p['name'])):
+                continue
+            y, x = p['coords']
+            if 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat))) <= 350:
+                ref = p['directory_url']
+                by_provider[urlsplit(ref).hostname].add(ref)
+        # East Coast may incorporate OSM. A mirror never becomes a third vote.
+        if by_provider and all(len(v) == 1 for v in by_provider.values()):
+            results[c['candidate_id']] = min(ref for refs in by_provider.values() for ref in refs)
+    used = Counter(results.values())
+    return {key: ref for key, ref in results.items() if used[ref] == 1}
+
+
 def social_references(candidates, places):
     """One independent East Coast Muslim record. Never count OSM mirrors again."""
     suffixes = (set(ROAD.values()) - {'n', 's', 'e', 'w'}) | {'way', 'loop', 'pl', 'place', 'trail', 'trl'}
@@ -144,16 +196,20 @@ def social_identity(owner, body, candidate, reference):
 OSM_QUERY = """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
-SELECT DISTINCT ?item ?name ?english ?point ?site ?number ?street WHERE {
+SELECT DISTINCT ?item ?name ?english ?point ?site ?number ?street ?city ?state ?source WHERE {
   ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
-        (k:website|k:url|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site;
         geo:hasGeometry/geo:asWKT ?shape .
+  OPTIONAL { ?item (k:website|k:url|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site }
   BIND(geof:centroid(?shape) AS ?point)
   FILTER(geof:latitude(?point) >= 17 && geof:latitude(?point) <= 72 &&
          geof:longitude(?point) >= -180 && geof:longitude(?point) <= -64)
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:housenumber> ?number;
                    <https://www.openstreetmap.org/wiki/Key:addr:street> ?street }
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:name:en> ?english }
+  OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:city> ?city;
+                   <https://www.openstreetmap.org/wiki/Key:addr:state> ?state }
+  OPTIONAL { ?item k:source ?source }
+  FILTER(BOUND(?site) || (BOUND(?city) && BOUND(?number) && BOUND(?street)))
 } LIMIT 4001"""
 DBPEDIA_QUERY = """PREFIX dbo: <http://dbpedia.org/ontology/>
 PREFIX dct: <http://purl.org/dc/terms/>
@@ -212,6 +268,7 @@ def index_point(value):
 
 
 def openstreetmap_places(agent):
+    from directory_discovery import state_code
     places = []
     for record in bindings(OSM_URL, agent):
         ref = record['item']['value']
@@ -224,7 +281,11 @@ def openstreetmap_places(agent):
             if len(english) <= 160 and len(name_key(english).split()) >= 2:
                 names.add(english)
             for name in sorted(names):
-                places.append(dict(directory_url=ref, name=name, official_url=record['site']['value'],
+                origin = record.get('source', {}).get('value', '')
+                places.append(dict(directory_url=ref, name=name, official_url=record.get('site', {}).get('value'),
+                                   independent=not re.search(r'prayers[\s_-]*connect', origin, re.I),
+                                   city=record.get('city', {}).get('value', ''),
+                                   state=state_code(record.get('state', {}).get('value', '')),
                                    coords=point, address=f'{number} {street_name}'.strip()))
     return places
 

@@ -253,7 +253,7 @@ def prayers_profile(raw, url, now, social=None):
                official_url=website(value.get('website')), tz=tz)
 
 
-def east_coast_index(raw, now, social=None):
+def east_coast_index(raw, now, social=None, *, read_accounts=True):
     if len(raw) > MAX_BYTES:
         raise ValueError('Directory download too large')
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -276,7 +276,7 @@ def east_coast_index(raw, now, social=None):
             if url in social or re.search(r'prayers[\s_-]*connect', origin, re.I):
                 social[url] = None
             else:
-                social[url] = profile_accounts(value)
+                social[url] = profile_accounts(value) if read_accounts else []
         rows.append(row(url, now, name=short(value.get('name'), 160), address=short(value.get('street'), 240),
             city=short(value.get('city'), 100), state=state_code(value.get('state')),
             coords=coordinates(value.get('lat'), value.get('lng')), official_url=website(value.get('website')),
@@ -354,17 +354,18 @@ def rotation_cursor(previous):
 
 
 def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False):
-    from website_leads import website_leads
+    from website_leads import website_leads, place_matches
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
     deadline = time.monotonic() + budget
     fetch = fetch or reader(deadline)
     if not source_policy.SOCIAL_READS:
         social_readers = None
-    indexes, east_accounts = [], {} if social_readers else None
+    # Also check source attribution and repeated records when social reads are off.
+    indexes, east_accounts = [], {}
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
         raw = fetch(source['url'])
-        rows = parser(raw, now, east_accounts) if parser is east_coast_index else parser(raw, now)
+        rows = parser(raw, now, east_accounts, read_accounts=bool(social_readers)) if parser is east_coast_index else parser(raw, now)
         indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
     rows = sorted((r for _, values in indexes for r in values), key=lambda r:
                   (PRIORITY_STATES.index(r['state']) if r['state'] in PRIORITY_STATES else len(PRIORITY_STATES), r['state'], r['directory_url']))
@@ -433,6 +434,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException):
                 source_status[name] = 'unavailable'
     leads = website_leads(batch, places)
+    matches = place_matches(batch, places, east_accounts)
     social_counts, social_leads = {}, {}
     if social_readers and accounts:
         from website_leads import social_references, social_websites
@@ -444,6 +446,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
             'social_counts': social_counts, 'social_leads': social_leads, 'website_leads': leads,
+            'place_matches': matches,
             'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
             'cursor': (start + len(selected)) % len(queue)}
 
@@ -502,6 +505,14 @@ def inventory_files(result, now):
     batch = {'checked_at': stamp(now), 'candidates': candidates}
     if result.get('website_leads'):
         batch['website_leads'] = result['website_leads']
+    if result.get('place_matches'):
+        from website_leads import place_reference
+        matches = result['place_matches']
+        if (not isinstance(matches, dict) or set(matches) - {c['candidate_id'] for c in candidates}
+                or not all(place_reference(ref) for ref in matches.values())
+                or len(set(matches.values())) != len(matches)):
+            raise ValueError('Invalid independent place reference')
+        batch['place_matches'] = matches
     if result.get('social_leads'):
         from website_leads import social_references
         # Do not serialize handles, free text or social content, including

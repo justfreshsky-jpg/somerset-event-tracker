@@ -15,6 +15,26 @@ class WebsiteLeads(unittest.TestCase):
     def match(self, *places):
         return website_leads([self.row], places)
 
+    def test_separate_addresses_allow_shared_domain_but_never_shared_evidence(self):
+        first = dict(self.row, city='Newark', official_url='https://one.org/')
+        second = dict(first, candidate_id='b', address='14 E Example Rd')
+        def secondary(c, i):
+            return dict(c, directory_url='https://www.openstreetmap.org/node/'+str(i), independent=True)
+        places = [secondary(first, 1), secondary(second, 2)]
+        self.assertEqual(len(sources.place_matches([first, second], places, {})), 2)
+        self.assertFalse(sources.place_matches([first, dict(first, candidate_id='b')], places, {}))
+        self.assertFalse(sources.place_matches([first], places+[secondary(first, 3)], {}))
+        self.assertFalse(sources.place_matches([first], [dict(places[0], independent=False)], {}))
+        self.assertFalse(sources.place_matches([first, second], [places[0], secondary(second, 1)], {}))
+
+    def test_map_without_site_has_no_website_grant(self):
+        values = dict(item='https://www.openstreetmap.org/node/56', name=self.row['name'], city='Newark',
+                      state='NJ', number='12', street='East Example Road', point='POINT(-74.17 40.73)')
+        with patch.object(sources, 'bindings', return_value=[{k: {'value': v} for k,v in values.items()}]):
+            places = sources.openstreetmap_places('fixture')
+        self.assertEqual(sources.place_matches([dict(self.row, city='Newark')], places, {}), {'a': values['item']})
+        self.assertEqual(self.match(*places), {})
+
     def test_address_or_name_and_nearby_coordinates(self):
         self.assertEqual(self.match(self.place)['a']['reference'], self.place['directory_url'])
         wd = dict(self.place, name=self.row['name'], address='', directory_url='https://www.wikidata.org/wiki/Q123')
