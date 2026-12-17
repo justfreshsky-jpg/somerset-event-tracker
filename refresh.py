@@ -295,13 +295,13 @@ def build_catalog(sources, fetcher, catalogs, now):
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
                 for row in CANCELLED_EVENTS:
                     remember_cancellation(cancellations, row, source, now)
-                from cloud_discovery import RESOLVED_URLS
+                from cloud_discovery import RESOLVED_URLS, calendar_resolved
                 fresh = {row['id'] for row in events}
                 resolved = RESOLVED_URLS | {discovery.canonical_url(row['evidence_url']) for row in events}
                 retained = []
                 for row in previous.get(source['id'], {}).get('events', []):
                     url = discovery.canonical_url(row['evidence_url'])
-                    if row['id'] in fresh or url in resolved or excluded(row) or not discovery.eligible(row, now):
+                    if row['id'] in fresh or calendar_resolved(url, row, resolved) or excluded(row) or not discovery.eligible(row, now):
                         continue
                     # A failed or missing page is not an authoritative empty
                     # scan. Only an actual cloud scan can assert a missing lead.
