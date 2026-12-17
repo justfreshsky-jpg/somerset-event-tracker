@@ -494,9 +494,11 @@ site or non-jami site completes its check and contributes no exported candidate.
 Unknown kinds, hidden profiles, mismatched identities and failed reads remain
 incomplete. Earlier receipts counted exported candidates as successful checks.
 
-The December 8 mixed Prayers Connect sitemap measured 19,632,552 bytes and 62,862
-URLs, of which 3,379 were US mosque profile links. Its former 2 MB response guard
-stopped the directory scan. Only this exact national sitemap now has a 32 MB
+Prayers Connect lists its US mosque profiles separately in the
+[`?part=mosques` sitemap](https://prayersconnect.com/sitemaps/United%20States?part=mosques).
+The country page can contain only prayer times. An empty profile inventory
+preserves the prior batch with its original timestamps and records incomplete
+coverage. Only the exact mosque sitemap has a 32 MB
 limit, with chunked reads checked against the existing deadline. Individual
 profiles and the other directory download retain their 2 MB limits; robots
 policies retain 128 KB. Non-mosque URLs are discarded. The 4,000-profile rotation,

@@ -65,6 +65,22 @@ class DirectoryTests(unittest.TestCase):
             return sitemap([URL]) if url == q.SITEMAP else archive() if url == q.DOWNLOAD else html()
         return q.collect(0, NOW, get)
 
+    def test_split_country_sitemap_binds_the_mosque_partition_to_each_shard(self):
+        country = 'https://prayersconnect.com/sitemaps/United%20States'
+        partition = country + '?part=mosques'
+        pages = {country: sitemap(['https://prayersconnect.com/prayer-times/us-city']),
+                 partition: sitemap([URL]), q.DOWNLOAD: archive(), URL: html()}
+        with self.assertRaisesRegex(ValueError, 'empty or oversized'):
+            q.prayers_index(pages[country], NOW)
+        result = q.collect(0, NOW, pages.__getitem__)
+        value, files = q.bootstrap(result, NOW)
+        source = value['inventory']['sources'][0]
+        self.assertEqual(source['url'], partition)
+        self.assertEqual(source['sha256'], hashlib.sha256(pages[partition]).hexdigest())
+        self.assertEqual([c['directory_url'] for c in value['batch']['candidates']], [URL])
+        for shard in value['inventory']['shards']:
+            self.assertEqual(json.loads(files[shard['path']])['attribution'][0]['url'], partition)
+
     def test_index_discovers_all_us_mosque_links_without_events_or_foreign_urls(self):
         rows = q.prayers_index(sitemap([URL, URL, URL + '/events/12', URL.replace('united-states', 'canada'),
                                        'https://other.org/mosques/84000001-example-new-jersey-united-states']), NOW)
@@ -326,9 +342,12 @@ class DirectoryTests(unittest.TestCase):
 
     def test_failed_read_preserves_prior_data_and_times_but_records_incomplete_scan(self):
         env, run = identity('workflow_dispatch')
-        previous, _ = q.manifest({}, self.result(), run, env, NOW)
+        old = dict(q.SOURCES[0], url='https://prayersconnect.com/sitemaps/United%20States')
+        with patch.object(q, 'SOURCES', [old, q.SOURCES[1]]), patch.object(q, 'SITEMAP', old['url']):
+            previous, saved = q.manifest({}, self.result(), run, env, NOW)
         env, run = identity()
         failed, files = q.manifest(previous, None, run, env, NOW)
+        self.assertEqual(files['directory-payload.json'], saved['directory-payload.json'])
         self.assertEqual(failed['inventory'], previous['inventory'])
         self.assertEqual(failed['batch'], previous['batch'])
         self.assertEqual(failed['scheduled']['2026-12-03']['coverage'], {'required': 2, 'successful': 0})

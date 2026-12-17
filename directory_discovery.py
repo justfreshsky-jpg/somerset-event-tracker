@@ -32,12 +32,13 @@ FILE = 'directory-candidates.json'
 MARKER = 'directory-candidates.sha256'
 QUEUE_ORDER = 'state-round-robin-v1'
 PRIORITY_STATES = ['NJ', 'NY', 'PA', 'DE', 'CT', 'MD']
-SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States'
+# The provider now lists a separate country partition for mosque profiles.
+SITEMAP = 'https://prayersconnect.com/sitemaps/United%20States?part=mosques'
 DOWNLOAD = 'https://eastcoastmuslim.com/open-data/east-coast-muslim-masjids.zip'
 AGENT = 'FreshSkyEventTracker/1.0 (+https://ummahnear.com/)'
 # 4,000 profiles project to 68 minutes at the measured paced request rate.
 MAX_BYTES, MAX_ROWS, BATCH_SIZE, BUDGET = 2_000_000, 12_000, 4000, 5400
-SITEMAP_BYTES = 32_000_000  # One mixed national URL index; profiles remain at 2 MB.
+SITEMAP_BYTES = 32_000_000  # Only the exact national mosque index. Profiles remain at 2 MB.
 MANIFEST_BYTES = 8_000_000
 STATES = dict(zip(
     'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(),
