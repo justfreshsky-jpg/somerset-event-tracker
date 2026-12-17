@@ -36,6 +36,12 @@ module.exports = async function deployPages({github, core, context, artifactId, 
       {run_id: runId, per_page: 100}, 'Pages artifact lookup failed; no deployment requested.');
     if (!Array.isArray(data?.artifacts) || !Number.isSafeInteger(data.total_count) ||
         data.total_count !== data.artifacts.length || data.total_count > 100) {
+      // A newly uploaded artifact may appear before the run index agrees.
+      // Discard inconsistent reads. Never use them for identity or creation.
+      if (check < 11 && !(data?.total_count > 100 || data?.artifacts?.length > 100)) {
+        await sleep(5000);
+        continue;
+      }
       throw new Error('Invalid Pages artifact list; no deployment requested.');
     }
     const matches = data.artifacts.filter(a => a?.name === name || a?.id === id);

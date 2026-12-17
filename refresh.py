@@ -5,6 +5,7 @@ import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -316,6 +317,14 @@ def build_catalog(sources, fetcher, catalogs, now):
                                   and not (REPORT.get('checked_at') == checked and page_pair(row) in DEFERRED_PAGES)]
                     REPORT['unresolved_retained'] = len(unresolved)
                     if unresolved:
+                        from cloud_discovery import PAGE_ISSUES, PARTIAL_CALENDARS
+                        reasons = Counter()
+                        for row in unresolved:
+                            pair = page_pair(row)
+                            reason = ('mixed_calendar' if pair[1] in PARTIAL_CALENDARS
+                                      else PAGE_ISSUES.get(pair, 'no_outage_proof'))
+                            reasons[reason] += 1
+                        REPORT['unresolved_reasons'] = dict(sorted(reasons.items()))
                         record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
                 if REPORT.get('page_scan_incomplete'):
                     record.update(status='partial', message='Discovery source coverage is incomplete.')

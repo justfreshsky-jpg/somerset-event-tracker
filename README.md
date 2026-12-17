@@ -172,7 +172,10 @@ took 5m03s for publication, including 3m38s source collection and 34s translatio
 this single observation is not an unattended reliability guarantee.
 
 Pages deployment uses the upload action's artifact ID and verifies its exact run,
-attempt, commit and name through the run-scoped REST artifact list. It then makes
+attempt, commit and name through the run-scoped REST artifact list. The existing
+12-read budget also covers inconsistent index responses during upload. Only a
+complete list with one exact match permits creation. An identity mismatch or
+oversized list stops publication. It then makes
 one OIDC-authenticated Pages deployment request and polls that deployment for up
 to fifteen minutes, including signed-out verification. Automatic request retries are disabled. A missing artifact fails
 before creation; an ambiguous creation response or timeout requires reconciliation
