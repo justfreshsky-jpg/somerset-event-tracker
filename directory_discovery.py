@@ -19,6 +19,7 @@ import tempfile
 import time
 import threading
 from urllib.parse import urlsplit
+from urllib.error import URLError
 from urllib.request import Request, build_opener
 import xml.etree.ElementTree as ET
 import zipfile
@@ -439,8 +440,10 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     failures = Counter(reason for _, _, reason, _ in results if reason)
     # East Coast IDs identify their own directory rows. Only targeted lookup
     # providers bind a lead to a specific Prayers Connect candidate ID.
-    places = [{k: v for k, v in place.items() if k != 'candidate_id'} for place in indexes[1][1]]
+    places = [{k: v for k, v in place.items() if k != 'candidate_id'}
+              for place in indexes[1][1] if east_accounts.get(place['directory_url']) is not None]
     source_status = {}
+    interrupted_map = None
     missing_sites = any(not r['official_url'] for r in batch)
     for name, lookup in [('wikidata', supplemental), *extra_sources]:
         source_status[name] = 'not-requested'
@@ -448,10 +451,14 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
         if not lookup or not missing_sites or time.monotonic() + reserve >= deadline:
             continue
         try:
-            places.extend(lookup(AGENT))
+            received = list(lookup(AGENT))
+            places.extend(received)
             source_status[name] = 'read'
-        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as exc:
             source_status[name] = 'unavailable'
+            cause = exc.reason if isinstance(exc, URLError) else exc
+            if name == 'openstreetmap' and isinstance(cause, (TimeoutError, http.client.IncompleteRead, ConnectionResetError)):
+                interrupted_map = lookup
     if public_indexes and missing_sites:
         from public_indexes import CHICAGO, NEW_YORK, council, overture
         from cloud_discovery import read_page
@@ -468,6 +475,14 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
                 source_status[name] = 'read'
             except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, http.client.HTTPException):
                 source_status[name] = 'unavailable'
+    # One late retry of a cold or interrupted map query, only after other
+    # providers have had their turn. Reuse the policy and pacing guard.
+    if interrupted_map is not None and time.monotonic() + 75 < deadline:
+        try:
+            places.extend(list(interrupted_map(AGENT)))
+            source_status['openstreetmap'] = 'read'
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            pass
     leads = website_leads(batch, places)
     matches = place_matches(batch, places, east_accounts)
     social_counts, social_leads = {}, {}

@@ -154,3 +154,19 @@ class FairWebsiteReview(unittest.TestCase):
         for domain in ['eventbrite.com', 'ummahx.org', 'ummahapp.io', 'linktr.ee']:
             self.assertIsNone(website('https://www.'+domain+'/directory'))
             self.assertEqual(website('https://'+domain+'.example.org/'), 'https://'+domain+'.example.org/')
+
+class MapWebsiteFields(unittest.TestCase):
+    def test_multiple_official_sites_conflict_and_mirrors_never_supply_websites(self):
+        c = dict(candidate_id='a', name='Fixture Mosque', state='NJ', official_url=None,
+                 coords=[40.73, -74.17], address='12 Main Road')
+        def lookup(site, source='independent'):
+            fields = dict(item='https://www.openstreetmap.org/node/1', point='POINT(-74.17 40.73)',
+                          name='Different script', officialName=c['name'], site=site, source=source)
+            with patch.object(sources, 'bindings', return_value=[{k: {'value': v} for k,v in fields.items()}]):
+                return website_leads([c],sources.openstreetmap_places('fixture'))
+        self.assertIn('k:official_website',sources.OSM_QUERY)
+        self.assertIn('k:official_name',sources.OSM_QUERY)
+        self.assertEqual(lookup('fixture.org')['a']['url'], 'https://fixture.org/')
+        self.assertEqual(lookup('fixture.org; https://other.org'), {'a':None})
+        self.assertEqual(lookup('https://fixture.org; javascript:alert(1)'), {})
+        self.assertEqual(lookup('fixture.org','PrayersConnect'), {})

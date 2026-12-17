@@ -539,3 +539,34 @@ class PublicAccountLeads(unittest.TestCase):
         profile='<header><a href="'+self.site+'">Website</a></header>'
         for home in ['<h1>Example Mosque</h1>', '<h1>Other Mosque</h1><footer><a href="'+self.owner+'">Follow</a></footer>']:
             self.assertFalse(self.run_lookup(lambda _:profile,lambda _:home)['website_leads'])
+
+class OptionalMapRecovery(unittest.TestCase):
+    def test_transport_retry_is_late_bounded_and_preserves_access_decisions(self):
+        from urllib.error import HTTPError, URLError
+        from http.client import IncompleteRead
+        for error, budget, retry in (
+                (TimeoutError(), 5400, True), (URLError(TimeoutError()), 5400, True),
+                (IncompleteRead(b''), 5400, True), (TimeoutError(), 70, False),
+                (ValueError('access denied'), 5400, False),
+                (HTTPError(URL, 429, 'slow down', {}, None), 5400, False),
+                (HTTPError(URL, 403, 'forbidden', {}, None), 5400, False)):
+            calls = []
+            def osm(agent):
+                calls.append('map')
+                if calls.count('map') == 1:
+                    raise error
+                return []
+            def db(agent):
+                calls.append('db')
+                return []
+            pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(website=None), URL: html(website=None)}
+            result = q.collect(0, NOW, pages.__getitem__, budget=budget,
+                               extra_sources=[('openstreetmap', osm), ('dbpedia', db)])
+            self.assertEqual(calls, ['map', 'db', 'map'] if retry else ['map','db'] if budget > 75 else ['db'])
+            self.assertEqual(result['website_source_status']['openstreetmap'],
+                             'read' if retry else 'unavailable' if budget > 75 else 'not-requested')
+            self.assertEqual(result['profile_checks']['successful'], 1)
+
+    def test_mirror_cannot_supply_the_missing_website(self):
+        pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(source='Prayers Connect'), URL: html(website=None)}
+        self.assertFalse(q.collect(0, NOW, pages.__getitem__)['website_leads'])
