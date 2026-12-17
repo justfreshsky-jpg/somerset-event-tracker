@@ -87,6 +87,65 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             recovery.repair_rows(self.before, b'wrong archive')
 
+    def test_shared_calendar_mixed_verdicts_do_not_withdraw_unrelated_dates(self):
+        import discovery_state as retry
+        first = dict(EVENT, url='https://example.org/detail/one')
+        second = dict(EVENT, id='other', title='Other event', url='https://example.org/detail/two')
+        missing = dict(EVENT, id='third', title='Third event', url='https://example.org/detail/three')
+        prior = refresh.build_catalog([d.SOURCE], lambda *_: rows([first,second,missing]), [], NOW)
+        page = dict(source_url=EVENT['source_url'], url=EVENT['evidence_url'])
+        def candidate(event):
+            return {k: event.get(k, 'quote') for k in retry.CANDIDATE_FIELDS}
+        a, b = candidate(first), candidate(second)
+        changed = dict(first, time='9:30 PM', verified_at=self.later.isoformat())
+        def verify(item, now):
+            if item['title'] == second['title']:
+                raise TimeoutError()
+            return rows([changed], now)
+        def simulate(blocked, decision):
+            cached = retry.merge([(a,NOW),(b,NOW)], [], NOW)
+            with patch.object(cloud, 'native_intake', return_value=([(page,self.later)],self.later,{})), \
+                 patch.object(cloud, 'newly_approved_observations', return_value=([],{})), \
+                 patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}), \
+                 patch('mosque_affiliations.evidence', return_value=True), \
+                 patch.object(cloud, 'structured_candidates', side_effect=TimeoutError() if blocked else [[a,b]]), \
+                 patch.object(cloud, 'verify', side_effect=decision), \
+                 patch.object(retry, 'load', return_value=cached), patch.object(retry, 'save'), \
+                 patch.object(cloud, 'REPORT', {}), patch.object(cloud,'UNAVAILABLE_URLS',set()), \
+                 patch.object(cloud, 'RESOLVED_URLS',set()), patch.object(cloud, 'PARTIAL_CALENDARS',{}), \
+                 patch.object(cloud, 'CANCELLED_EVENTS',[]):
+                return refresh.build_catalog([d.SOURCE],lambda _,t:cloud.load(t),[prior],self.later)
+        result = simulate(True, verify)
+        self.assertEqual(result['sources'][0]['status'],'partial')
+        self.assertEqual({e['title']:e['checked'] for e in result['events']},
+                         {first['title']:self.later.isoformat(),second['title']:VERIFIED,missing['title']:VERIFIED})
+        self.assertEqual([e['time'] for e in result['events'] if e['title']==first['title']],['9:30 PM'])
+        # A complete new index can withdraw the missing third item, even when
+        # a different item on that index temporarily cannot be checked.
+        result = simulate(False, verify)
+        self.assertEqual({e['title'] for e in result['events']},{first['title'],second['title']})
+        def cancelled(item, now):
+            if item['title']==first['title']:
+                raise cloud.VerifiedCancellation('cancelled')
+            raise TimeoutError()
+        self.assertEqual({e['title'] for e in simulate(True,cancelled)['events']},
+                         {second['title'],missing['title']})
+        def identity_lost(item, now):
+            if item['title']==first['title']:
+                raise ValueError('Organizer identity not found')
+            raise TimeoutError()
+        self.assertEqual(simulate(True,identity_lost)['events'],[])
+        self.later += timedelta(days=8)
+        self.assertEqual(simulate(True,cancelled)['events'],[])
+
+    def test_mixed_calendar_does_not_restore_a_rescheduled_detail(self):
+        prior = self.before['events'][0]
+        url = prior['evidence_url']
+        moved = dict(prior, start='2026-12-05', end='2026-12-05')
+        with patch.object(cloud, 'RESOLVED_URLS',set()), patch.object(cloud, 'UNAVAILABLE_URLS',{url}), \
+             patch.object(cloud, 'PARTIAL_CALENDARS',{url:(True,set(),cloud.calendar_keys(moved))}):
+            self.assertTrue(cloud.calendar_resolved(url,prior,set()))
+
     def test_resolution_and_new_evidence_win_even_if_source_also_failed(self):
         with patch.object(cloud,'UNAVAILABLE_URLS',{EVENT['evidence_url']}):
             # Empty, withdrawn, or conflicting evidence is a decision.

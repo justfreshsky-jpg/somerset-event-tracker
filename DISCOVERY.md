@@ -36,6 +36,13 @@ matching published events with their original timestamps. Changed or conflicting
 facts never gain freshness merely through a retry. Missing/stale intake fails the
 discovery source instead of reporting a healthy empty scan.
 
+When a shared calendar times out, an event from the retry cache can confirm
+only that event. Unrelated listings keep their original timestamps and expiry.
+On a readable calendar, retain a prior date only when its own verification
+failed temporarily. Complete empty reads, changed details, cancellations and
+organizer holds still take precedence. The discovery receipt counts calendars
+with mixed results without recording event text or URLs.
+
 ## Confirmation and eligibility
 
 An approved organizer's clear current official announcement is sufficient for an

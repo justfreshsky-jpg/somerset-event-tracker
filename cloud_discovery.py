@@ -51,6 +51,7 @@ PART_FIELDS = (FIELDS - set(d.URL_FIELDS)) | {'website_host', 'identity_path', '
 REPORT = {}
 UNAVAILABLE_URLS = set()
 RESOLVED_URLS = set()
+PARTIAL_CALENDARS = {}
 SKIPPED_MOSQUE_SOURCES = set()
 CANCELLED_EVENTS = []
 
@@ -934,12 +935,36 @@ def supplemental_pages(now, observations):
             yield {'source_url':home, 'url':home}, now
 
 
+def calendar_keys(item):
+    """Match changes by dated title or a distinct event detail link."""
+    keys = {('event', item['start'], folded(item['title']))}
+    if item['url'] != item['evidence_url']:
+        keys.add(('detail', clean_url(item['url'])))
+    else:
+        # Without a stable detail URL, a changed date may be a reschedule.
+        keys.add(('title', folded(item['title'])))
+    return keys
+
+
+def calendar_resolved(url, prior, resolved):
+    decision = PARTIAL_CALENDARS.get(url)
+    if not decision or url not in UNAVAILABLE_URLS or url in RESOLVED_URLS:
+        return url in resolved
+    index_failed, deferred, decided = decision
+    keys = calendar_keys(prior)
+    if keys & decided:
+        return True
+    # A readable index can withdraw missing entries. A failed index cannot.
+    return not index_failed and not (keys & deferred)
+
+
 def load(now, social_scan=None):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
     UNAVAILABLE_URLS.clear()
     RESOLVED_URLS.clear()
+    PARTIAL_CALENDARS.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     CANCELLED_EVENTS.clear()
     read.cache_clear()
@@ -1020,11 +1045,22 @@ def load(now, social_scan=None):
     transient = {'source_unavailable', 'access_blocked'}
     unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
     resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
-    # A reviewed conflict, cancellation, withdrawal or valid empty scan
-    # supersedes older facts. An unreadable page cannot withdraw them.
-    RESOLVED_URLS.update(resolved)
-    RESOLVED_URLS.difference_update(unavailable - resolved)
-    UNAVAILABLE_URLS.update((unavailable | initial_unavailable) - resolved)
+    # An independently retried event cannot attest to every sibling on its
+    # calendar. Keep complete empty reads and organizer holds authoritative.
+    failures = unavailable | initial_unavailable
+    holds = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results)
+             if reason in {'identity_unconfirmed', 'affiliation_review'}}
+    RESOLVED_URLS.update((resolved - failures) | holds)
+    UNAVAILABLE_URLS.update(failures - RESOLVED_URLS)
+    for url in UNAVAILABLE_URLS & resolved:
+        PARTIAL_CALENDARS[url] = (url in initial_unavailable, set(), set())
+    for entry, (_, reason) in zip(pending, results):
+        item = entry['candidate']
+        decision = PARTIAL_CALENDARS.get(item['evidence_url'])
+        if decision:
+            _, deferred, decided = decision
+            (deferred if reason in transient else decided).update(calendar_keys(item))
+    REPORT['partial_calendars'] = len(PARTIAL_CALENDARS)
     remaining = state.record(pending, [reason for _, reason in results], now)
     state.save(remaining)
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
