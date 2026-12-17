@@ -26,6 +26,21 @@ def sitemap(urls):
     return ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join('<url><loc>' + u + '</loc></url>' for u in urls) + '</urlset>').encode()
 
 
+def routed():
+    return (r'<script data-tsr-stream-part="">unrelated</script>'
+            r'<script data-tsr-stream-part="" type="text/javascript">'
+            r'$_TSR.router=($R=>$R[0]={manifest:$R[1]={routes:$R[2]={}},matches:$R[9]=['
+            r'$R[10]={i:"__root__#",s:"success",l:$R[11]={},ssr:!0},'
+            r'$R[13]={i:"#mosques#$mosqueId#mosques#' + URL.rsplit('/', 1)[1] +
+            r'",u:1700000000000,s:"success",l:$R[14]={id:84000001,name:"Example \x26 Co",'
+            r'kind:"mosque",address:"1 Main Street",state:"New Jersey",city:"Edison",'
+            r'country:"United States",timezone:"America/New_York",hidden:!1,'
+            r'description:"\x3Cp>id:99,website:\"https://invalid.example/\"\x3C/p>",'
+            r'images:$R[15]=[$R[16]={id:22,kind:"photo"}],other:$R[15],'
+            r'latitude:40.52,longitude:-74.38,website:"example.org"},ssr:!0}],'
+            r'dehydratedData:$R[17]={}})($R["tsr"])</script>').encode()
+
+
 def archive():
     value = {'type': 'FeatureCollection', 'features': [{'properties': {'url': 'https://eastcoastmuslim.com/masjids/example/',
         'name': 'Example Mosque', 'street': '1 Main Street', 'city': 'Edison', 'state': 'NJ', 'lat': 40.52,
@@ -46,6 +61,41 @@ def identity(event='schedule'):
 
 
 class DirectoryTests(unittest.TestCase):
+    def test_server_route_extracts_only_matched_profile_facts(self):
+        result = q.prayers_profile(routed(), URL, NOW)
+        self.assertEqual(result, q.prayers_profile(html(name='Example & Co', address='1 Main Street'), URL, NOW))
+        with self.assertRaises(q.ExcludedProfileKind):
+            q.prayers_profile(routed().replace(b'kind:"mosque"', b'kind:"school"'), URL, NOW)
+
+    def test_server_route_rejects_ambiguous_hidden_unrelated_and_executable_data(self):
+        page = routed()
+        for bad in [page + html(), page + page, page.replace(b'!1', b'!0'),
+                    page.replace(b'id:84000001', b'id:9'), page.replace(b'Id#mosques#84', b'Id#mosques#85'),
+                    page.replace(b'United States', b'Canada'), page.replace(b'success', b'error'),
+                    page.replace(b'hidden:!1', b'hidden:!0,hidden:!1'),
+                    page.replace(b'hidden:!1', b'hidden:someCall()'),
+                    page.replace(b'hidden:!1', b'hidden:' + b'[' * 500)]:
+            with self.assertRaises(ValueError):
+                q.prayers_profile(bad, URL, NOW)
+
+    def test_complete_profile_failure_keeps_original_batch_and_actual_error_counts(self):
+        env, run = identity('workflow_dispatch')
+        old, files = q.manifest({}, self.result(), run, env, NOW)
+        pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(), URL: b'<html></html>'}
+        failed = q.collect(0, NOW, pages.__getitem__)
+        env, run = identity()
+        current, emitted = q.manifest(old, failed, run, env, NOW)
+        self.assertEqual(current['profile_checks'], {'required': 1, 'successful': 0})
+        self.assertEqual(current['profile_failures'], {'unreadable_source': 1})
+        self.assertEqual(current['scheduled']['2026-12-03']['coverage']['successful'], 0)
+        self.assertEqual(emitted['directory-payload.json'], files['directory-payload.json'])
+        self.assertFalse(any(path.startswith('directories/') for path in emitted))
+        pages[URL] = html(kind='school')
+        current, _ = q.manifest(old, q.collect(0, NOW, pages.__getitem__), run, env, NOW)
+        self.assertEqual(current['profile_checks']['successful'], 1)
+        self.assertEqual(current['batch']['candidates'], [])
+        self.assertEqual(current['scheduled']['2026-12-03']['coverage']['successful'], 2)
+
     def test_bulk_website_indexes_share_one_policy_and_skip_denied_datasets(self):
         rules = q.robots_policy('User-agent: *\nDisallow: /api/osm-planet')
         with patch('cloud_discovery.read_robots', return_value=rules) as policy, \

@@ -154,13 +154,82 @@ def profile_accounts(value):
     return sorted(accounts)
 
 
+def router_profile(script, url):
+    """Read literal server route data without executing code or following references."""
+    text = script.strip()[:256_000]
+    pos = 0
+    invalid = 'Unrecognized directory route'
+    token = re.compile(r'"(?:[^"\\]|\\.)*"|\$R\[\d+\]=?|![01]|-?\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?|[\w$-]+|[][{}]')
+
+    def take(literal):
+        nonlocal pos
+        if text.startswith(literal, pos):
+            pos += len(literal)
+            return True
+        return False
+
+    def read(depth=0):
+        nonlocal pos
+        match = token.match(text, pos)
+        if not match or depth > 24:
+            raise ValueError(invalid)
+        pos = match.end()
+        atom = match[0]
+        if atom.startswith('$R['):
+            return read(depth + 1) if atom.endswith('=') else None
+        if atom in ('{', '['):
+            obj = atom == '{'
+            out, end = ({}, '}') if obj else ([], ']')
+            if take(end):
+                return out
+            while True:
+                if obj:
+                    field = token.match(text, pos)
+                    if not field or not re.fullmatch(r'[A-Za-z_$][\w$]*', field[0]) or field[0] in out:
+                        raise ValueError(invalid)
+                    pos = field.end()
+                    if not take(':'):
+                        raise ValueError(invalid)
+                    out[field[0]] = read(depth + 1)
+                else:
+                    out.append(read(depth + 1))
+                if take(end):
+                    return out
+                if not take(','):
+                    raise ValueError(invalid)
+        if atom.startswith('"'):
+            atom = re.sub(r'\\\\|\\x([0-9a-fA-F]{2})',
+                          lambda m: '\\u00' + m[1] if m[1] else m[0], atom)
+        if atom in ('!0', '!1'):
+            return atom == '!0'
+        return json.loads(atom)
+
+    if not take('$_TSR.router=($R=>$R[0]={manifest:') or not isinstance(read(), dict) or not take(',matches:'):
+        raise ValueError(invalid)
+    matches = read()
+    if not isinstance(matches, list) or not take(',dehydratedData:'):
+        raise ValueError(invalid)
+    prefix = '#mosques#$mosqueId#mosques#'
+    routes = [r for r in matches if isinstance(r, dict) and str(r.get('i')).startswith(prefix)]
+    if (len(routes) != 1 or routes[0]['i'] != prefix + url.rsplit('/', 1)[-1]
+            or routes[0].get('s') != 'success' or routes[0].get('ssr') is not True
+            or not isinstance(routes[0].get('l'), dict) or routes[0]['l'].get('hidden') is not False):
+        raise ValueError(invalid)
+    return routes[0]['l']
+
+
 def prayers_profile(raw, url, now, social=None):
     if len(raw) > MAX_BYTES:
         raise ValueError('Directory profile too large')
-    match = re.search(r'<script[^>]*\bid=["\']__NEXT_DATA__["\'][^>]*>(.*?)</script>', raw.decode('utf-8'), re.S)
-    if not match:
+    legacy, routed = [], []
+    for tag, body in re.findall(r'<script\b([^>]*)>(.*?)</script>', raw.decode('utf-8'), re.I | re.S):
+        if re.search(r'''\sid=["']__NEXT_DATA__["']''', tag):
+            legacy.append(body)
+        if re.search(r'\sdata-tsr-stream-part(?:\s|=|$)', tag) and body.lstrip().startswith('$_TSR.router='):
+            routed.append(body)
+    if len(legacy) + len(routed) != 1:
         raise ValueError('Directory profile unreadable')
-    value = json.loads(match[1])['props']['pageProps']['mosque']
+    value = json.loads(legacy[0])['props']['pageProps']['mosque'] if legacy else router_profile(routed[0], url)
     identifier = re.search(r'/mosques/([0-9]+)-', url)
     if (not identifier or str(value.get('id')) != identifier[1] or value.get('country') != 'United States'
             or value.get('hidden') is True):
@@ -483,13 +552,14 @@ def manifest(previous, result, run, env, now):
     if previous and (previous.get('schema') != 1 or previous.get('stage') != 'directory-discovery'):
         raise ValueError('Unexpected directory state')
     inventory, batch, cursor, files = (previous.get('inventory'), previous.get('batch'), previous.get('cursor', 0), {})
-    if result is not None:
+    usable = result is not None and result['profile_checks']['successful'] > 0
+    if usable:
         inventory, batch, files = inventory_files(result, now)
         cursor = result['cursor']
     payload = encoded({'inventory': inventory, 'batch': batch})
     digest = hashlib.sha256(payload.encode()).hexdigest()
     verified = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success', PUBLISH_RECEIPT=digest,
-                    PUBLISH_COVERAGE='2/2' if result is not None else '0/2')
+                    PUBLISH_COVERAGE='2/2' if usable else '0/2')
     current = merge_status({}, run, verified, now)['latest_deployment']
     from cloud_collect import eligible_day
     day = eligible_day(d.instant(run['created_at']), env) or d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
@@ -504,7 +574,7 @@ def manifest(previous, result, run, env, now):
     else:
         raise ValueError('Directory scan requires original native or owner manual run')
     value = {'schema': 1, 'stage': 'directory-discovery', 'updated_at': stamp(now), 'inventory': inventory,
-             'batch': batch, 'cursor': cursor, 'queue_order': QUEUE_ORDER if result is not None else previous.get('queue_order'),
+             'batch': batch, 'cursor': cursor, 'queue_order': QUEUE_ORDER if usable else previous.get('queue_order'),
              'scheduled': scheduled, 'latest_manual': latest_manual,
              'profile_checks': result['profile_checks'] if result else {'required': BATCH_SIZE, 'successful': 0},
              'profile_exclusions': result['profile_exclusions'] if result else {},
