@@ -1,5 +1,7 @@
 """No network. Exercise the discovery reader, retry cache and publication gate together."""
+import errno
 from datetime import timedelta
+from http.client import IncompleteRead
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 import json
@@ -24,7 +26,7 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
         self.calls = []
         self.cached = []
         for name, empty in [('REPORT', {}), ('SKIPPED_MOSQUE_SOURCES', set()), ('FAILED_SCAN_KEYS', set()),
-                            ('RESOLVED_URLS', set()), ('UNAVAILABLE_URLS', set()), ('DEFERRED_PAGES', set()),
+                            ('RESOLVED_URLS', set()), ('UNAVAILABLE_URLS', set()), ('DEFERRED_PAGES', set()), ('PAGE_ISSUES', {}),
                             ('CANCELLED_EVENTS', []), ('PARTIAL_CALENDARS', {})]:
             stub = patch.object(cloud, name, empty)
             stub.start()
@@ -89,6 +91,26 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
                 catalog = self.publish(NOW + timedelta(hours=1), self.before, error, **kwargs)
                 self.assertEqual(catalog['sources'][0]['status'], 'partial')
                 self.assertEqual(catalog['events'][0]['verified_at'], VERIFIED)
+
+    def test_unreachable_network_and_cutoff_body_preserve_exact_facts(self):
+        for failure in (URLError(OSError(errno.ENETUNREACH, 'fixture-secret')),
+                        OSError(errno.EHOSTUNREACH, 'fixture-secret'), IncompleteRead(b'fixture-secret')):
+            current = self.publish(NOW + timedelta(minutes=5), self.before, failure)
+            self.assertEqual(current['events'], self.before['events'])
+            self.assertEqual(current['sources'][0]['status'], 'ok')
+            self.assertEqual(current['discovery']['deferred_pages'], 1)
+            self.assertNotIn('fixture-secret', json.dumps(current['discovery']))
+
+    def test_unknown_failures_stay_partial_and_diagnostics_are_counts_only(self):
+        for failure, reason in [(OSError(errno.EIO, 'fixture-secret'), 'transport_unclassified'),
+                                (ValueError('fixture-secret'), 'rejected_lead'),
+                                (AssertionError('fixture-secret'), 'verification_error'),
+                                (TimeoutError('Discovery deadline'), 'budget_exhausted')]:
+            current = self.publish(NOW + timedelta(minutes=5), self.before, failure)
+            self.assertEqual(current['sources'][0]['status'], 'partial')
+            self.assertEqual(current['discovery']['unresolved_reasons'], {reason: 1})
+            self.assertNotIn('fixture-secret', json.dumps(current['discovery']))
+            self.assertNotIn('example.org', json.dumps(current['discovery']))
 
     def test_approval_hold_and_unscanned_source_cannot_use_old_token(self):
         first = self.publish(NOW + timedelta(minutes=2), self.before, HTTPError(self.page, 429, '', {}, None))

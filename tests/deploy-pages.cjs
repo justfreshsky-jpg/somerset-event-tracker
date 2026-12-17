@@ -101,6 +101,30 @@ test('rejects wrong, expired, ambiguous and cross-run artifacts before creation'
   assert.equal(f.posts().length, 0);
 });
 
+test('an inconsistent index only permits further GETs until the entire upload identity matches', async () => {
+  const f = fixture();
+  f.lists.unshift({total_count: 1, artifacts: []}, {total_count: 0, artifacts: [f.artifact]});
+  await deploy(f.args);
+  assert.equal(f.clock, 10000);
+  assert.equal(f.tokens, 1);
+  assert.equal(f.posts().length, 1);
+  assert.equal(f.calls.filter(c => c.route.endsWith('/artifacts')).length, 3);
+
+  const permanent = fixture();
+  permanent.lists = [{total_count: 0, artifacts: [permanent.artifact]}];
+  await assert.rejects(deploy(permanent.args), /Invalid Pages artifact list/);
+  assert.equal(permanent.calls.length, 12);
+  assert.equal(permanent.tokens, 0);
+  assert.equal(permanent.posts().length, 0);
+
+  const wrong = fixture();
+  wrong.lists.unshift({total_count: 1, artifacts: []});
+  wrong.artifact.workflow_run.head_sha = 'd'.repeat(40);
+  await assert.rejects(deploy(wrong.args), /identity mismatch/);
+  assert.equal(wrong.tokens, 0);
+  assert.equal(wrong.posts().length, 0);
+});
+
 test('missing artifact waits finitely without POST; malformed list fails closed', async () => {
   const f = fixture(); f.lists = [{total_count: 0, artifacts: []}];
   await assert.rejects(deploy(f.args), /not visible/);

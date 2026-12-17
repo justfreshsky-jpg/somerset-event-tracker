@@ -1,5 +1,6 @@
 """Read the native public URL batch and independently verify organizer evidence."""
 import csv
+import errno
 import hashlib
 import html
 import io
@@ -13,6 +14,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
+from http.client import IncompleteRead
 from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin, urlsplit
@@ -54,6 +56,7 @@ UNAVAILABLE_URLS = set()
 RESOLVED_URLS = set()
 PARTIAL_CALENDARS = {}
 DEFERRED_PAGES = set()
+PAGE_ISSUES = {}
 MAX_DEFERRED_PAGES = 8000
 SKIPPED_MOSQUE_SOURCES = set()
 FAILED_SCAN_KEYS = set()
@@ -864,7 +867,8 @@ def website_outage(error):
         error = error.reason
     if isinstance(error, TimeoutError):
         return str(error) not in {'Discovery deadline', 'Deferred source budget exhausted'}
-    return (isinstance(error, (HTTPError, ConnectionError, socket.gaierror))
+    return (isinstance(error, (HTTPError, ConnectionError, socket.gaierror, IncompleteRead))
+            or isinstance(error, OSError) and error.errno in {errno.ENETUNREACH, errno.EHOSTUNREACH}
             or isinstance(error, OSError) and str(error) == 'Unreadable announcement page'
             or isinstance(error, ValueError) and str(error) in {
                 'Organizer disallows automated access', 'Unreadable robots policy'})
@@ -881,6 +885,7 @@ class DailyDeferrals:
         self.day = now.astimezone(ZoneInfo('America/New_York')).date()
         self.lock = Lock()
         self.failed = set()
+        self.issues = {}
         self.previous = set()
         self.profiles = {}
         self.sources = set()
@@ -920,11 +925,22 @@ class DailyDeferrals:
         return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
     def unavailable(self, item, error=None):
-        if (error is None and not self.previous) or (error is not None and not website_outage(error)):
+        if error is None and not self.previous:
             return False
         pair = page_pair(item)
+        if error is not None and not website_outage(error):
+            # Fixed categories only. Never emit an exception, path or URL.
+            reason = 'transport_unclassified' if isinstance(error, OSError) else 'verification_error'
+            if isinstance(error, TimeoutError):
+                reason = 'budget_exhausted'
+            with self.lock:
+                self.issues[pair] = reason
+            return False
         key = self.key(pair)
         if not key or (error is None and key not in self.previous):
+            if error is not None:
+                with self.lock:
+                    self.issues[pair] = 'outside_deferral_scope'
             return False
         with self.lock:
             self.failed.add(pair)
@@ -938,6 +954,7 @@ class DailyDeferrals:
                 or (self.profiles and pages and not (pages['with_candidates'] or pages['without_candidates']))):
             REPORT['page_scan_incomplete'] = True
             pairs.clear()
+        PAGE_ISSUES.update(self.issues)
         DEFERRED_PAGES.update(pairs)
         REPORT['deferred_page_keys'] = sorted(self.key(pair) for pair in pairs)
         REPORT['deferred_pages'] = len(pairs)
@@ -958,7 +975,7 @@ def expand_observation(observation, now=None, social_scan=None, deferrals=None):
             except (ValueError, TypeError, KeyError):
                 rejected += 1
         return accepted, rejected, set()
-    except (OSError, RecursionError, AttributeError, AssertionError, ValueError) as error:
+    except (OSError, IncompleteRead, RecursionError, AttributeError, AssertionError, ValueError) as error:
         if isinstance(error, ValueError) and failure_reason(error) not in {'access_blocked', 'source_unavailable'}:
             return [], 1, set()
         # A malformed organizer response must not abort unrelated workers.
@@ -1099,6 +1116,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     RESOLVED_URLS.clear()
     PARTIAL_CALENDARS.clear()
     DEFERRED_PAGES.clear()
+    PAGE_ISSUES.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     FAILED_SCAN_KEYS.clear()
     CANCELLED_EVENTS.clear()
@@ -1144,6 +1162,10 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
                 pages['with_candidates'] += 1
             elif rejected:
                 pages['rejected'] += 1
+                try:
+                    deferrals.issues[page_pair(item)] = 'rejected_lead'
+                except (ValueError, TypeError):
+                    pass
             else:
                 pages['without_candidates'] += 1
                 RESOLVED_URLS.add(clean_url(item['url']))
