@@ -245,9 +245,12 @@ function render() {
     link.rel = 'noreferrer';
     card.append(link);
     const calendar = calendarLink(event);
-    if (calendar) card.append(calendar);
-
-    if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) card.append(shareInvitation(event));
+    if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) {
+      const actions = node('div', '', 'event-actions');
+      if (calendar) actions.append(calendar);
+      actions.append(shareInvitation(event));
+      card.append(actions);
+    } else if (calendar) card.append(calendar);
 
     if (event.occurrences.length > 1) {
       const dates = node('details');

@@ -317,7 +317,40 @@ body { background: linear-gradient(180deg,#e1f3ef,transparent 480px), var(--pape
 @media (max-width: 360px) {
   .events-main .controls .filter-grid :is(label,#format-filter), .events-main .controls > #clear { grid-column: 1/-1; }
 }
-html.large-text .events-main .controls, .events-main .controls:lang(tr), .events-main .controls:lang(ur) { container-type: inline-size; }
+.events-main .controls { container-type: inline-size; }
 @container (max-width: 18em) {
   .events-main .controls .filter-grid :is(label,#format-filter), .events-main .controls > #clear { grid-column: 1/-1; }
+}
+
+/* Keep the organizer link primary. Secondary actions wrap as the text grows. */
+.events-main .event-actions {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-block: 8px;
+}
+.events-main .event-actions > :is(.calendar-link, .share-invitation) {
+  flex: 1 1 auto; margin: 0; min-height: 50px; padding: .45rem .6rem;
+  font-size: 1rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere;
+}
+.results-shortcut::after, .friday-shortcut::after {
+  content: ""; width: .45em; height: .45em; flex-shrink: 0;
+  margin-inline: .55em .25em; margin-bottom: .22em;
+  border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
+}
+#view-title { scroll-margin-top: 1rem; }
+
+/* When text is enlarged, give complete words room before breaking them. */
+.site-header, .unified .hero { container-type: inline-size; }
+.unified .hero-time { line-height: 1.16; }
+.unified .hero-time span:empty { display: none; }
+@container (max-width: 15em) {
+  .section-links, .events-main .event-tabs { grid-template-columns: minmax(0, 1fr); }
+  .section-links a { flex-direction: row; gap: .5em; }
+}
+@container (max-width: 11em) {
+  .schedule .day-controls { grid-template-columns: 48px minmax(0, 1fr) 48px; }
+  #reset-day .icon, .time-row > .icon { display: none; }
+  .time-row { grid-template-columns: minmax(0, 1fr); }
+  .time-row time, .time-row .next-tag { grid-column: 1; grid-row: auto; }
+  .time-row .next-tag:empty { display: none; }
+  .unified .hero-time strong { font-size: min(2rem, 30cqi); }
+  .unified .hero h2 { font-size: min(2rem, 23cqi); }
 }

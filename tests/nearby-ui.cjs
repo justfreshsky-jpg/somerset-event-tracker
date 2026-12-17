@@ -380,3 +380,29 @@ test('shared city restores a compact nearby view and clearing cancels late GPS w
  prefs.manualLocation=null;listeners.get('storage')({key:'ummahnear.preferences.v1'});
  assert.equal(area.value,'central');assert.equal(p.run('area.center'),null);
 });
+
+test('generic mosque shortcut uses only a valid local choice and preserves the manual city',()=>{
+ const section=fs.readFileSync('hosting/section.js','utf8').replace(/^import .*?;\n/,'');
+ for(const [hash,record,expected] of [
+   ['#my-mosque','local-id','saved'],
+   ['#my-mosque','{"id":"state-id","state":"WA"}','saved'],
+   ['#my-mosque','{"id":"state-id","state":"ZZ"}','nearby'],
+   ['#my-mosque',null,'nearby'],
+   ['#my-mosque=foreign-id','local-id','nearby'],
+   ['','local-id','nearby']
+ ]) {
+   const p=page({});
+   const prefs={manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
+   Object.assign(p.context,{
+     location:{search:'',hash},URLSearchParams,
+     readPreferences:()=>prefs,updatePreferences:()=>assert.fail('unexpected write'),
+     localStorage:{getItem:()=>record},addEventListener(){}
+   });
+   p.document.querySelector=()=>({});
+   p.get('language').addEventListener=p.get('area').addEventListener=()=>{};
+   p.run(section);
+   assert.equal(p.get('area').value,expected);
+   assert.equal(p.get('clear-location').hidden,false);
+   assert.equal(p.get('view-title').tabIndex,-1);
+ }
+});
