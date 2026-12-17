@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Prepare optional bounded map reader
-        if: needs.due.outputs.directory == 'true'
+        if: needs.due.outputs.directory == 'true' || github.event_name == 'workflow_dispatch'
         timeout-minutes: 1
         continue-on-error: true
         run: >-

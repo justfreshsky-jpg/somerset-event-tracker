@@ -196,16 +196,17 @@ def social_identity(owner, body, candidate, reference):
 OSM_QUERY = """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
-SELECT DISTINCT ?item ?name ?english ?point ?site ?number ?street ?city ?state ?source WHERE {
+SELECT DISTINCT ?item ?name ?english ?officialName ?point ?site ?number ?street ?city ?state ?source WHERE {
   ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
         geo:hasGeometry/geo:asWKT ?shape .
-  OPTIONAL { ?item (k:website|k:url|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site }
+  OPTIONAL { ?item (k:website|k:official_website|k:url|<https://www.openstreetmap.org/wiki/Key:website:en>|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site }
   BIND(geof:centroid(?shape) AS ?point)
   FILTER(geof:latitude(?point) >= 17 && geof:latitude(?point) <= 72 &&
          geof:longitude(?point) >= -180 && geof:longitude(?point) <= -64)
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:housenumber> ?number;
                    <https://www.openstreetmap.org/wiki/Key:addr:street> ?street }
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:name:en> ?english }
+  OPTIONAL { ?item k:official_name ?officialName }
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:city> ?city;
                    <https://www.openstreetmap.org/wiki/Key:addr:state> ?state }
   OPTIONAL { ?item k:source ?source }
@@ -277,16 +278,28 @@ def openstreetmap_places(agent):
             number = record.get('number', {}).get('value', '')
             street_name = record.get('street', {}).get('value', '')
             names = {record['name']['value']}
-            english = record.get('english', {}).get('value', '')
-            if len(english) <= 160 and len(name_key(english).split()) >= 2:
-                names.add(english)
+            for field in ('english', 'officialName'):
+                alias = record.get(field, {}).get('value', '')
+                if len(alias) <= 160 and len(name_key(alias).split()) >= 2:
+                    names.add(alias)
+            origin = record.get('source', {}).get('value', '')
+            if re.search(r'prayers[\s_-]*connect', origin, re.I):
+                continue
+            # Preserve competing URLs as separate leads so the conflict gate
+            # sees both. Reject ambiguous path syntax and excessive lists.
+            site = record.get('site', {}).get('value', '')
+            sites = [site or None]
+            if ';' in site:
+                sites = site.split(';')
+                if len(sites) > 5 or not all(lead_url(v.strip()) for v in sites):
+                    continue
             for name in sorted(names):
-                origin = record.get('source', {}).get('value', '')
-                places.append(dict(directory_url=ref, name=name, official_url=record.get('site', {}).get('value'),
-                                   independent=not re.search(r'prayers[\s_-]*connect', origin, re.I),
-                                   city=record.get('city', {}).get('value', ''),
-                                   state=state_code(record.get('state', {}).get('value', '')),
-                                   coords=point, address=f'{number} {street_name}'.strip()))
+                for value in sites:
+                    places.append(dict(
+                        directory_url=ref, name=name, official_url=value.strip() if value else None,
+                        independent=True, city=record.get('city', {}).get('value', ''),
+                        state=state_code(record.get('state', {}).get('value', '')),
+                        coords=point, address=f'{number} {street_name}'.strip()))
     return places
 
 
