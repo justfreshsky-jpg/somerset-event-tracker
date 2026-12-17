@@ -507,6 +507,33 @@ A larger readable directory does not approve an organizer or establish complete
 Sunni coverage; private eligibility and current official event evidence still apply.
 
 
+## Recovery within the existing daily jobs
+
+The directory job tries a failed policy or index read again after five and
+thirty seconds only for temporary connection problems or incomplete transfers
+within its original deadline. A short response with outstanding bytes cannot
+authorize a page read. A failed or malformed index preserves the prior batch
+and timestamps with incomplete coverage. Both current indexes and usable
+profile evidence are still required. A manual payload is never relabeled as an
+automatic directory receipt.
+
+After the primary event scan, a full collection with time remaining can revisit
+up to 24 temporarily unreachable hosts once, one seed per host, within a shared
+40-second window. Short recovery jobs do not add this pass. During publication,
+up to four independent hosts can share the existing 60-second late check window
+(eight hosts total, two roles each). Access denials on robots and HTTP 429 stop
+other protected reads on the origin for that publication. A denied detail page
+stops further reads of that URL. Calendar detail reads to the same host are
+paced sequentially and stop on a rate limit. Unreadable evidence never counts
+as a verified empty result.
+
+A rotating feed may omit an existing announcement. The publisher can add up
+to 32 previously published evidence URLs (four per host) to today's verification
+queue. Only eligible, unexpired entries from the hash-verified public baseline
+whose source was successfully scanned and is still approved may supply a URL.
+Each page goes through the normal identity, event, cancellation and expiry
+checks. Missing or failed reads cannot advance verification timestamps.
+
 ## Previous-evening preparation (December 8)
 
 The existing Workspace clock prepares the next morning's directory at 17:00

@@ -23,6 +23,60 @@ class DeferredSourceTests(unittest.TestCase):
         self.addCleanup(sleep.stop)
         self.sleep = sleep.start()
 
+    def test_policy_denial_honored_by_audit_adapter_and_discovery_until_next_run(self):
+        import cloud_discovery as cloud
+        cloud.read_page.cache_clear()
+        self.addCleanup(cloud.read_page.cache_clear)
+        for status in (401, 403, 429):
+            src._robots.clear()
+            with src.publication_access(), patch.object(src, '_read', side_effect=HTTPError(POLICY, status, '', {}, None)) as read, \
+                 patch.object(cloud, 'read') as discovery:
+                for url in (PAGE, PAGE+'second'):
+                    with self.assertRaises(HTTPError):
+                        src.read_public(url)
+                with self.assertRaises(HTTPError):
+                    cloud.read_page(PAGE+'third')
+                self.assertEqual(read.call_count, 1)
+                discovery.assert_not_called()
+        src._robots.clear()
+        with patch.object(src, '_read', side_effect=['User-agent: *\\nAllow: /', 'recovered']):
+            self.assertEqual(src.read_public(PAGE), 'recovered')
+
+    def test_rate_limit_respected_across_calendar_and_website_readers(self):
+        import cloud_collect
+        import nbic_source
+        url = nbic_source.URL
+        with src.publication_access(), patch.object(nbic_source, 'read') as calendar, \
+             patch('cloud_discovery.public_host'), patch.object(cloud_collect, 'build_opener') as network:
+            with self.assertRaises(HTTPError):
+                src.guarded_get(url, Mock(side_effect=HTTPError(url, 429, '', {}, None)))
+            with self.assertRaises(HTTPError):
+                nbic_source.fetch_nbic(NOW)
+            with self.assertRaises(HTTPError):
+                cloud_collect.scan(url, time.monotonic()+60)
+            calendar.assert_not_called()
+            network.assert_not_called()
+
+    def test_page_denial_is_narrow_but_rate_limit_stops_whole_origin(self):
+        from unittest.mock import Mock
+        with src.publication_access():
+            self.check_stops()
+
+    def check_stops(self):
+        for code in (401, 403, 429):
+            src._stops.clear()
+            get = Mock(side_effect=[HTTPError(PAGE, code, '', {}, None), 'other'])
+            for _ in range(2):
+                with self.assertRaises(HTTPError):
+                    src.guarded_get(PAGE, get)
+            if code == 429:
+                with self.assertRaises(HTTPError):
+                    src.guarded_get(PAGE+'other', get)
+                self.assertEqual(src.guarded_get('https://another.example/', get), 'other')
+            else:
+                self.assertEqual(src.guarded_get(PAGE+'other', get), 'other')
+            self.assertEqual(get.call_count, 2)
+
     def test_four_gaps_recover_in_order_without_repeating_discovery(self):
         calls = []
 
@@ -38,7 +92,10 @@ class DeferredSourceTests(unittest.TestCase):
         catalog = build_catalog(SOURCES, reader, [], NOW)
         self.assertEqual([s['status'] for s in catalog['sources']], ['ok'] * 4)
         self.assertEqual(reader('daily-discovery', NOW), [])
-        self.assertEqual(calls, [*IDS, *IDS, 'daily-discovery'])
+        self.assertEqual(calls[:4], list(IDS))
+        self.assertCountEqual(calls[4:-1], IDS)
+        self.assertEqual(calls[-1], 'daily-discovery')
+        self.assertLess(calls.index('mcmc', 4), calls.index('mcmc-jummah', 4))
         self.sleep.assert_called()
         self.assertIsNone(src._recovery_deadline.get())
 
@@ -92,7 +149,9 @@ class DeferredSourceTests(unittest.TestCase):
         for item in sources:
             with self.assertRaises((ValueError, TimeoutError)):
                 reader(item['id'], NOW)
-        self.assertEqual(calls, [s['id'] for s in sources] + list(IDS))
+        self.assertEqual(calls[:len(sources)], [s['id'] for s in sources])
+        self.assertCountEqual(calls[len(sources):], [*IDS, 'iceb-jummah'])
+        self.assertIsNone(src._recovery_deadline.get())
 
     def test_late_read_has_one_short_attempt_and_no_nested_retry(self):
         with patch.object(src, 'build_opener') as builder:

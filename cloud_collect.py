@@ -304,10 +304,10 @@ def published_calendar_urls(root, source, get):
     return list(dict.fromkeys(urls))
 
 
-def scan(seed, deadline, defer=None):
+def scan(seed, deadline, defer=None, *, late=False):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
-    from public_sources import _temporary_transport
+    from public_sources import _temporary_transport, guarded_get
     rules = {}
     sitemap_urls = []
     if skip_social(seed):
@@ -363,7 +363,13 @@ def scan(seed, deadline, defer=None):
                 raise TimeoutError('Discovery deadline')
             try:
                 public_host(url)
-                response = build_opener(Redirect()).open(Request(url, headers={'User-Agent': AGENT}), timeout=8)
+                def open_page(target):
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError('Discovery deadline')
+                    return build_opener(Redirect()).open(Request(target, headers={'User-Agent': AGENT}),
+                                                        timeout=8 if remaining >= 8 else remaining)
+                response = guarded_get(url, open_page)
                 with response:
                     raw = bytearray()
                     while True:
@@ -384,7 +390,7 @@ def scan(seed, deadline, defer=None):
             except OSError as error:
                 # Match the publisher's existing safe GET recovery. A retry uses
                 # the same URL, policy, size limit and overall discovery budget.
-                if attempt or not _temporary_transport(error) or time.monotonic() + 1 >= deadline:
+                if late or attempt or not _temporary_transport(error) or time.monotonic() + 1 >= deadline:
                     raise
                 time.sleep(1)
     try:
@@ -560,15 +566,21 @@ def source_gap(error, seed):
     return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
-def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True):
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False):
     deadline = time.monotonic() + budget
-    deferred = {}
-    def check(url):
+    from public_sources import _temporary_transport
+    deferred, transient = {}, {}
+    def check(url, late_deadline=None):
+        stop = late_deadline if late_deadline is not None else deadline
         try:
             if scan_fn is scan:
-                return scan_fn(url, deadline, lambda read: deferred.setdefault(url, read)), None
-            return scan_fn(url, deadline), None
+                options = {'late': True} if late_deadline is not None else {}
+                return scan_fn(url, stop, lambda read: deferred.setdefault(url, read), **options), None
+            return scan_fn(url, stop), None
         except Exception as error:
+            if (late_transport and late_deadline is None and _temporary_transport(error)
+                    and str(error) != 'Discovery deadline'):
+                transient[url] = time.monotonic()
             # Keep the approved seed as a lead so later verification may recover it.
             return [{'source_url': url, 'url': url}], source_gap(error, url)
     # Only use spare time for optional feeds after the full primary pass.
@@ -583,6 +595,23 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
         return rows, gap
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, source_urls))
+        # On the first full pass only, give transient transport failures a
+        # quiet interval. Never repeat a completed scan or a protected skip.
+        if transient and time.monotonic() + 20 < deadline:
+            hosts = {}
+            for i, url in enumerate(source_urls):
+                if url in transient:
+                    hosts.setdefault(urlsplit(url).hostname, i)
+            indexes = list(hosts.values())[:24]
+            pause = max(transient[source_urls[i]] for i in indexes) + 5 - time.monotonic()
+            if pause > 0:
+                time.sleep(pause)
+            stop = min(deadline, time.monotonic() + 40)
+            def late_check(i):
+                return check(source_urls[i], stop)
+            for i, recovered in zip(indexes, pool.map(late_check, indexes)):
+                if not (recovered[1] or '').startswith('deadline:'):
+                    results[i] = recovered
         if deferred:
             results = list(pool.map(expand, zip(source_urls, results)))
     # Round robin prevents the first organizer consuming the bounded batch.
@@ -730,7 +759,7 @@ def main():
         now = datetime.now(timezone.utc)
         urls, budget = seeds(now), runtime_budget(now, os.environ)
         result = (recover_collection(json.loads(Path(sys.argv[3]).read_text()), urls, budget=budget)
-                  if sys.argv[1] == '--recover' else collect(urls, budget=budget))
+                  if sys.argv[1] == '--recover' else collect(urls, budget=budget, late_transport=budget > 180))
         Path(sys.argv[2]).write_text(json.dumps(result))
         return
     from health_status import ApiError

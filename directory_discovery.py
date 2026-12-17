@@ -286,6 +286,28 @@ def east_coast_index(raw, now, social=None, *, read_accounts=True):
     return rows
 
 
+class DirectoryInputError(ValueError):
+    """Only fixed source IDs and allowlisted reasons can leave the child process."""
+
+
+def directory_input(source, stage, deadline, read):
+    from cloud_collect import source_gap
+    from public_sources import _temporary_transport
+    # Keep retries inside the evening collection, while there is still time to
+    # process the full inventory. Never re-run successful inputs or a publisher.
+    for delay in (5, 30, None):
+        if time.monotonic() >= deadline:
+            raise TimeoutError('Directory budget exceeded')
+        try:
+            return read()
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            temporary = _temporary_transport(error) or isinstance(error, http.client.IncompleteRead)
+            if not temporary or delay is None or time.monotonic() + delay + 8 >= deadline:
+                reason = source_gap(error, '').partition(':')[0]
+                raise DirectoryInputError(f"{source['id']} {stage} {reason}") from None
+            time.sleep(delay)
+
+
 def reader(deadline):
     from cloud_discovery import public_host
     policies = {}
@@ -325,6 +347,11 @@ def reader(deadline):
                     raise TimeoutError('Directory budget exceeded')
                 chunk = response.read(min(65_536, limit + 1 - len(raw)))
                 if not chunk:
+                    # HTTPResponse.read(size) can silently stop on a truncated
+                    # response. A partial policy is never permission to fetch.
+                    remaining_bytes = getattr(response, 'length', None)
+                    if remaining_bytes:
+                        raise http.client.IncompleteRead(b'', remaining_bytes)
                     break
                 raw.extend(chunk)
                 if len(raw) > limit:
@@ -333,7 +360,12 @@ def reader(deadline):
     # Populate policy serially, before the bounded profile worker pool.
     for source in SOURCES:
         origin = 'https://' + urlsplit(source['url']).hostname
-        policies[origin] = robots_policy(fetch(origin + '/robots.txt', policy=True).decode('utf-8'), origin + '/robots.txt')
+        url = origin + '/robots.txt'
+        raw = directory_input(source, 'policy', deadline, lambda: fetch(url, policy=True))
+        try:
+            policies[origin] = robots_policy(raw.decode('utf-8'), url)
+        except ValueError:
+            raise DirectoryInputError(f"{source['id']} policy unreadable") from None
     return fetch
 
 
@@ -364,8 +396,11 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     # Also check source attribution and repeated records when social reads are off.
     indexes, east_accounts = [], {}
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
-        raw = fetch(source['url'])
-        rows = parser(raw, now, east_accounts, read_accounts=bool(social_readers)) if parser is east_coast_index else parser(raw, now)
+        raw = directory_input(source, 'index', deadline, lambda: fetch(source['url']))
+        try:
+            rows = parser(raw, now, east_accounts, read_accounts=bool(social_readers)) if parser is east_coast_index else parser(raw, now)
+        except (ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile):
+            raise DirectoryInputError(f"{source['id']} index invalid_content") from None
         indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
     rows = sorted((r for _, values in indexes for r in values), key=lambda r:
                   (PRIORITY_STATES.index(r['state']) if r['state'] in PRIORITY_STATES else len(PRIORITY_STATES), r['state'], r['directory_url']))
@@ -640,8 +675,12 @@ def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
         primary, extra = permitted_indexes()
-        result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=primary, public_indexes=True,
-                         extra_sources=extra)
+        try:
+            result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=primary,
+                             public_indexes=True, extra_sources=extra)
+        except DirectoryInputError as error:
+            # Return only a fixed classification, never a provider body or URL.
+            result = {'input_failure': str(error)}
         Path(sys.argv[2]).write_text(encoded(result))
         return
     from cloud_collect import eligible_day, proof
@@ -670,7 +709,14 @@ def main():
             subprocess.run([sys.executable, __file__, '--collect', str(output), str(rotation_cursor(previous))],
                            check=True, timeout=runtime_budget(now, env) + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             result = json.loads(output.read_text())
-        except (subprocess.SubprocessError, OSError, ValueError):
+            if 'input_failure' in result:
+                print('Directory input unavailable:', result['input_failure'])
+                result = None
+            else:
+                print('Directory profile coverage:', result['profile_checks']['successful'],
+                      'of', result['profile_checks']['required'])
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            print('Directory collection interrupted:', type(error).__name__)
             result = None
     publish_files(api, FILE, lambda current: manifest(current, result, run, env, datetime.now(timezone.utc)),
                   'Record public directory discovery')

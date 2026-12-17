@@ -6,7 +6,9 @@ import json
 import re
 import socket
 import time
+from contextlib import contextmanager
 from contextvars import ContextVar
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -63,6 +65,42 @@ _robots = {}
 _recovery_deadline = ContextVar('recovery_deadline', default=None)
 
 
+_stops = None
+
+
+@contextmanager
+def publication_access():
+    global _stops
+    _robots.clear()
+    _stops = {}
+    try:
+        yield
+    finally:
+        _robots.clear()
+        _stops = None
+
+
+def guarded_get(url, get, **kwargs):
+    """Share only denials with the other publication readers. No response bodies."""
+    origin = 'https://' + urlsplit(url).netloc
+    if _stops is None:
+        return get(url, **kwargs)
+    for target in (origin, url):
+        stop = _stops.get(target)
+        if stop:
+            code, denied = stop
+            raise HTTPError(denied, code, 'Source access unavailable', {}, None)
+    try:
+        return get(url, **kwargs)
+    except HTTPError as error:
+        if error.code in {401, 403, 429}:
+            # A failed policy or rate limit covers the entire origin. A single
+            # page requiring permission says nothing about a different page.
+            target = origin if error.code == 429 or url == origin + '/robots.txt' else url
+            _stops[target] = (error.code, url)
+        raise
+
+
 class InconclusivePolicy(ValueError):
     """An unreadable public policy, never permission to read the page."""
 
@@ -71,7 +109,7 @@ def collect_direct(sources, now, fetch, cutoff):
     """One late pass for transient gaps. Replay results in catalog order."""
     direct = {item['id'] for item in CENTRAL_MOSQUES} | {
         'mcmc', 'mcmc-jummah', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website'}
-    results, failures, pending = {}, {}, []
+    results, failures, pending = {}, {}, {}
     for source in sources:
         key = source['id']
         if excluded(source) or key not in direct:
@@ -81,28 +119,44 @@ def collect_direct(sources, now, fetch, cutoff):
         except Exception as error:
             failures[key] = error
             if isinstance(error, InconclusivePolicy) or _temporary_transport(error):
-                pending.append((key, time.monotonic() + 5))
+                host = urlsplit(source.get('url', '')).hostname or key
+                pending.setdefault(host, []).append((key, time.monotonic() + 5))
 
     # Keep network work bounded even during a widespread provider outage.
     deadline = min(cutoff, time.monotonic() + 60)
-    for key, earliest in pending[:4]:
-        if earliest >= deadline or time.monotonic() >= deadline:
-            break
-        delay = earliest - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        if time.monotonic() >= deadline:
-            break
+    def retry_host(group):
+        # Never compete with another role on the same host. Each worker has
+        # its own context, but every group shares the same absolute deadline.
         token = _recovery_deadline.set(deadline)
+        attempts = []
         try:
-            results[key] = fetch(key, now)
-        except Exception as error:
-            failures[key] = error
-        else:
-            del failures[key]
-            print(f'{key}: verified on deferred source read.')
+            for key, earliest in group[:2]:
+                if earliest >= deadline or time.monotonic() >= deadline:
+                    break
+                delay = earliest - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+                if time.monotonic() >= deadline:
+                    break
+                try:
+                    attempts.append((key, fetch(key, now), None))
+                except Exception as error:
+                    attempts.append((key, None, error))
+            return attempts
         finally:
             _recovery_deadline.reset(token)
+
+    if pending and deadline > time.monotonic():
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            groups = pool.map(retry_host, list(pending.values())[:8])
+            for group in groups:
+                for key, rows, error in group:
+                    if error is not None:
+                        failures[key] = error
+                    else:
+                        results[key] = rows
+                        del failures[key]
+                        print(f'{key}: verified on deferred source read.')
 
     def read(key, checked):
         if key in failures:
@@ -160,7 +214,7 @@ def read_public(url, binary=False):
     if origin not in _robots:
         try:
             policy_url = origin + "/robots.txt"
-            body = _read(policy_url)
+            body = guarded_get(policy_url, _read)
             try:
                 rules = robots_policy(body, policy_url)
             except ValueError as error:
@@ -180,7 +234,7 @@ def read_public(url, binary=False):
         _robots[origin] = rules
     if not _robots[origin].can_fetch(AGENT, url):
         raise ValueError("Organizer disallows automated access")
-    return _read(url, binary=binary)
+    return guarded_get(url, _read, binary=binary)
 
 
 def plain(value):
@@ -352,7 +406,7 @@ def parse_jummah(source_id, body, now):
     return [row]
 
 
-def fetch_events(source_id, now, *, mosque_reader=None):
+def fetch_events(source_id, now, *, mosque_reader=None, prior_events=()):
     if source_id in {s["id"] for s in CENTRAL_MOSQUES}:
         return fetch_central_mosque(source_id, now, mosque_reader or read_public)
     if source_id in {source['id'] for source in NATIONAL}:
@@ -360,7 +414,7 @@ def fetch_events(source_id, now, *, mosque_reader=None):
     if source_id == DISCOVERY['id']:
         from cloud_discovery import load
         from official_social import DailyPosts
-        return load_manifest(now) + load(now, DailyPosts.from_roster(now))
+        return load_manifest(now) + load(now, DailyPosts.from_roster(now), prior_events=prior_events)
     if source_id in {source['id'] for source in MOSQUES}:
         return fetch_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in COMMUNITY}:

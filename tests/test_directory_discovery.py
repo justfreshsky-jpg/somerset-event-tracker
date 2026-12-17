@@ -1,3 +1,4 @@
+from collections import Counter
 import copy
 from datetime import datetime, timezone
 import hashlib
@@ -94,6 +95,68 @@ class DirectoryTests(unittest.TestCase):
                     page.replace(b'hidden:!1', b'hidden:' + b'[' * 500)]:
             with self.assertRaises(ValueError):
                 q.prayers_profile(bad, URL, NOW)
+
+    def test_evening_recovers_temporary_policy_and_index_without_manual_input(self):
+        import time
+        calls = Counter()
+        pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(), URL: html()}
+        def opened(request, **kwargs):
+            url = request.full_url
+            calls[url] += 1
+            if url.endswith('/robots.txt'):
+                if 'prayersconnect' in url and calls[url] == 1:
+                    raise TimeoutError()
+                return io.BytesIO(b'User-agent: *\\nAllow: /')
+            if url == q.DOWNLOAD and calls[url] <= 2:
+                raise ConnectionResetError()
+            return io.BytesIO(pages[url])
+        with patch('cloud_discovery.public_host'), patch.object(q, 'build_opener') as opener, \
+             patch.object(time, 'sleep'):
+            opener.return_value.open.side_effect = opened
+            result = q.collect(0, NOW)
+        self.assertEqual([calls[q.SITEMAP], calls[q.DOWNLOAD], calls[URL]], [1, 3, 1])
+        self.assertEqual(calls['https://prayersconnect.com/robots.txt'], 2)
+        env, run = identity('repository_dispatch')
+        env.update(SCHEDULE_EXPRESSION='0 22 * * *', WORKSPACE_AUTOMATIC='true')
+        run.update(created_at='2026-12-02T22:02:00Z', run_started_at='2026-12-02T22:02:01Z')
+        done = datetime.fromisoformat('2026-12-02T23:05:00+00:00')
+        result['batch'][0]['checked_at'] = done.isoformat()
+        for row in result['rows']: row['checked_at'] = done.isoformat()
+        manifest, files = q.manifest({}, result, run, env, done)
+        receipt = manifest['scheduled']['2026-12-03']
+        self.assertIsNone(manifest['latest_manual'])
+        self.assertEqual(receipt['coverage'], {'required': 2, 'successful': 2})
+        self.assertEqual(receipt['receipt_sha256'], hashlib.sha256(files['directory-payload.json'].encode()).hexdigest())
+        with self.assertRaises(ValueError):
+            q.manifest(manifest, result, run, env, done)
+
+    def test_truncated_policy_is_not_an_empty_policy(self):
+        import time
+        class Truncated(io.BytesIO):
+            length = 12
+        with patch('cloud_discovery.public_host'), patch.object(q, 'build_opener') as opener, \
+             patch.object(time, 'sleep'):
+            opener.return_value.open.side_effect = lambda *a, **kw: Truncated(b'')
+            with self.assertRaises(q.DirectoryInputError):
+                q.reader(time.monotonic()+120)
+            self.assertEqual(opener.return_value.open.call_count, 3)
+            self.assertTrue(all(c.args[0].full_url.endswith('/robots.txt')
+                                for c in opener.return_value.open.call_args_list))
+
+    def test_index_denial_invalid_inventory_and_late_timeout_never_retried(self):
+        from urllib.error import HTTPError
+        from unittest.mock import Mock
+        from ssl import SSLError
+        for response in [HTTPError(q.SITEMAP, 403, 'private', {}, None),
+                         HTTPError(q.SITEMAP, 429, 'private', {}, None),
+                         SSLError('private'), b'<urlset/>', b'wrong', TimeoutError('private')]:
+            fetch = Mock(side_effect=[response])
+            with patch.object(q.time, 'sleep') as sleep, self.assertRaises(q.DirectoryInputError) as error:
+                q.collect(0, NOW, fetch, budget=10 if isinstance(response, TimeoutError) else 5400)
+            fetch.assert_called_once_with(q.SITEMAP)
+            sleep.assert_not_called()
+            self.assertNotIn('private', str(error.exception))
+            self.assertNotIn('https://', str(error.exception))
 
     def test_complete_profile_failure_keeps_original_batch_and_actual_error_counts(self):
         env, run = identity('workflow_dispatch')

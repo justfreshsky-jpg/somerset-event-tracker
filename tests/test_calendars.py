@@ -22,6 +22,42 @@ def item(title='Public program', **updates):
 
 
 class Calendars(unittest.TestCase):
+    def test_full_calendar_detail_capacity_is_reachable_at_one_request_per_second(self):
+        from unittest.mock import patch
+        urls = ['https://www.themuslimcenter.org/event-details/p' + str(i) for i in range(300)]
+        clock = [0.]
+        visits = []
+        def sleep(seconds):
+            clock[0] += seconds
+        def read(url):
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + u + '</loc></url>' for u in urls) + '</urlset>'
+            if url in urls:
+                visits.append(clock[0])
+                clock[0] += 0.25
+                raise HTTPError(url, 410, 'removed', {}, None)
+            return calendar([])
+        with patch('calendar_sources.time.sleep', sleep), patch('calendar_sources.time.monotonic', lambda:clock[0]):
+            self.assertEqual(fetch_calendar('mcgp-events', NOW, read), [])
+        self.assertEqual(visits, list(range(1,301)))
+
+    def test_rate_limit_stops_all_further_calendar_detail_reads(self):
+        from unittest.mock import patch
+        urls = ['https://www.themuslimcenter.org/event-details/' + suffix for suffix in ('one','two','three')]
+        visits = []
+        def read(url):
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + u + '</loc></url>' for u in urls) + '</urlset>'
+            if url in urls:
+                visits.append(url)
+                raise HTTPError(url, 429, 'rate limit', {}, None)
+            return calendar([])
+        with patch('calendar_sources.time.sleep'), self.assertRaises(HTTPError):
+            fetch_calendar('mcgp-events', NOW, read)
+        self.assertEqual(visits, [urls[0]])
+
     def test_mcgp_discovers_later_details_without_inventing_occurrences(self):
         base = 'https://www.themuslimcenter.org/event-details/'
         later = item('Later public program', slug='later-program', scheduling={'config': {

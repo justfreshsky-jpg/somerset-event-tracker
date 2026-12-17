@@ -1,7 +1,7 @@
 """Upcoming facts from the public MCGP and CAIR-NJ event calendars."""
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
+import time
 from datetime import datetime, timedelta
 from urllib.error import HTTPError
 from xml.etree import ElementTree
@@ -125,10 +125,18 @@ def fetch_mcgp(now, read):
         if len(events) != 1 or events[0].get('slug') != url.rsplit('/', 1)[-1]:
             raise ValueError('MCGP event page identity changed')
         return events
-    # Bound requests and memory; do not retain full pages or registration data.
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for events in pool.map(detail, urls):
-            items.extend(events)
+    # One host, one outstanding request. A denial stops the entire detail
+    # walk immediately. A deadline must never turn a partial list into success.
+    start = time.monotonic()
+    deadline = start + 360
+    for url in urls:
+        delay = max(0, start + 1 - time.monotonic())
+        if delay:
+            time.sleep(delay)
+        start = time.monotonic()
+        if start >= deadline:
+            raise TimeoutError('Calendar detail budget exhausted')
+        items.extend(detail(url))
     return parse_mcgp_items(items, now)
 
 

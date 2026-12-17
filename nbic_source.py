@@ -130,12 +130,13 @@ def parse_community_sections(html, now, common):
 
 
 def fetch_nbic(now):
+    from public_sources import guarded_get
     try:
-        rules = robots_policy(read(URL + "robots.txt"))
+        rules = robots_policy(guarded_get(URL + "robots.txt", read))
     except HTTPError as error:
         if error.code not in {404, 410}:
             raise
         rules = robots_policy('')
     if not rules.can_fetch(AGENT, URL):
         raise ValueError("Organizer disallows this fetch")
-    return parse_nbic(read(URL), now)
+    return parse_nbic(guarded_get(URL, read), now)
