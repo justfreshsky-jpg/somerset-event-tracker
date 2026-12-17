@@ -295,7 +295,7 @@ def build_catalog(sources, fetcher, catalogs, now):
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
                 for row in CANCELLED_EVENTS:
                     remember_cancellation(cancellations, row, source, now)
-                from cloud_discovery import RESOLVED_URLS, calendar_resolved
+                from cloud_discovery import RESOLVED_URLS, calendar_resolved, DEFERRED_PAGES, page_pair
                 fresh = {row['id'] for row in events}
                 resolved = RESOLVED_URLS | {discovery.canonical_url(row['evidence_url']) for row in events}
                 retained = []
@@ -312,8 +312,13 @@ def build_catalog(sources, fetcher, catalogs, now):
                             retained.append(prior)
                 if retained:
                     events = retained + events
-                    if any(row.get('source_url') not in SKIPPED_MOSQUE_SOURCES for row in retained):
+                    unresolved = [row for row in retained if row['source_url'] not in SKIPPED_MOSQUE_SOURCES
+                                  and not (REPORT.get('checked_at') == checked and page_pair(row) in DEFERRED_PAGES)]
+                    REPORT['unresolved_retained'] = len(unresolved)
+                    if unresolved:
                         record.update(status='partial', message='Some discovery sources are unavailable; previous verification dates are retained.')
+                if REPORT.get('page_scan_incomplete'):
+                    record.update(status='partial', message='Discovery source coverage is incomplete.')
                 REPORT['retained_after_outage'] = len(retained)
                 # Only standalone grants are required social sources. A
                 # previously recorded policy skip is accounted for below.
@@ -512,11 +517,15 @@ def publish_catalog():
     read_page = shared_mosque_reader(roster, read_public)
     page_coverage = review(now, read_page)
 
+    prior_report = previous[-1].get('discovery') if previous else None
+    if not isinstance(prior_report, dict) or prior_report.get('checked_at') != previous[-1]['generated_at']:
+        prior_report = None
+
     def fetch_source(source_id, checked):
         # The final catalog is the hash-checked live baseline. Only its public
         # evidence URLs can supplement rotating leads, never its facts as new data.
         return fetch_events(source_id, checked, mosque_reader=read_page,
-                            prior_events=previous[-1]['events'])
+                            prior_events=previous[-1]['events'], prior_report=prior_report)
 
     def approved_fetch(source_id, checked):
         return read_approved_source(source_id, checked, fetch_source)

@@ -43,6 +43,21 @@ failed temporarily. Complete empty reads, changed details, cancellations and
 organizer holds still take precedence. The discovery receipt counts calendars
 with mixed results without recording event text or URLs.
 
+For a successful current seed scan, a temporarily unavailable announcement
+on the same approved mosque website can be deferred separately. The
+hash-checked release carries bounded, date-scoped digests for the exact
+organizer, source and page. Recovery skips those pages and their cached
+candidates until the next Eastern date. The next scan uses the normal queue,
+including the bounded revisit of previously published links. Deferral cannot
+extend verification or expiry. Readable withdrawals, cancellations, lost
+approvals and organizer holds still win.
+
+Required-role coverage measures completion under this policy. It is separate
+from raw successful reads, protected site skips, deferred pages and retained
+listings. Missing leads without outage evidence, incomplete seed coverage,
+a wholly unreadable page scan and unresolved mixed calendars remain partial.
+Discovery diagnostics do not contain event text, exception bodies or URLs.
+
 ## Confirmation and eligibility
 
 An approved organizer's clear current official announcement is sufficient for an
