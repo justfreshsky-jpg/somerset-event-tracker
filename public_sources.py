@@ -406,7 +406,7 @@ def parse_jummah(source_id, body, now):
     return [row]
 
 
-def fetch_events(source_id, now, *, mosque_reader=None, prior_events=()):
+def fetch_events(source_id, now, *, mosque_reader=None, prior_events=(), prior_report=None):
     if source_id in {s["id"] for s in CENTRAL_MOSQUES}:
         return fetch_central_mosque(source_id, now, mosque_reader or read_public)
     if source_id in {source['id'] for source in NATIONAL}:
@@ -414,7 +414,7 @@ def fetch_events(source_id, now, *, mosque_reader=None, prior_events=()):
     if source_id == DISCOVERY['id']:
         from cloud_discovery import load
         from official_social import DailyPosts
-        return load_manifest(now) + load(now, DailyPosts.from_roster(now), prior_events=prior_events)
+        return load_manifest(now) + load(now, DailyPosts.from_roster(now), prior_events=prior_events, prior_report=prior_report)
     if source_id in {source['id'] for source in MOSQUES}:
         return fetch_mosque(source_id, now, read_public)
     if source_id in {source['id'] for source in COMMUNITY}:

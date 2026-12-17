@@ -13,7 +13,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
-from urllib.error import HTTPError
+from threading import Lock
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
@@ -52,6 +53,8 @@ REPORT = {}
 UNAVAILABLE_URLS = set()
 RESOLVED_URLS = set()
 PARTIAL_CALENDARS = {}
+DEFERRED_PAGES = set()
+MAX_DEFERRED_PAGES = 8000
 SKIPPED_MOSQUE_SOURCES = set()
 FAILED_SCAN_KEYS = set()
 CANCELLED_EVENTS = []
@@ -854,11 +857,99 @@ def failure_reason(error):
     }.get(str(error), 'invalid_candidate')
 
 
-def expand_observation(observation, now=None, social_scan=None):
+def website_outage(error):
+    # Never convert a missed deadline, bad redirect, parser bug or eligibility
+    # failure into an accounted-for external outage.
+    if isinstance(error, URLError) and not isinstance(error, HTTPError):
+        error = error.reason
+    if isinstance(error, TimeoutError):
+        return str(error) not in {'Discovery deadline', 'Deferred source budget exhausted'}
+    return (isinstance(error, (HTTPError, ConnectionError, socket.gaierror))
+            or isinstance(error, OSError) and str(error) == 'Unreadable announcement page'
+            or isinstance(error, ValueError) and str(error) in {
+                'Organizer disallows automated access', 'Unreadable robots policy'})
+
+
+def page_pair(item):
+    return (d.canonical_url(item['source_url']), d.canonical_url(item.get('evidence_url') or item['url']))
+
+
+class DailyDeferrals:
+    """One Eastern day's unavailable official pages, scoped to current approvals."""
+    def __init__(self, now, observations, previous):
+        from mosque_affiliations import REGISTRY, approved
+        self.day = now.astimezone(ZoneInfo('America/New_York')).date()
+        self.lock = Lock()
+        self.failed = set()
+        self.previous = set()
+        self.profiles = {}
+        self.sources = set()
+        if not REPORT.get('native_coverage'):
+            return
+        # Only the authenticated batch and its checked additions qualify.
+        # Supplemental leads and retry state cannot grant their own coverage.
+        self.sources = {item['source_url'] for item, _ in observations
+                        if set(item) == {'source_url', 'url'} and item.get('source_url')
+                        and hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] not in FAILED_SCAN_KEYS}
+        for profile in REGISTRY['mosques']:
+            if approved(profile, now):
+                self.profiles.setdefault(profile['official_host'], []).append(profile)
+        if not isinstance(previous, dict):
+            return
+        try:
+            stamp = d.instant(previous['checked_at'])
+            keys = previous['deferred_page_keys']
+            if (stamp <= now and stamp.astimezone(ZoneInfo('America/New_York')).date() == self.day
+                    and isinstance(keys, list) and len(keys) <= MAX_DEFERRED_PAGES
+                    and all(isinstance(k, str) and re.fullmatch('[0-9a-f]{64}', k) for k in keys)):
+                self.previous = set(keys)
+        except (KeyError, ValueError, TypeError):
+            pass  # Legacy or invalid metadata grants no skips.
+
+    def key(self, pair):
+        from mosque_affiliations import matches_organizer_urls
+        source, url = pair
+        if source not in self.sources or not same_organizer_url(source, url):
+            return None
+        host = urlsplit(source).hostname.removeprefix('www.')
+        profiles = [p for p in self.profiles.get(host, ())
+                    if matches_organizer_urls(p, {'source_url': source, 'url': url})]
+        if len(profiles) != 1:
+            return None
+        identity = [self.day.isoformat(), profiles[0]['id'], source, url]
+        return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+    def unavailable(self, item, error=None):
+        if (error is None and not self.previous) or (error is not None and not website_outage(error)):
+            return False
+        pair = page_pair(item)
+        key = self.key(pair)
+        if not key or (error is None and key not in self.previous):
+            return False
+        with self.lock:
+            self.failed.add(pair)
+        return True
+
+    def finish(self, resolved, pages):
+        # A single working sibling keeps a mixed calendar available for recovery.
+        failed_only = UNAVAILABLE_URLS - resolved
+        pairs = {pair for pair in self.failed if pair[1] in failed_only}
+        if (len(pairs) > MAX_DEFERRED_PAGES
+                or (self.profiles and pages and not (pages['with_candidates'] or pages['without_candidates']))):
+            REPORT['page_scan_incomplete'] = True
+            pairs.clear()
+        DEFERRED_PAGES.update(pairs)
+        REPORT['deferred_page_keys'] = sorted(self.key(pair) for pair in pairs)
+        REPORT['deferred_pages'] = len(pairs)
+
+
+def expand_observation(observation, now=None, social_scan=None, deferrals=None):
     item, observed = observation
     try:
         if not reviewed_identity(item, now):
             raise ValueError('Official organizer approval required')
+        if set(item) == {'source_url', 'url'} and deferrals and deferrals.unavailable(item):
+            return [], 0, {clean_url(item['url'])}
         candidates = structured_candidates(item, now=now, social_scan=social_scan) if set(item) == {'source_url', 'url'} else [item]
         accepted, rejected = [], 0
         for candidate in candidates:
@@ -875,6 +966,8 @@ def expand_observation(observation, now=None, social_scan=None):
         if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
             try:
                 unavailable.add(clean_url(item['url']))
+                if deferrals:
+                    deferrals.unavailable(item, error)
             except ValueError:
                 pass
         return [], 1, unavailable
@@ -998,13 +1091,14 @@ def calendar_resolved(url, prior, resolved):
     return not index_failed and not (keys & deferred)
 
 
-def load(now, social_scan=None, *, prior_events=()):
+def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
     REPORT.clear()
     UNAVAILABLE_URLS.clear()
     RESOLVED_URLS.clear()
     PARTIAL_CALENDARS.clear()
+    DEFERRED_PAGES.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     FAILED_SCAN_KEYS.clear()
     CANCELLED_EVENTS.clear()
@@ -1024,6 +1118,7 @@ def load(now, social_scan=None, *, prior_events=()):
     observations.extend(additions)
     observations = [(item, seen) for item, seen in observations if item.get('source_url') not in SKIPPED_MOSQUE_SOURCES]
     gaps = dict(Counter(gaps) + Counter(additional_gaps))
+    deferrals = DailyDeferrals(now, observations, prior_report)
     if prior_events:
         rechecks = list(missing_evidence_pages(now, observations, prior_events))
         REPORT['prior_evidence_pages'] = len(rechecks)
@@ -1036,7 +1131,7 @@ def load(now, social_scan=None, *, prior_events=()):
         REPORT['supplemental_pages'] = len(extra)
         observations.extend(extra)
     with ThreadPoolExecutor(max_workers=24) as pool:
-        expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan), observations))
+        expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan, deferrals), observations))
     # Count readable pages separately from actual event leads and successful
     # verifications. These are aggregates, never organizer or reader data.
     pages = Counter()
@@ -1044,7 +1139,7 @@ def load(now, social_scan=None, *, prior_events=()):
     for (item, _), (candidates, rejected, unavailable) in zip(observations, expanded):
         if set(item) == {'source_url', 'url'}:
             if unavailable:
-                pages['unavailable'] += 1
+                pages['deferred' if not rejected else 'unavailable'] += 1
             elif candidates:
                 pages['with_candidates'] += 1
             elif rejected:
@@ -1067,9 +1162,12 @@ def load(now, social_scan=None, *, prior_events=()):
                                   observed=len(social_scan.observed),
                                   with_account_links=len({key[0] for key in social_scan.accounts}))
     pending = state.merge(clean, state.load(), now)
+    failed_reads = deferrals.failed.copy()
+
     def check(item):
-        if item['source_url'] in SKIPPED_MOSQUE_SOURCES:
-            return [], 'source_unavailable'
+        if (item['source_url'] in SKIPPED_MOSQUE_SOURCES or page_pair(item) in failed_reads
+                or deferrals.unavailable(item)):
+            return [], 'deferred'
         if excluded(item):
             return [], 'invalid_candidate'
         try:
@@ -1081,13 +1179,14 @@ def load(now, social_scan=None, *, prior_events=()):
                 return [], 'affiliation_review'
             return rows, 'accepted'
         except Exception as error:
+            deferrals.unavailable(item, error)
             return [], failure_reason(error)
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, (entry['candidate'] for entry in pending)))
     rows = [row for batch, _ in results for row in batch]
     CANCELLED_EVENTS.extend(entry['candidate'] for entry, (_, reason) in zip(pending, results)
                             if reason == 'verified_cancellation')
-    transient = {'source_unavailable', 'access_blocked'}
+    transient = {'source_unavailable', 'access_blocked', 'deferred'}
     unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
     resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
     # An independently retried event cannot attest to every sibling on its
@@ -1097,6 +1196,7 @@ def load(now, social_scan=None, *, prior_events=()):
              if reason in {'identity_unconfirmed', 'affiliation_review'}}
     RESOLVED_URLS.update((resolved - failures) | holds)
     UNAVAILABLE_URLS.update(failures - RESOLVED_URLS)
+    deferrals.finish(resolved, pages)
     for url in UNAVAILABLE_URLS & resolved:
         PARTIAL_CALENDARS[url] = (url in initial_unavailable, set(), set())
     for entry, (_, reason) in zip(pending, results):
@@ -1106,8 +1206,16 @@ def load(now, social_scan=None, *, prior_events=()):
             _, deferred, decided = decision
             (deferred if reason in transient else decided).update(calendar_keys(item))
     REPORT['partial_calendars'] = len(PARTIAL_CALENDARS)
-    remaining = state.record(pending, [reason for _, reason in results], now)
+    attempted, outcomes, deferred = [], [], []
+    for entry, (_, reason) in zip(pending, results):
+        if reason == 'deferred':
+            deferred.append(entry)  # No new attempt; preserve the retry history.
+        else:
+            attempted.append(entry)
+            outcomes.append(reason)
+    remaining = state.record(attempted, outcomes, now) + deferred
     state.save(remaining)
+    REPORT['deferred_candidates'] = len(deferred)
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
     if pages['unavailable']:
         reasons['source_unavailable'] += pages['unavailable']
@@ -1117,6 +1225,6 @@ def load(now, social_scan=None, *, prior_events=()):
     REPORT.update(last_cloud_run=last_run.isoformat(), checked_at=now.isoformat(),
                   candidates=len(pending) + invalid, accepted=len(rows), rejected=sum(reasons.values()),
                   reasons=dict(sorted(reasons.items())), pending=len(remaining),
-                  retried=sum(entry['attempts'] > 0 for entry in pending), research_gaps=gaps)
-    print('Cloud discovery: ' + json.dumps(REPORT))
+                  retried=sum(entry['attempts'] > 0 for entry in attempted), research_gaps=gaps)
+    print('Cloud discovery: ' + json.dumps({k:v for k,v in REPORT.items() if k != 'deferred_page_keys'}))
     return rows
