@@ -43,6 +43,20 @@ class ApprovalTests(unittest.TestCase):
             a.add_places(target, state, moment)
             self.assertEqual(target, [])
 
+    def test_held_legacy_mosque_cannot_reappear_as_a_place(self):
+        from central_mosques import MOSQUES
+        from catalog_export import directory_rows
+        item = next(m for m in MOSQUES if m['id'] == 'iscj')
+        place = dict(self.place(1), **{k:item[k] for k in ('name','address','city')})
+        payload = dict(self.snapshot(), version=2, new_organizers=[], verified_places=[place])
+        row = next(r for r in payload['approvals'] if r['organizer_id'] == item['id'])
+        row['state'] = 'hold'
+        saved = a.merge(self.seed, payload, self.profiles, NOW)
+        a.apply(saved, self.profiles, NOW)
+        directory = directory_rows([item], self.profiles, NOW)
+        a.add_places(directory, saved, NOW)
+        self.assertEqual(directory, [])
+
     def test_invalid_private_duplicate_expired_or_unbound_place_rejected(self):
         p = self.place(1)
         for rows in [[p,p], [p,dict(self.place(2),address='1 Example Rd')], [dict(p, evidence='hidden')],

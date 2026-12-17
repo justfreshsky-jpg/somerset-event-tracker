@@ -95,17 +95,25 @@ def verified_places(values, completed):
 
 def add_places(directory, saved, now):
     """Only extend state directory shards, after event and venue selection."""
-    from website_leads import place_key
+    from central_mosques import MOSQUES
+    from website_leads import place_key, identity_names
     excluded_ids = SUSPENDED_DIRECTORY_IDS | set(saved.get('new_organizer_holds', []))
     organizers = saved.get('new_organizers', [])
-    reserved = {place_key(p) for p in [*directory, *organizers]}
+    # Inactive legacy sites are absent from the filtered directory. Reserve
+    # them too, including aliases for the entry with no usable street.
+    legacy = [dict(m, state='NJ') for m in MOSQUES]
+    reserved = {place_key(p) for p in [*directory, *organizers, *legacy]}
+    uncertain = {(state, city, name) for p in legacy for state, city, street in [place_key(p)]
+                 if not street for name in identity_names(p['name'])}
     ids = excluded_ids | {p['id'] for p in organizers}
     for p in saved.get('verified_places', []):
-        if (instant(p['expires_at']) <= now or place_key(p) in reserved
+        key = place_key(p)
+        if (instant(p['expires_at']) <= now or key in reserved
+                or any((*key[:2], name) in uncertain for name in identity_names(p['name']))
                 or p['id'].replace('place-', 'directory-', 1) in ids):
             continue
         directory.append({k: v for k, v in p.items() if k != 'reviewed_at'})
-        reserved.add(place_key(p))
+        reserved.add(key)
     directory.sort(key=lambda p: (p['state'], p['name'].casefold(), p['id']))
 
 
