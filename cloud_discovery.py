@@ -668,6 +668,16 @@ def organizer_named(profile, body):
         zip_match = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address)
         if zip_match and street(address) and profile.get('city') and profile.get('state'):
             from event_formats import address_key
+            # An exact short title on an already approved site can identify
+            # its organizer. It cannot supply any event location or new grant.
+            if profile.get('approval_state') == 'approved' and host:
+                from directory_discovery import STATES
+                declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
+                if host.upper() in declared and profile['state'] in STATES:
+                    for state in (profile['state'], STATES[profile['state']]):
+                        label = normalize(' '.join((host, profile['city'], state)))
+                        if text.strip() in (label, label + ' ' + zip_match[1]):
+                            return True
             postal = ' '.join((address.split(',')[0], profile['city'], profile['state'], zip_match[1]))
             if ' ' + address_key(postal) + ' ' in ' ' + address_key(body) + ' ':
                 declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])

@@ -45,8 +45,14 @@ class OvertureSelection(TestCase):
 
     def test_mirrors_and_overfull_lists_do_not_create_uncontested_leads(self):
         self.assertEqual(sample_at(66, -150, updates={'sources':[{'dataset':'Prayers Connect'}]}), [])
-        self.assertEqual(sample_at(66, -150, updates={'websites':['https://example.org/'] * 5 +
-                                                                ['https://different.org/']}), [])
+        many = sample_at(66, -150, updates={'websites':['https://example.org/'] * 5 +
+                                               ['https://different.org/']})
+        other, = sample_at(66, -150)
+        self.assertEqual(website_leads([PROFILE], [other, *many]), {'one': None})
+        self.assertEqual(website_leads([PROFILE], [*many, other]), {'one': None})
+        self.assertLessEqual(len(many), 2)
+        repeats = sample_at(66, -150, updates={'websites':['https://example.org/', 'https://www.example.org/'] * 3})
+        self.assertEqual(website_leads([PROFILE], repeats)['one']['url'], 'https://example.org/')
 
     def test_partial_daily_reads_rotate_every_group_to_the_front(self):
         self.assertEqual(list(places.group_order(0, 1)), [])

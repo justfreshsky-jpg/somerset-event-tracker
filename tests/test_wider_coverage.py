@@ -37,6 +37,17 @@ class WiderCoverage(TestCase):
         other, = dynamic_organizers.profiles([dict(record,source_urls=[HOME+'campus/one',HOME])])
         self.assertEqual(other['identity_url'], HOME+'campus/one')
 
+    def test_directory_alias_with_locality_can_confirm_only_an_approved_website(self):
+        profile = grant()
+        for title in ('VCIC | Edison, NJ', 'VCIC – Edison, New Jersey 08817'):
+            self.assertTrue(cloud.organizer_named(profile, title))
+            for changes in [dict(official_host='elsewhere.org'), dict(approval_state='hold'),
+                            dict(_directory_profile=False), dict(name='Valley Center')]:
+                self.assertFalse(cloud.organizer_named(dict(profile, **changes), title))
+        for body in ['VCIC', 'VCIC Edison NY', 'VCIC North Edison NJ', 'VCIC Edison NJ 08818',
+                     'VCIC 10 Other Street Edison NJ', 'Speaker at VCIC Edison NJ']:
+            self.assertFalse(cloud.organizer_named(profile, body))
+
     def test_distinctive_aliases_and_complete_postal_host_acronym(self):
         profile = grant()
         self.assertTrue(cloud.organizer_named(profile, 'Valley Community Islamic Center'))

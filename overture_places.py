@@ -6,10 +6,11 @@ import json
 import math
 import re
 import time
+from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
 
 from source_policy import RejectRedirect
-from website_leads import identity_names, lead_distance
+from website_leads import identity_names, lead_distance, lead_url
 
 STAC = 'https://stac.overturemaps.org/'
 AWS = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/'
@@ -181,23 +182,32 @@ def sample(profiles, day, budget):
             if any(isinstance(s, str) and re.search(r'prayers[\s_-]*connect', s, re.I) for s in datasets):
                 continue
             # Never truncate a competing set of sites into a single lead.
-            if len(row['websites'] or []) > 5:
-                continue
+            sites = {}
+            for raw in row['websites'] or []:
+                url = lead_url(raw)
+                if url:
+                    parts = urlsplit(url)
+                    sites.setdefault((parts.hostname.removeprefix('www.'), parts.path), url)
+                    if len(sites) > 1:
+                        break
+            conflict = len(sites) > 1
             independent = bool(datasets) and all(isinstance(s, str) and s.strip() for s in datasets)
-            if not row['websites'] and not (independent and address and len(cities) == 1):
+            if not sites and not (independent and address and len(cities) == 1):
                 continue
-            for site in row['websites'] or [None]:
-                place = dict(name=labels[j]['names']['primary'], official_url=site,
-                             city=next(iter(cities)) if len(cities) == 1 else '',
-                             independent=independent and row['operating_status'] == 'open',
-                             address=address, state=state,
-                             coords=coords,
-                             directory_url='https://explore.overturemaps.org/?id='+row['id'])
-                if matches is None:
-                    yield place
-                else:
-                    for key in matches:
-                        yield dict(place, candidate_id=key)
+            site = None if conflict else next(iter(sites.values()), None)
+            place = dict(name=labels[j]['names']['primary'], official_url=site,
+                         city=next(iter(cities)) if len(cities) == 1 else '',
+                         independent=independent and row['operating_status'] == 'open',
+                         address=address, state=state,
+                         coords=coords,
+                         directory_url='https://explore.overturemaps.org/?id='+row['id'])
+            if conflict:
+                place['website_conflict'] = True
+            if matches is None:
+                yield place
+            else:
+                for key in matches:
+                    yield dict(place, candidate_id=key)
 
 
 if __name__ == '__main__':
