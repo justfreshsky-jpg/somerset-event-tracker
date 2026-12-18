@@ -716,6 +716,10 @@ class DocumentTitle(HTMLParser):
     def handle_data(self, text):
         if self.inside and not self.done:
             self.title += text
+        elif self.cdata_elem == 'script' and ('<!--' in text or '<script' in text.lower()):
+            # HTML5 double-escaped scripts can contain an apparent end tag.
+            # Do not trust later title-like text across this boundary.
+            self.done = True
         elif self.cdata_elem is None and text.strip():
             self.done = True
 
