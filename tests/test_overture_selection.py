@@ -12,7 +12,7 @@ PROFILE = dict(candidate_id='one', name='Valley Community Centre (VCC)', address
                coords=[66, -150], state='AK', official_url=None)
 
 
-def sample_at(lat, lon, name='Valley Community Center', *, broad=False, updates=None):
+def sample_at(lat, lon, name='Valley Community Center', *, broad=False, updates=None, profiles=None):
     """One synthetic, single-point Parquet row group. No network or optional wheels."""
     row = dict(id='12345678-1234-1234-1234-123456789abc', bbox=dict(xmin=lon, ymin=lat),
                operating_status='open', websites=['https://example.org/'],
@@ -33,10 +33,15 @@ def sample_at(lat, lon, name='Valley Community Center', *, broad=False, updates=
     file.read_row_group.side_effect = [labels, data]
     modules = {'pyarrow': SimpleNamespace(parquet=parquet), 'pyarrow.parquet': parquet}
     with patch.dict('sys.modules', modules), patch.object(places, 'files', return_value=[object()]):
-        return list(places.sample([PROFILE], 1, object()))
+        return list(places.sample(profiles or [PROFILE], 1, object()))
 
 
 class OvertureSelection(TestCase):
+    def test_only_nearby_alias_matches_use_the_reader_budget(self):
+        distant = dict(PROFILE, candidate_id='other', coords=[66.5, -150])
+        rows = sample_at(66, -150, broad=True, profiles=[PROFILE, distant])
+        self.assertEqual([row['candidate_id'] for row in rows], ['one'])
+
     def test_large_groups_do_not_fill_the_daily_sample_with_unrelated_sites(self):
         # Overlap of a group with a search window does not qualify every row.
         self.assertEqual(sample_at(66.2, -150, 'Local Mosque', broad=True), [])

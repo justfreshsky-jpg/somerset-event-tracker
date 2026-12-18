@@ -172,9 +172,14 @@ def sample(profiles, day, budget):
             # for rows inside a candidate's actual search circle. Keep the final
             # address, name, conflict and exact distance checks in website_leads.
             coords = [point['ymin'], point['xmin']]
-            if not any(lead_distance(profile['coords'], coords) <= 350 for profile in nearby
-                       if matches is None or profile['candidate_id'] in matches):
-                continue
+            if matches is None:
+                if not any(lead_distance(profile['coords'], coords) <= 350 for profile in nearby):
+                    continue
+            else:
+                matches = [profile['candidate_id'] for profile in nearby
+                           if profile['candidate_id'] in matches and lead_distance(profile['coords'], coords) <= 350]
+                if not matches:
+                    continue
             address, state = postal_address(row)
             cities = {a.get('locality') for a in row.get('addresses') or [] if isinstance(a, dict)
                       and a.get('country') == 'US' and (a.get('freeform'), a.get('region')) == (address, state)}

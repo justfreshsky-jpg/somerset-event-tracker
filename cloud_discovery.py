@@ -14,6 +14,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
+from html.parser import HTMLParser
 from http.client import IncompleteRead
 from threading import Lock
 from urllib.error import HTTPError, URLError
@@ -668,16 +669,6 @@ def organizer_named(profile, body):
         zip_match = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', address)
         if zip_match and street(address) and profile.get('city') and profile.get('state'):
             from event_formats import address_key
-            # An exact short title on an already approved site can identify
-            # its organizer. It cannot supply any event location or new grant.
-            if profile.get('approval_state') == 'approved' and host:
-                from directory_discovery import STATES
-                declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
-                if host.upper() in declared and profile['state'] in STATES:
-                    for state in (profile['state'], STATES[profile['state']]):
-                        label = normalize(' '.join((host, profile['city'], state)))
-                        if text.strip() in (label, label + ' ' + zip_match[1]):
-                            return True
             postal = ' '.join((address.split(',')[0], profile['city'], profile['state'], zip_match[1]))
             if ' ' + address_key(postal) + ' ' in ' ' + address_key(body) + ' ':
                 declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
@@ -698,15 +689,59 @@ def organizer_named(profile, body):
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
 
 
+class DocumentTitle(HTMLParser):
+    """Capture only one closed document title, before the page body."""
+    def __init__(self):
+        super().__init__()
+        self.done = self.inside = False
+        self.title = None
+
+    def handle_starttag(self, tag, attrs):
+        if self.done:
+            return
+        if tag == 'title' and self.title is None:
+            self.inside, self.title = True, ''
+        elif self.inside or tag == 'title':
+            self.done, self.title = True, None
+        elif tag not in ('html', 'head', 'script', 'style', 'meta', 'link', 'base'):
+            self.done = True
+
+    def handle_data(self, text):
+        if self.inside and not self.done:
+            self.title += text
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self.inside = False
+        if tag == 'head':
+            self.done = True
+
+
 def approved_home_title(profile, home, body):
-    """Keep the official document title separate from menus and event content."""
+    """A declared acronym and exact locality identify an already approved host only."""
+    from directory_discovery import STATES
+    host = (urlsplit(home).hostname or '').removeprefix('www.')
     if (not profile.get('_directory_profile') or profile.get('approval_state') != 'approved'
-            or (urlsplit(home).hostname or '').removeprefix('www.') != profile.get('official_host')):
+            or not host or host != profile.get('official_host') or profile.get('state') not in STATES
+            or not profile.get('city')):
         return False
-    head = re.split(r'</?body\b|</head\b', body[:65536], maxsplit=1, flags=re.I)[0]
-    head = re.sub(r'<!--[\s\S]*?-->|<(script|style|template|svg|noscript)\b[^>]*>[\s\S]*?</\1>', ' ', head, flags=re.I)
-    titles = re.findall(r'<title\b[^>]*>([^<]{1,200})</title>', head, re.I)
-    return len(titles) == 1 and organizer_named(profile, html.unescape(titles[0]))
+    short = host.split('.')[0]
+    declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
+    if short.upper() not in declared:
+        return False
+    parser = DocumentTitle()
+    try:
+        parser.feed(body[:65536])
+    except (ValueError, AssertionError):
+        return False
+    if parser.inside or not parser.title or len(parser.title) > 200:
+        return False
+    postal = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
+    for state in (profile['state'], STATES[profile['state']]):
+        label = folded(' '.join((short, profile['city'], state)))
+        if postal and folded(parser.title) in (label, label + ' ' + postal[1]):
+            return True
+    return False
 
 
 def linked_identity(profile, home, body, fetch):

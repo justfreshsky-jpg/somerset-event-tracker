@@ -40,10 +40,12 @@ class WiderCoverage(TestCase):
     def test_directory_alias_with_locality_can_confirm_only_an_approved_website(self):
         profile = grant()
         for title in ('VCIC | Edison, NJ', 'VCIC – Edison, New Jersey 08817'):
-            self.assertTrue(cloud.organizer_named(profile, title))
+            self.assertFalse(cloud.organizer_named(profile, title))
+            page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
+            self.assertTrue(cloud.approved_home_title(profile, HOME, page))
             for changes in [dict(official_host='elsewhere.org'), dict(approval_state='hold'),
                             dict(_directory_profile=False), dict(name='Valley Center')]:
-                self.assertFalse(cloud.organizer_named(dict(profile, **changes), title))
+                self.assertFalse(cloud.approved_home_title(dict(profile, **changes), HOME, page))
         for body in ['VCIC', 'VCIC Edison NY', 'VCIC North Edison NJ', 'VCIC Edison NJ 08818',
                      'VCIC 10 Other Street Edison NJ', 'Speaker at VCIC Edison NJ']:
             self.assertFalse(cloud.organizer_named(profile, body))
@@ -57,7 +59,7 @@ class WiderCoverage(TestCase):
         with patch.object(cloud, 'reviewed_identity', return_value=profile):
             row, = cloud.event_records(HOME, HOME, HOME, body, profile)
             self.assertEqual(cloud.verify(row, NOW, lambda _: page)[0]['url'], HOME+'event/evening')
-            for bad in (page.replace('Edison', 'Newark'), page.replace('title>', 'h3>'),
+            for bad in ('<h1>VCIC | Edison, NJ</h1>'+body, page.replace('Edison', 'Newark'), page.replace('title>', 'h3>'),
                         '<head></head><body><svg><title>VCIC | Edison, NJ</title></svg>Home</body>'+body):
                 with self.assertRaisesRegex(ValueError, 'Organizer identity'):
                     cloud.verify(row, NOW, lambda _: bad)
