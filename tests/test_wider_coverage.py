@@ -44,7 +44,9 @@ class WiderCoverage(TestCase):
             page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
             self.assertTrue(cloud.approved_home_title(profile, HOME, page))
             self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
-            self.assertFalse(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head>Welcome')))
+            for bad in (page.replace('<head>', '<head>Welcome'), page.replace('<head>', '<head></br>'),
+                        page.replace('</title>', '<!-- Site under construction --></title>')):
+                self.assertFalse(cloud.approved_home_title(profile, HOME, bad))
             self.assertFalse(cloud.approved_home_title(profile, HOME, '<head><noscript><title>'+title+'</title></noscript></head>'))
             for changes in [dict(official_host='elsewhere.org'), dict(approval_state='hold'),
                             dict(_directory_profile=False), dict(name='Valley Center')]:

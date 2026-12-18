@@ -691,7 +691,7 @@ def organizer_named(profile, body):
 
 class DocumentTitle(HTMLParser):
     """Capture only one closed document title, before the page body."""
-    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'noscript')
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'noscript', 'title')
     def __init__(self):
         super().__init__()
         self.done = self.inside = False
@@ -716,7 +716,7 @@ class DocumentTitle(HTMLParser):
     def handle_endtag(self, tag):
         if tag == 'title':
             self.inside = False
-        if tag == 'head':
+        if tag not in self.CDATA_CONTENT_ELEMENTS:
             self.done = True
 
 
@@ -737,12 +737,12 @@ def approved_home_title(profile, home, body):
         parser.feed(body[:65536])
     except (ValueError, AssertionError):
         return False
-    if parser.inside or not parser.title or len(parser.title) > 200:
+    if parser.inside or not parser.title or len(parser.title) > 200 or '<' in parser.title:
         return False
     postal = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
     for state in (profile['state'], STATES[profile['state']]):
         label = folded(' '.join((short, profile['city'], state)))
-        if postal and folded(parser.title) in (label, label + ' ' + postal[1]):
+        if postal and folded(html.unescape(parser.title)) in (label, label + ' ' + postal[1]):
             return True
     return False
 
