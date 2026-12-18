@@ -340,6 +340,12 @@ def lead_url(value):
     return url
 
 
+def lead_distance(origin, point):
+    lat, lon = origin
+    y, x = point
+    return 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
+
+
 def website_leads(candidates, places):
     by_candidate = defaultdict(list)
     by_cell = defaultdict(list)
@@ -369,8 +375,7 @@ def website_leads(candidates, places):
                 for place in by_cell.get((cell_y + dy, cell_x + dx), ()):
                     if place.get('candidate_id') and place['candidate_id'] != candidate['candidate_id']:
                         continue
-                    y, x = place['coords']
-                    metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
+                    metres = lead_distance(point, place['coords'])
                     if metres > 350 or place.get('state') and place['state'] != candidate['state']:
                         continue
                     other = lead_street(place.get('address'))

@@ -12,14 +12,15 @@ PROFILE = dict(candidate_id='one', name='Valley Community Centre (VCC)', address
                coords=[66, -150], state='AK', official_url=None)
 
 
-def sample_at(lat, lon, name='Valley Community Center'):
+def sample_at(lat, lon, name='Valley Community Center', *, broad=False, updates=None):
     """One synthetic, single-point Parquet row group. No network or optional wheels."""
     row = dict(id='12345678-1234-1234-1234-123456789abc', bbox=dict(xmin=lon, ymin=lat),
                operating_status='open', websites=['https://example.org/'],
                addresses=[dict(country='US', region='AK', freeform='12 Main St')])
+    row.update(updates or {})
     group = Mock(num_rows=1)
     group.column.side_effect = [SimpleNamespace(statistics=SimpleNamespace(
-        min=value, max=value, has_min_max=True)) for value in (lon, lat)]
+        min=value - int(broad), max=value + int(broad), has_min_max=True)) for value in (lon, lat)]
     parquet = Mock()
     file = parquet.ParquetFile.return_value
     file.schema.column.side_effect = [SimpleNamespace(path=key) for key in ('bbox.xmin', 'bbox.ymin')]
@@ -36,6 +37,17 @@ def sample_at(lat, lon, name='Valley Community Center'):
 
 
 class OvertureSelection(TestCase):
+    def test_large_groups_do_not_fill_the_daily_sample_with_unrelated_sites(self):
+        # Overlap of a group with a search window does not qualify every row.
+        self.assertEqual(sample_at(66.2, -150, 'Local Mosque', broad=True), [])
+        self.assertEqual(len(sample_at(66.003, -150, 'Local Mosque', broad=True)), 1)
+        self.assertEqual(sample_at(66.003, -150.007, 'Local Mosque', broad=True), [])
+
+    def test_mirrors_and_overfull_lists_do_not_create_uncontested_leads(self):
+        self.assertEqual(sample_at(66, -150, updates={'sources':[{'dataset':'Prayers Connect'}]}), [])
+        self.assertEqual(sample_at(66, -150, updates={'websites':['https://example.org/'] * 5 +
+                                                                ['https://different.org/']}), [])
+
     def test_partial_daily_reads_rotate_every_group_to_the_front(self):
         self.assertEqual(list(places.group_order(0, 1)), [])
         for size in [1, 17, 34, 51, 67, 170]:

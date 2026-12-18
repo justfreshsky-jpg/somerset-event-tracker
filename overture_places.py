@@ -9,7 +9,7 @@ import time
 from urllib.request import Request, build_opener
 
 from source_policy import RejectRedirect
-from website_leads import identity_names
+from website_leads import identity_names, lead_distance
 
 STAC = 'https://stac.overturemaps.org/'
 AWS = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/'
@@ -167,20 +167,31 @@ def sample(profiles, day, budget):
             if not re.fullmatch(r'[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}',row['id']):
                 continue
             point = row['bbox']
+            # Group boxes can span entire counties. Reserve the bounded output
+            # for rows inside a candidate's actual search circle. Keep the final
+            # address, name, conflict and exact distance checks in website_leads.
+            coords = [point['ymin'], point['xmin']]
+            if not any(lead_distance(profile['coords'], coords) <= 350 for profile in nearby
+                       if matches is None or profile['candidate_id'] in matches):
+                continue
             address, state = postal_address(row)
             cities = {a.get('locality') for a in row.get('addresses') or [] if isinstance(a, dict)
                       and a.get('country') == 'US' and (a.get('freeform'), a.get('region')) == (address, state)}
             datasets = [s.get('dataset') for s in row.get('sources') or [] if isinstance(s, dict)]
-            independent = bool(datasets) and all(isinstance(s, str) and s.strip() and
-                              not re.search(r'prayers[\s_-]*connect', s, re.I) for s in datasets)
+            if any(isinstance(s, str) and re.search(r'prayers[\s_-]*connect', s, re.I) for s in datasets):
+                continue
+            # Never truncate a competing set of sites into a single lead.
+            if len(row['websites'] or []) > 5:
+                continue
+            independent = bool(datasets) and all(isinstance(s, str) and s.strip() for s in datasets)
             if not row['websites'] and not (independent and address and len(cities) == 1):
                 continue
-            for site in (row['websites'] or [None])[:5]:
+            for site in row['websites'] or [None]:
                 place = dict(name=labels[j]['names']['primary'], official_url=site,
                              city=next(iter(cities)) if len(cities) == 1 else '',
                              independent=independent and row['operating_status'] == 'open',
                              address=address, state=state,
-                             coords=[point['ymin'], point['xmin']],
+                             coords=coords,
                              directory_url='https://explore.overturemaps.org/?id='+row['id'])
                 if matches is None:
                     yield place
