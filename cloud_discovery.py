@@ -697,6 +697,12 @@ class DocumentTitle(HTMLParser):
         self.done = self.inside = False
         self.title = None
 
+    def handle_startendtag(self, tag, attrs):
+        # A slash on a non-void HTML element is ambiguous to HTMLParser.
+        # Do not use any title after it as organizer evidence.
+        if tag not in ('meta', 'link', 'base'):
+            self.done = True
+
     def handle_starttag(self, tag, attrs):
         if self.done:
             return

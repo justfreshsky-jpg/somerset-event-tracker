@@ -44,7 +44,9 @@ class WiderCoverage(TestCase):
             page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
             self.assertTrue(cloud.approved_home_title(profile, HOME, page))
             self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
-            for bad in (page.replace('<head>', '<head>Welcome'), page.replace('<head>', '<head></br>'),
+            for bad in ('<head><script/><title>'+title+'</title></script></head>',
+                        '<head><style/><title>'+title+'</title></style></head>',
+                        page.replace('<head>', '<head>Welcome'), page.replace('<head>', '<head></br>'),
                         page.replace('</title>', '<!-- Site under construction --></title>')):
                 self.assertFalse(cloud.approved_home_title(profile, HOME, bad))
             self.assertFalse(cloud.approved_home_title(profile, HOME, '<head><noscript><title>'+title+'</title></noscript></head>'))
