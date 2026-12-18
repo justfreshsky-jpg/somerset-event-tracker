@@ -744,7 +744,11 @@ def approved_home_title(profile, home, body):
         return False
     parser = DocumentTitle()
     try:
-        parser.feed(body[:65536].removeprefix('\ufeff'))
+        prefix = body[:65536].removeprefix('\ufeff')
+        # A browser does not terminate a raw-text element at </ script>.
+        if re.search(r'</\s+(?:script|style|noscript|title)\b', prefix, re.I):
+            return False
+        parser.feed(prefix)
     except (ValueError, AssertionError):
         return False
     if parser.inside or not parser.title or len(parser.title) > 200 or '<' in parser.title:
@@ -752,7 +756,8 @@ def approved_home_title(profile, home, body):
     postal = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
     for state in (profile['state'], STATES[profile['state']]):
         label = folded(' '.join((short, profile['city'], state)))
-        if postal and folded(html.unescape(parser.title)) in (label, label + ' ' + postal[1]):
+        observed = folded(html.unescape(parser.title))
+        if observed == label or (postal and observed == label + ' ' + postal[1]):
             return True
     return False
 
