@@ -720,7 +720,7 @@ class DocumentTitle(HTMLParser):
             # HTML5 double-escaped scripts can contain an apparent end tag.
             # Do not trust later title-like text across this boundary.
             self.done = True
-        elif self.cdata_elem is None and text.strip():
+        elif self.cdata_elem is None and text.strip(' \t\n\f\r'):
             self.done = True
 
     def handle_endtag(self, tag):
