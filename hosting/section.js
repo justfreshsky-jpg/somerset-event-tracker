@@ -9,7 +9,7 @@ function connectEventsPreferences() {
   const title = get('view-title');
   title.tabIndex = -1;
   resultsLink.onclick = event => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (location.hash !== '#my-mosque' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     title.focus({preventScroll:true});
     title.scrollIntoView({block:'start'});
@@ -62,6 +62,9 @@ function connectEventsPreferences() {
     if (area.saved && area.value !== 'saved') changeArea('saved');
   });
   get('area').addEventListener('change', () => {
+    if (area.value !== 'saved' && location.hash === '#my-mosque' && globalThis.history) {
+      history.replaceState(history.state, '', location.href.split('#')[0]);
+    }
     if (area.value === 'nearby') restoreCity();
   });
   clearCity.onclick = () => {

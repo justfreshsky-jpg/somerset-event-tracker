@@ -416,6 +416,13 @@ test('generic mosque shortcut uses only a valid local choice and preserves the m
      jump.onclick({preventDefault(){stopped=true;}});
      assert.equal(stopped,true);
      assert.equal(p.focused(),'view-title');
+     let replaced;
+     p.context.location.href='https://example.org/events/?lang=ar#my-mosque';
+     p.context.history={replaceState:(_,__,href)=>{replaced=href;}};
+     p.get('area').value='central';p.get('area').onchange();changes.get('change')();
+     assert.equal(replaced,'https://example.org/events/?lang=ar');
+     p.context.location.hash='';
+     jump.onclick({preventDefault(){assert.fail('regular jump should use native history');}});
    }
    if (expected==='saved'){
      prefs.manualLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};
