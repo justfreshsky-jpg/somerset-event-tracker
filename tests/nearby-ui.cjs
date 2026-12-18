@@ -399,13 +399,24 @@ test('generic mosque shortcut uses only a valid local choice and preserves the m
      readPreferences:()=>prefs,updatePreferences:()=>assert.fail('unexpected write'),
      localStorage:{getItem:()=>record},addEventListener:(k,fn)=>changes.set(k,fn)
    });
-   p.document.querySelector=()=>({});
+   const jump={};
+   p.document.querySelector=()=>jump;
    p.get('language').addEventListener=()=>{};
    p.get('area').addEventListener=(k,fn)=>changes.set(k,fn);
    p.run(section);
    assert.equal(p.get('area').value,expected);
    assert.equal(p.get('clear-location').hidden,false);
    assert.equal(p.get('view-title').tabIndex,-1);
+   if (!hash && record) {
+     p.context.location.hash='#my-mosque';
+     changes.get('hashchange')();
+     assert.equal(p.get('area').value,'saved');
+     let stopped=false;
+     p.get('view-title').scrollIntoView=()=>{};
+     jump.onclick({preventDefault(){stopped=true;}});
+     assert.equal(stopped,true);
+     assert.equal(p.focused(),'view-title');
+   }
    if (expected==='saved'){
      prefs.manualLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};
      changes.get('pageshow')({persisted:true});
