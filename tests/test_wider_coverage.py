@@ -43,6 +43,7 @@ class WiderCoverage(TestCase):
             self.assertFalse(cloud.organizer_named(profile, title))
             page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
             self.assertTrue(cloud.approved_home_title(profile, HOME, page))
+            self.assertTrue(cloud.approved_home_title(profile, HOME, '\ufeff'+page))
             self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
             for bad in ('<head><script><!--<script></script><title>'+title+'</title>--></script></head>',
                         '<head><script/><title>'+title+'</title></script></head>',

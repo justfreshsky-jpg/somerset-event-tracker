@@ -744,7 +744,7 @@ def approved_home_title(profile, home, body):
         return False
     parser = DocumentTitle()
     try:
-        parser.feed(body[:65536])
+        parser.feed(body[:65536].removeprefix('\ufeff'))
     except (ValueError, AssertionError):
         return False
     if parser.inside or not parser.title or len(parser.title) > 200 or '<' in parser.title:
