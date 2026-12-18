@@ -48,6 +48,20 @@ class WiderCoverage(TestCase):
                      'VCIC 10 Other Street Edison NJ', 'Speaker at VCIC Edison NJ']:
             self.assertFalse(cloud.organizer_named(profile, body))
 
+    def test_verify_approved_home_title_separate_from_navigation(self):
+        profile = grant()
+        event = dict(name='Family evening', startDate=(NOW+timedelta(days=6)).isoformat(timespec='seconds'),
+                     location=BASE['address'], url='/event/evening', **{'@type':'Event'})
+        body = '<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        page = '<head><title>VCIC | Edison, NJ</title></head><body>Home</body>'+body
+        with patch.object(cloud, 'reviewed_identity', return_value=profile):
+            row, = cloud.event_records(HOME, HOME, HOME, body, profile)
+            self.assertEqual(cloud.verify(row, NOW, lambda _: page)[0]['url'], HOME+'event/evening')
+            for bad in (page.replace('Edison', 'Newark'), page.replace('title>', 'h3>'),
+                        '<head></head><body><svg><title>VCIC | Edison, NJ</title></svg>Home</body>'+body):
+                with self.assertRaisesRegex(ValueError, 'Organizer identity'):
+                    cloud.verify(row, NOW, lambda _: bad)
+
     def test_distinctive_aliases_and_complete_postal_host_acronym(self):
         profile = grant()
         self.assertTrue(cloud.organizer_named(profile, 'Valley Community Islamic Center'))

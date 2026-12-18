@@ -698,6 +698,17 @@ def organizer_named(profile, body):
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
 
 
+def approved_home_title(profile, home, body):
+    """Keep the official document title separate from menus and event content."""
+    if (not profile.get('_directory_profile') or profile.get('approval_state') != 'approved'
+            or (urlsplit(home).hostname or '').removeprefix('www.') != profile.get('official_host')):
+        return False
+    head = re.split(r'</?body\b|</head\b', body[:65536], maxsplit=1, flags=re.I)[0]
+    head = re.sub(r'<!--[\s\S]*?-->|<(script|style|template|svg|noscript)\b[^>]*>[\s\S]*?</\1>', ' ', head, flags=re.I)
+    titles = re.findall(r'<title\b[^>]*>([^<]{1,200})</title>', head, re.I)
+    return len(titles) == 1 and organizer_named(profile, html.unescape(titles[0]))
+
+
 def linked_identity(profile, home, body, fetch):
     """Try one published same-site identity page only for a current approved host."""
     if not profile.get('_directory_profile') or not home or not profile.get('official_host'):
@@ -762,7 +773,8 @@ def verify(item, now, fetch=read_page):
             if not home or not same_organizer_url(item['source_url'], home):
                 raise ValueError('Organizer identity not found')
             homepage = identity if home == item['identity_url'] else fetch(home)
-            if not organizer_named(profile, plain(homepage)) and not linked_identity(profile, home, homepage, fetch):
+            if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
+                    or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
     item['organizer'] = profile['name']
     official_post = bool(social.parts(post_url)[0])
