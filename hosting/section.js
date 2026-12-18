@@ -70,6 +70,7 @@ function connectEventsPreferences() {
     if (JSON.stringify(savedCity || null) === JSON.stringify(place || null)) return;
     savedCity = place;
     clearCity.hidden = !place;
+    if (area.value === 'saved') return;
     if (place) restoreCity();
     else if (area.value === 'nearby') changeArea('central');
   };

@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
-function page(navigator={},fetch=()=>new Promise(()=>{}),native=false) {
+function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[]) {
  const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
- const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
+ const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:q=>q==="[data-mode]"?tabModes.map((mode,i)=>Object.assign(get("tab-"+mode),{dataset:{mode},offsetTop:i*50})):[],addEventListener:(name,fn)=>listeners.set(name,fn)};
  function element(tag='div',id='') {
   return {tagName:tag,id,value:'',textContent:'',hidden:false,children:[],parentNode:null,
    classList:{add(){},remove(){}},setAttribute(){},
@@ -392,17 +392,35 @@ test('generic mosque shortcut uses only a valid local choice and preserves the m
    ['','local-id','nearby']
  ]) {
    const p=page({});
+   const changes=new Map();
    const prefs={manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
    Object.assign(p.context,{
      location:{search:'',hash},URLSearchParams,
      readPreferences:()=>prefs,updatePreferences:()=>assert.fail('unexpected write'),
-     localStorage:{getItem:()=>record},addEventListener(){}
+     localStorage:{getItem:()=>record},addEventListener:(k,fn)=>changes.set(k,fn)
    });
    p.document.querySelector=()=>({});
-   p.get('language').addEventListener=p.get('area').addEventListener=()=>{};
+   p.get('language').addEventListener=()=>{};
+   p.get('area').addEventListener=(k,fn)=>changes.set(k,fn);
    p.run(section);
    assert.equal(p.get('area').value,expected);
    assert.equal(p.get('clear-location').hidden,false);
    assert.equal(p.get('view-title').tabIndex,-1);
+   if (expected==='saved'){
+     prefs.manualLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};
+     changes.get('pageshow')({persisted:true});
+     assert.equal(p.get('area').value,'saved');
+     p.get('area').value='nearby';p.get('area').onchange();changes.get('change')();
+     assert.equal(p.get('location-input').value,'Somerset, NJ');
+   }
  }
+});
+
+test('stacked tabs respond to vertical arrows even in RTL',()=>{
+ const p=page({},undefined,false,['central','national','jummah']);
+ p.document.documentElement.dir='rtl';
+ p.get('tab-central').onkeydown({key:'ArrowDown',preventDefault(){}});
+ assert.equal(p.focused(),'tab-national');
+ p.get('tab-national').onkeydown({key:'ArrowUp',preventDefault(){}});
+ assert.equal(p.focused(),'tab-central');
 });
