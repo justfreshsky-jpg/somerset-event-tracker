@@ -14,6 +14,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
+from html.parser import HTMLParser
 from http.client import IncompleteRead
 from threading import Lock
 from urllib.error import HTTPError, URLError
@@ -688,6 +689,86 @@ def organizer_named(profile, body):
     return any(normalize(n) and ' ' + normalize(n) + ' ' in text for n in names)
 
 
+class DocumentTitle(HTMLParser):
+    """Capture only one closed document title, before the page body."""
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'noscript', 'title')
+    def __init__(self):
+        super().__init__()
+        self.done = self.inside = False
+        self.title = None
+
+    def handle_startendtag(self, tag, attrs):
+        # A slash on a non-void HTML element is ambiguous to HTMLParser.
+        # Do not use any title after it as organizer evidence.
+        if tag not in ('meta', 'link', 'base'):
+            self.done = True
+
+    def handle_starttag(self, tag, attrs):
+        if self.done:
+            return
+        if tag == 'title' and self.title is None:
+            self.inside, self.title = True, ''
+        elif self.inside or tag == 'title':
+            self.done, self.title = True, None
+        elif tag not in ('html', 'head', 'meta', 'link', 'base', *self.CDATA_CONTENT_ELEMENTS):
+            self.done = True
+
+    def handle_data(self, text):
+        if self.inside and not self.done:
+            self.title += text
+        elif self.cdata_elem == 'script' and ('<!--' in text or '<script' in text.lower()):
+            # HTML5 double-escaped scripts can contain an apparent end tag.
+            # Do not trust later title-like text across this boundary.
+            self.done = True
+        elif self.cdata_elem is None and text.strip(' \t\n\f\r'):
+            self.done = True
+
+    def handle_endtag(self, tag):
+        if tag == 'title':
+            self.inside = False
+        if tag not in self.CDATA_CONTENT_ELEMENTS:
+            self.done = True
+
+
+def approved_home_title(profile, home, body):
+    """A declared acronym and exact locality identify an already approved host only."""
+    from directory_discovery import STATES
+    host = (urlsplit(home).hostname or '').removeprefix('www.')
+    if (not profile.get('_directory_profile') or profile.get('approval_state') != 'approved'
+            or not host or host != profile.get('official_host') or profile.get('state') not in STATES
+            or not profile.get('city')):
+        return False
+    short = host.split('.')[0]
+    declared = re.findall(r'(?:\(|\b(?:aka|AKA|dba|DBA) | - )([A-Z]{4,10})(?:\)|$)', profile['name'])
+    if short.upper() not in declared:
+        return False
+    parser = DocumentTitle()
+    try:
+        prefix = body[:65536].removeprefix('\ufeff')
+        # A browser does not terminate a raw-text element at </ script>.
+        if re.search(r'</\s+(?:script|style|noscript|title)\b', prefix, re.I):
+            return False
+        if re.search(r'</(?:script|style|noscript|title)(?=[\s>])(?![ \n\r\t\f]*>)', prefix, re.I):
+            return False
+        parser.feed(prefix)
+    except (ValueError, AssertionError):
+        return False
+    if parser.inside or not parser.title or len(parser.title) > 200 or '<' in parser.title:
+        return False
+    postal = re.search(r'\b(\d{5})(?:-(\d{4}))?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
+    suffixes = ['']
+    if postal:
+        suffixes.append(' ' + postal[1])
+        if postal[2]:
+            suffixes.append(' ' + postal[1] + ' ' + postal[2])
+    observed = folded(html.unescape(parser.title))
+    for state in (profile['state'], STATES[profile['state']]):
+        label = folded(' '.join((short, profile['city'], state)))
+        if any(observed == label + suffix for suffix in suffixes):
+            return True
+    return False
+
+
 def linked_identity(profile, home, body, fetch):
     """Try one published same-site identity page only for a current approved host."""
     if not profile.get('_directory_profile') or not home or not profile.get('official_host'):
@@ -752,7 +833,8 @@ def verify(item, now, fetch=read_page):
             if not home or not same_organizer_url(item['source_url'], home):
                 raise ValueError('Organizer identity not found')
             homepage = identity if home == item['identity_url'] else fetch(home)
-            if not organizer_named(profile, plain(homepage)) and not linked_identity(profile, home, homepage, fetch):
+            if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
+                    or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
     item['organizer'] = profile['name']
     official_post = bool(social.parts(post_url)[0])

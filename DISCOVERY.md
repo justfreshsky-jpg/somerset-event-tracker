@@ -205,7 +205,11 @@ Rotating open-map groups use a stride coprime to the group count, so a short run
 cannot permanently favor the same first group.
 
 Already reviewed website identities can use limited spelling and declared
-acronym variants only alongside the full postal address. Event evidence,
+acronym variants in ordinary text alongside the full postal address. A current
+approved directory host can additionally identify itself by an exact document
+title containing its declared, host-matching acronym and the reviewed city and
+state, with a matching ZIP if shown. This does not set a location or approve a
+new identity. Check actual venue evidence separately. Event evidence,
 eligibility grants, expiry, cancellations and the local feed stay separate.
 The 2,001-site test exercises daily seed selection and three synthetic leads per
 site. Another test checks state output and preservation on overflow. These are

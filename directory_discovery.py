@@ -19,7 +19,7 @@ import tempfile
 import time
 import threading
 from urllib.parse import urlsplit
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
 import xml.etree.ElementTree as ET
 import zipfile
@@ -456,9 +456,14 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             source_status[name] = 'read'
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as exc:
             source_status[name] = 'unavailable'
-            cause = exc.reason if isinstance(exc, URLError) else exc
-            if name == 'openstreetmap' and isinstance(cause, (TimeoutError, http.client.IncompleteRead, ConnectionResetError)):
-                interrupted_map = lookup
+            if name == 'openstreetmap':
+                from public_sources import _temporary_transport
+                cause = exc.reason if isinstance(exc, URLError) else exc
+                gateway = (isinstance(exc, HTTPError) and exc.code in (502, 504)
+                           and not any(key.lower() == 'retry-after' for key in (exc.headers or {})))
+                if gateway or _temporary_transport(exc) or (
+                        not isinstance(exc, HTTPError) and isinstance(cause, (http.client.IncompleteRead, ConnectionAbortedError))):
+                    interrupted_map = lookup
     if public_indexes and missing_sites:
         from public_indexes import CHICAGO, NEW_YORK, council, overture
         from cloud_discovery import read_page

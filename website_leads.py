@@ -340,6 +340,12 @@ def lead_url(value):
     return url
 
 
+def lead_distance(origin, point):
+    lat, lon = origin
+    y, x = point
+    return 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
+
+
 def website_leads(candidates, places):
     by_candidate = defaultdict(list)
     by_cell = defaultdict(list)
@@ -360,6 +366,7 @@ def website_leads(candidates, places):
         name, address = name_key(candidate['name']), lead_street(candidate['address'])
         aliases = identity_names(candidate['name'])
         matches = {}
+        conflict = False
         for member in by_candidate.get(candidate['candidate_id'], []):
             url = lead_url(member.get('official_url'))
             if candidate['state']=='IL' and name == name_key(member['name']) and url:
@@ -369,8 +376,7 @@ def website_leads(candidates, places):
                 for place in by_cell.get((cell_y + dy, cell_x + dx), ()):
                     if place.get('candidate_id') and place['candidate_id'] != candidate['candidate_id']:
                         continue
-                    y, x = place['coords']
-                    metres = 111320 * math.hypot(lat-y, (lon-x)*math.cos(math.radians(lat)))
+                    metres = lead_distance(point, place['coords'])
                     if metres > 350 or place.get('state') and place['state'] != candidate['state']:
                         continue
                     other = lead_street(place.get('address'))
@@ -382,13 +388,18 @@ def website_leads(candidates, places):
                     # require BOTH independent signals, never proximity alone.
                     if not (exact_street and same_name or metres <= 120 and (same_name or exact_street)):
                         continue
+                    if place.get('website_conflict'):
+                        conflict = True
+                        continue
                     url = lead_url(place.get('official_url'))
                     if not url:
                         continue
                     host = urlsplit(url).hostname.removeprefix('www.')
                     alias = (host, urlsplit(url).path)
                     matches.setdefault(alias, (url, place['directory_url']))
-        if len(matches) == 1:
+        if conflict:
+            leads[candidate['candidate_id']] = None
+        elif len(matches) == 1:
             url, reference = next(iter(matches.values()))
             leads[candidate['candidate_id']] = {'url': url, 'reference': reference}
         elif matches:

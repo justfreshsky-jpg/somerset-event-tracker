@@ -546,6 +546,11 @@ class OptionalMapRecovery(unittest.TestCase):
         from http.client import IncompleteRead
         for error, budget, retry in (
                 (TimeoutError(), 5400, True), (URLError(TimeoutError()), 5400, True),
+                (HTTPError(URL, 504, 'gateway timeout', {}, None), 5400, True),
+                (HTTPError(URL, 502, 'bad gateway', {}, None), 5400, True),
+                (HTTPError(URL, 504, 'wait', {'Retry-After':'300'}, None), 5400, False),
+                (HTTPError(URL, 503, 'unavailable', {}, None), 5400, False),
+                (ConnectionAbortedError(), 5400, True),
                 (IncompleteRead(b''), 5400, True), (TimeoutError(), 70, False),
                 (ValueError('access denied'), 5400, False),
                 (HTTPError(URL, 429, 'slow down', {}, None), 5400, False),

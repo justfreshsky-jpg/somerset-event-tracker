@@ -37,6 +37,48 @@ class WiderCoverage(TestCase):
         other, = dynamic_organizers.profiles([dict(record,source_urls=[HOME+'campus/one',HOME])])
         self.assertEqual(other['identity_url'], HOME+'campus/one')
 
+    def test_directory_alias_with_locality_can_confirm_only_an_approved_website(self):
+        profile = grant()
+        for title in ('VCIC | Edison, NJ', 'VCIC – Edison, New Jersey 08817'):
+            self.assertFalse(cloud.organizer_named(profile, title))
+            page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
+            self.assertTrue(cloud.approved_home_title(profile, HOME, page))
+            self.assertTrue(cloud.approved_home_title(profile, HOME, '\ufeff'+page))
+            self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
+            self.assertEqual(cloud.approved_home_title(dict(profile,address='12 Main St, Edison NJ'), HOME, page),
+                             '08817' not in title)
+            extended = dict(profile, address='12 Main St, Edison NJ 08817-2233')
+            self.assertTrue(cloud.approved_home_title(extended, HOME, '<title>VCIC Edison NJ 08817-2233</title>'))
+            self.assertFalse(cloud.approved_home_title(extended, HOME, '<title>VCIC Edison NJ 08817-2234</title>'))
+            for bad in (page.replace('<head>', '<head>&nbsp;'), page.replace('</title>', '</title\u00a0>'), '<head><script></ script><title>'+title+'</title></script></head>',
+                        '<head><script><!--<script></script><title>'+title+'</title>--></script></head>',
+                        '<head><script/><title>'+title+'</title></script></head>',
+                        '<head><style/><title>'+title+'</title></style></head>',
+                        page.replace('<head>', '<head>Welcome'), page.replace('<head>', '<head></br>'),
+                        page.replace('</title>', '<!-- Site under construction --></title>')):
+                self.assertFalse(cloud.approved_home_title(profile, HOME, bad))
+            self.assertFalse(cloud.approved_home_title(profile, HOME, '<head><noscript><title>'+title+'</title></noscript></head>'))
+            for changes in [dict(official_host='elsewhere.org'), dict(approval_state='hold'),
+                            dict(_directory_profile=False), dict(name='Valley Center')]:
+                self.assertFalse(cloud.approved_home_title(dict(profile, **changes), HOME, page))
+        for body in ['VCIC', 'VCIC Edison NY', 'VCIC North Edison NJ', 'VCIC Edison NJ 08818',
+                     'VCIC 10 Other Street Edison NJ', 'Speaker at VCIC Edison NJ']:
+            self.assertFalse(cloud.organizer_named(profile, body))
+
+    def test_verify_approved_home_title_separate_from_navigation(self):
+        profile = grant()
+        event = dict(name='Family evening', startDate=(NOW+timedelta(days=6)).isoformat(timespec='seconds'),
+                     location=BASE['address'], url='/event/evening', **{'@type':'Event'})
+        body = '<script type="application/ld+json">'+json.dumps(event)+'</script>'
+        page = '<head><title>VCIC | Edison, NJ</title></head><body>Home</body>'+body
+        with patch.object(cloud, 'reviewed_identity', return_value=profile):
+            row, = cloud.event_records(HOME, HOME, HOME, body, profile)
+            self.assertEqual(cloud.verify(row, NOW, lambda _: page)[0]['url'], HOME+'event/evening')
+            for bad in ('<h1>VCIC | Edison, NJ</h1>'+body, page.replace('Edison', 'Newark'), page.replace('title>', 'h3>'),
+                        '<head></head><body><svg><title>VCIC | Edison, NJ</title></svg>Home</body>'+body):
+                with self.assertRaisesRegex(ValueError, 'Organizer identity'):
+                    cloud.verify(row, NOW, lambda _: bad)
+
     def test_distinctive_aliases_and_complete_postal_host_acronym(self):
         profile = grant()
         self.assertTrue(cloud.organizer_named(profile, 'Valley Community Islamic Center'))
