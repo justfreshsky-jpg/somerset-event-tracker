@@ -47,7 +47,10 @@ class WiderCoverage(TestCase):
             self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
             self.assertEqual(cloud.approved_home_title(dict(profile,address='12 Main St, Edison NJ'), HOME, page),
                              '08817' not in title)
-            for bad in ('<head><script></ script><title>'+title+'</title></script></head>',
+            extended = dict(profile, address='12 Main St, Edison NJ 08817-2233')
+            self.assertTrue(cloud.approved_home_title(extended, HOME, '<title>VCIC Edison NJ 08817-2233</title>'))
+            self.assertFalse(cloud.approved_home_title(extended, HOME, '<title>VCIC Edison NJ 08817-2234</title>'))
+            for bad in (page.replace('</title>', '</title\u00a0>'), '<head><script></ script><title>'+title+'</title></script></head>',
                         '<head><script><!--<script></script><title>'+title+'</title>--></script></head>',
                         '<head><script/><title>'+title+'</title></script></head>',
                         '<head><style/><title>'+title+'</title></style></head>',

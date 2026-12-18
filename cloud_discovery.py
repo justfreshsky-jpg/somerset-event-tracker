@@ -748,16 +748,23 @@ def approved_home_title(profile, home, body):
         # A browser does not terminate a raw-text element at </ script>.
         if re.search(r'</\s+(?:script|style|noscript|title)\b', prefix, re.I):
             return False
+        if re.search(r'</(?:script|style|noscript|title)(?=[\s>])(?![ \n\r\t\f]*>)', prefix, re.I):
+            return False
         parser.feed(prefix)
     except (ValueError, AssertionError):
         return False
     if parser.inside or not parser.title or len(parser.title) > 200 or '<' in parser.title:
         return False
-    postal = re.search(r'\b(\d{5})(?:-\d{4})?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
+    postal = re.search(r'\b(\d{5})(?:-(\d{4}))?(?:,?\s+(?:US|USA|United States))?$', profile.get('address', ''))
+    suffixes = ['']
+    if postal:
+        suffixes.append(' ' + postal[1])
+        if postal[2]:
+            suffixes.append(' ' + postal[1] + ' ' + postal[2])
+    observed = folded(html.unescape(parser.title))
     for state in (profile['state'], STATES[profile['state']]):
         label = folded(' '.join((short, profile['city'], state)))
-        observed = folded(html.unescape(parser.title))
-        if observed == label or (postal and observed == label + ' ' + postal[1]):
+        if any(observed == label + suffix for suffix in suffixes):
             return True
     return False
 
