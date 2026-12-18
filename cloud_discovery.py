@@ -691,6 +691,7 @@ def organizer_named(profile, body):
 
 class DocumentTitle(HTMLParser):
     """Capture only one closed document title, before the page body."""
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'noscript')
     def __init__(self):
         super().__init__()
         self.done = self.inside = False
@@ -703,12 +704,14 @@ class DocumentTitle(HTMLParser):
             self.inside, self.title = True, ''
         elif self.inside or tag == 'title':
             self.done, self.title = True, None
-        elif tag not in ('html', 'head', 'script', 'style', 'meta', 'link', 'base'):
+        elif tag not in ('html', 'head', 'meta', 'link', 'base', *self.CDATA_CONTENT_ELEMENTS):
             self.done = True
 
     def handle_data(self, text):
         if self.inside and not self.done:
             self.title += text
+        elif self.cdata_elem is None and text.strip():
+            self.done = True
 
     def handle_endtag(self, tag):
         if tag == 'title':

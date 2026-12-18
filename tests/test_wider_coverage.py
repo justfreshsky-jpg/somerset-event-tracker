@@ -43,6 +43,9 @@ class WiderCoverage(TestCase):
             self.assertFalse(cloud.organizer_named(profile, title))
             page = '<head><script>let s="</head>"</script><title>'+title+'</title></head><body>Home</body>'
             self.assertTrue(cloud.approved_home_title(profile, HOME, page))
+            self.assertTrue(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head><noscript><style>body{}</style></noscript>')))
+            self.assertFalse(cloud.approved_home_title(profile, HOME, page.replace('<head>', '<head>Welcome')))
+            self.assertFalse(cloud.approved_home_title(profile, HOME, '<head><noscript><title>'+title+'</title></noscript></head>'))
             for changes in [dict(official_host='elsewhere.org'), dict(approval_state='hold'),
                             dict(_directory_profile=False), dict(name='Valley Center')]:
                 self.assertFalse(cloud.approved_home_title(dict(profile, **changes), HOME, page))
