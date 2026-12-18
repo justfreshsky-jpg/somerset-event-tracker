@@ -6,6 +6,14 @@ function connectEventsPreferences() {
   const resultsLink = document.querySelector('.results-shortcut');
   resultsLink.href = location.href;
   resultsLink.hash = 'view-title';
+  const title = get('view-title');
+  title.tabIndex = -1;
+  resultsLink.onclick = event => {
+    if (location.hash !== '#my-mosque' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    title.focus({preventScroll:true});
+    title.scrollIntoView({block:'start'});
+  };
   function linkLanguage() {
     const suffix = language === 'en' ? '' : language + '.html';
     document.querySelector('.section-links a[href^="/mosques/"]').href = '/mosques/' + suffix;
@@ -45,8 +53,18 @@ function connectEventsPreferences() {
     clearCity.hidden = !place;
   }
   clearCity.hidden = !savedCity;
-  restoreCity();
+  syncMosque();
+  if (location.hash === '#my-mosque' && area.saved) changeArea('saved');
+  else restoreCity();
+  globalThis.addEventListener('hashchange', () => {
+    if (location.hash !== '#my-mosque') return;
+    syncMosque();
+    if (area.saved && area.value !== 'saved') changeArea('saved');
+  });
   get('area').addEventListener('change', () => {
+    if (area.value !== 'saved' && location.hash === '#my-mosque' && globalThis.history) {
+      history.replaceState(history.state, '', location.href.split('#')[0]);
+    }
     if (area.value === 'nearby') restoreCity();
   });
   clearCity.onclick = () => {
@@ -67,6 +85,7 @@ function connectEventsPreferences() {
     if (JSON.stringify(savedCity || null) === JSON.stringify(place || null)) return;
     savedCity = place;
     clearCity.hidden = !place;
+    if (area.value === 'saved') return;
     if (place) restoreCity();
     else if (area.value === 'nearby') changeArea('central');
   };
@@ -107,4 +126,3 @@ function syncMosque() {
     picker.onchange();
   }
 }
-syncMosque();

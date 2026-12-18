@@ -1,8 +1,8 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
-function page(navigator={},fetch=()=>new Promise(()=>{}),native=false) {
+function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[]) {
  const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
- const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:()=>[],addEventListener:(name,fn)=>listeners.set(name,fn)};
+ const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:q=>q==="[data-mode]"?tabModes.map((mode,i)=>Object.assign(get("tab-"+mode),{dataset:{mode},offsetTop:i*50})):[],addEventListener:(name,fn)=>listeners.set(name,fn)};
  function element(tag='div',id='') {
   return {tagName:tag,id,value:'',textContent:'',hidden:false,children:[],parentNode:null,
    classList:{add(){},remove(){}},setAttribute(){},
@@ -379,4 +379,66 @@ test('shared city restores a compact nearby view and clearing cancels late GPS w
  assert.match(p.get('location-status').textContent,/New York, NY/);
  prefs.manualLocation=null;listeners.get('storage')({key:'ummahnear.preferences.v1'});
  assert.equal(area.value,'central');assert.equal(p.run('area.center'),null);
+});
+
+test('generic mosque shortcut uses only a valid local choice and preserves the manual city',()=>{
+ const section=fs.readFileSync('hosting/section.js','utf8').replace(/^import .*?;\n/,'');
+ for(const [hash,record,expected] of [
+   ['#my-mosque','local-id','saved'],
+   ['#my-mosque','{"id":"state-id","state":"WA"}','saved'],
+   ['#my-mosque','{"id":"state-id","state":"ZZ"}','nearby'],
+   ['#my-mosque',null,'nearby'],
+   ['#my-mosque=foreign-id','local-id','nearby'],
+   ['','local-id','nearby']
+ ]) {
+   const p=page({});
+   const changes=new Map();
+   const prefs={manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
+   Object.assign(p.context,{
+     location:{search:'',hash},URLSearchParams,
+     readPreferences:()=>prefs,updatePreferences:()=>assert.fail('unexpected write'),
+     localStorage:{getItem:()=>record},addEventListener:(k,fn)=>changes.set(k,fn)
+   });
+   const jump={};
+   p.document.querySelector=()=>jump;
+   p.get('language').addEventListener=()=>{};
+   p.get('area').addEventListener=(k,fn)=>changes.set(k,fn);
+   p.run(section);
+   assert.equal(p.get('area').value,expected);
+   assert.equal(p.get('clear-location').hidden,false);
+   assert.equal(p.get('view-title').tabIndex,-1);
+   if (!hash && record) {
+     p.context.location.hash='#my-mosque';
+     changes.get('hashchange')();
+     assert.equal(p.get('area').value,'saved');
+     let stopped=false;
+     p.get('view-title').scrollIntoView=()=>{};
+     jump.onclick({preventDefault(){stopped=true;}});
+     assert.equal(stopped,true);
+     assert.equal(p.focused(),'view-title');
+     let replaced;
+     p.context.location.href='https://example.org/events/?lang=ar#my-mosque';
+     p.context.history={replaceState:(_,__,href)=>{replaced=href;}};
+     p.get('area').value='central';p.get('area').onchange();changes.get('change')();
+     assert.equal(replaced,'https://example.org/events/?lang=ar');
+     p.context.location.hash='';
+     jump.onclick({preventDefault(){assert.fail('regular jump should use native history');}});
+   }
+   if (expected==='saved'){
+     prefs.manualLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};
+     changes.get('pageshow')({persisted:true});
+     assert.equal(p.get('area').value,'saved');
+     p.get('area').value='nearby';p.get('area').onchange();changes.get('change')();
+     assert.equal(p.get('location-input').value,'Somerset, NJ');
+   }
+ }
+});
+
+test('stacked tabs respond to vertical arrows even in RTL',()=>{
+ const p=page({},undefined,false,['central','national','jummah']);
+ p.document.documentElement.dir='rtl';
+ p.get('tab-central').onkeydown({key:'ArrowDown',preventDefault(){}});
+ assert.equal(p.focused(),'tab-national');
+ p.get('tab-national').onkeydown({key:'ArrowUp',preventDefault(){}});
+ assert.equal(p.focused(),'tab-central');
 });

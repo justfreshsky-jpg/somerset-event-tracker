@@ -1,6 +1,15 @@
 const get = id => document.getElementById(id);
 const mode = {value: 'central'}, box = get('events');
 const tabs = [...document.querySelectorAll('[data-mode]')];
+function syncTabOrientation() {
+  const vertical = tabs.length > 1 && tabs[1].offsetTop !== tabs[0].offsetTop;
+  get('mode').setAttribute('aria-orientation', vertical ? 'vertical' : 'horizontal');
+  return vertical;
+}
+if (tabs.length) {
+  syncTabOrientation();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncTabOrientation).observe(get('mode'));
+}
 function selectMode(value) {
   mode.value = value;
   get('format').value = 'all';
@@ -16,9 +25,11 @@ function selectMode(value) {
 for (const tab of tabs) {
   tab.onclick = () => selectMode(tab.dataset.mode);
   tab.onkeydown = event => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const vertical = syncTabOrientation();
+    const arrows = vertical ? ['ArrowUp','ArrowDown'] : ['ArrowLeft','ArrowRight'];
+    if (![...arrows,'Home','End'].includes(event.key)) return;
     event.preventDefault();
-    const step = (event.key === 'ArrowLeft' ? -1 : 1) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    const step = (event.key === arrows[0] ? -1 : 1) * (!vertical && document.documentElement.dir === 'rtl' ? -1 : 1);
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (tabs.indexOf(tab) + step + tabs.length) % tabs.length;
     selectMode(tabs[index].dataset.mode); tabs[index].focus();
   };
@@ -245,9 +256,12 @@ function render() {
     link.rel = 'noreferrer';
     card.append(link);
     const calendar = calendarLink(event);
-    if (calendar) card.append(calendar);
-
-    if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) card.append(shareInvitation(event));
+    if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) {
+      const actions = node('div', '', 'event-actions');
+      if (calendar) actions.append(calendar);
+      actions.append(shareInvitation(event));
+      card.append(actions);
+    } else if (calendar) card.append(calendar);
 
     if (event.occurrences.length > 1) {
       const dates = node('details');
