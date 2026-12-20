@@ -223,13 +223,18 @@ test('body-read timeout ignores a late response after catalog retry succeeds',as
 });
 
 test('native location control retries consent and discards results after a manual area change',()=>{
- const p=page({geolocation:{}},undefined,true),control=p.get('device-location');
- assert.equal(control.hidden,false);assert.equal(p.get('use-location').hidden,true);
- p.get('area').value='nearby';p.get('area').onchange();control.onclick();
+ let reject;
+ const p=page({geolocation:{getCurrentPosition(_ok,fail){reject=fail;}}},undefined,true),control=p.get('device-location');
+ assert.equal(control.hidden,true);assert.equal(p.get('use-location').hidden,false);
+ p.get('area').value='nearby';p.get('area').onchange();p.get('use-location').onclick();
+ reject({code:1});
+ assert.equal(control.hidden,false);assert.equal(p.get('use-location').hidden,false);
+ control.onclick();
  control.error={code:1};control.onlocation();
  assert.match(p.get('location-status').textContent,/Location was not shared/);
  control.onclick();control.error=null;control.position={coords:{latitude:40,longitude:-74,accuracy:50}};control.onlocation();
  assert.deepEqual(Array.from(p.run('area.center')),[40,-74]);
+ assert.equal(control.hidden,true);
  control.onclick();p.get('area').value='central';p.get('area').onchange();control.onlocation();
  assert.equal(p.run('area.center'),null);
 });
@@ -348,21 +353,31 @@ test('online format explains its independent scope and resets on clear or tab ch
  p.run("selectMode('central')");assert.equal(p.get('format-filter').hidden,false);
 });
 
-test('shared city restores a compact nearby view and clearing cancels late GPS without clearing language',()=>{
- let gps;
- const p=page({geolocation:{getCurrentPosition(ok){gps=ok;}}});
- const prefs={language:'tr',manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
+function connectPreferences(p,prefs,rememberNearbyCity) {
  const listeners=new Map(),area=p.get('area');
  Object.assign(p.context,{
-   location:{search:''},URLSearchParams,
-   readPreferences:()=>({...prefs}),updatePreferences:change=>Object.assign(prefs,change),
+   location:{search:''},URLSearchParams,CustomEvent,rememberNearbyCity,
+   readPreferences:()=>({...prefs}),manualPlace:(city,state,lat,lon)=>({city,state,lat,lon}),
+   updatePreferences:change=>{
+     if ('manualLocation' in change) prefs.nearbyLocation=null;
+     Object.assign(prefs,change);
+   },
+   dispatchEvent:event=>listeners.get(event.type)(event),
    addEventListener:(name,fn)=>listeners.set(name,fn)
  });
+ p.document.documentElement.hasAttribute=key=>key==='data-unified';
  p.document.querySelector=()=>({});
  p.get('language').addEventListener=()=>{};
  area.addEventListener=(name,fn)=>listeners.set('area-'+name,fn);
  const section=fs.readFileSync('hosting/section.js','utf8').replace(/^import .*?;\n/,'');
  p.run(section);
+ return listeners;
+}
+test('shared city restores a compact nearby view and clearing cancels late GPS without clearing language',()=>{
+ let gps;
+ const p=page({geolocation:{getCurrentPosition(ok){gps=ok;}}});
+ const prefs={language:'tr',manualLocation:{city:'Sammamish',state:'WA',lat:47.6,lon:-122}};
+ const listeners=connectPreferences(p,prefs),area=p.get('area');
  assert.equal(area.value,'nearby');assert.equal(p.get('location-editor').open,false);
  assert.equal(p.get('location-input').value,'Sammamish, WA');
  assert.equal(p.get('clear-location').hidden,false);
@@ -379,6 +394,55 @@ test('shared city restores a compact nearby view and clearing cancels late GPS w
  assert.match(p.get('location-status').textContent,/New York, NY/);
  prefs.manualLocation=null;listeners.get('storage')({key:'ummahnear.preferences.v1'});
  assert.equal(area.value,'central');assert.equal(p.run('area.center'),null);
+});
+
+test('device location filters precisely but reopening restores the shared city and leaves the reminder town alone',async()=>{
+ const town={city:'Seattle',state:'WA',lat:47.61,lon:-122.33};
+ const prefs={manualLocation:town};
+ const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5123,longitude:-74.5432,accuracy:50}});}}},
+   url=>url==='location-data.json'?json({cities:[['Somerset','NJ',40.5,-74.5]],zips:{}}):new Promise(()=>{}));
+ connectPreferences(p,prefs,(directory,lat,lon)=>{
+   if (lat!==40.5123 || lon!==-74.5432 || directory.cities[0][0]!=='Somerset') return null;
+   return prefs.nearbyLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};
+ });
+ p.get('use-location').onclick();await flush();
+ assert.deepEqual(Array.from(p.run('area.center')),[40.5123,-74.5432]);
+ assert.equal(prefs.manualLocation,town);
+ const reopened=page(),listeners=connectPreferences(reopened,prefs);
+ assert.deepEqual(Array.from(reopened.run('area.center')),[40.5,-74.5]);
+ assert.match(reopened.get('location-status').textContent,/Somerset, NJ/);
+ prefs.nearbyLocation={city:'Chicago',state:'IL',lat:41.88,lon:-87.62};
+ listeners.get('storage')({key:'ummahnear.preferences.v1'});
+ assert.match(reopened.get('location-status').textContent,/Chicago, IL/);
+ prefs.nearbyLocation=null;
+ listeners.get('pageshow')({persisted:true});
+ assert.match(reopened.get('location-status').textContent,/Seattle, WA/);
+});
+test('a delayed directory cannot save a city after the shared location was cleared',async()=>{
+ let finish;
+ const p=page({geolocation:{getCurrentPosition(ok){ok({coords:{latitude:40.5,longitude:-74.5}});}}},
+   url=>url==='events.json'?new Promise(()=>{}):new Promise(resolve=>{finish=resolve;}));
+ const prefs={nearbyLocation:{city:'Chicago',state:'IL',lat:41.88,lon:-87.62}};
+ connectPreferences(p,prefs,()=>prefs.nearbyLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5});
+ assert.equal(p.get('clear-location').hidden,false);
+ p.get('use-location').onclick();p.get('clear-location').onclick();
+ finish(json({cities:[['Somerset','NJ',40.5,-74.5]],zips:{}}));await flush();
+ assert.equal(prefs.nearbyLocation,null);
+ assert.equal(p.get('area').value,'central');
+});
+test('a ZIP keeps its leading zero and identity through selection, reopening and resubmission',async()=>{
+ const prefs={nearbyLocation:{city:'Seattle',state:'WA',lat:47.61,lon:-122.33}};
+ const fetch=url=>url==='location-data.json'?json({cities:[['Nearby','NJ',40.5,-74.5]],zips:{'08873':[40.51,-74.52]}}):new Promise(()=>{});
+ const p=page({},fetch);connectPreferences(p,prefs);
+ p.get('area').value='nearby';p.get('area').onchange();
+ p.get('location-input').value='08873';await p.get('location-form').requestSubmit();
+ assert.deepEqual(prefs.manualLocation,{city:'ZIP 08873',state:'US',lat:40.51,lon:-74.52});
+ assert.equal(prefs.nearbyLocation,null);
+ const reopened=page({},fetch);connectPreferences(reopened,prefs);
+ assert.match(reopened.get('location-status').textContent,/ZIP 08873, US/);
+ assert.equal(reopened.get('location-input').value,'08873');
+ await reopened.get('location-form').requestSubmit();
+ assert.deepEqual(Array.from(reopened.run('area.center')),[40.51,-74.52]);
 });
 
 test('generic mosque shortcut uses only a valid local choice and preserves the manual city',()=>{
