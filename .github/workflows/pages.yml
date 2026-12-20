@@ -148,6 +148,11 @@ jobs:
           path: .cache/discovery-state.json
           key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: discovery-v1-
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache/mcgp-expired.json
+          key: expired-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: expired-v1-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -187,6 +192,10 @@ jobs:
         with:
           path: .cache/discovery-state.json
           key: discovery-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@v4
+        with:
+          path: .cache/mcgp-expired.json
+          key: expired-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - id: upload
         uses: actions/upload-pages-artifact@v3
         with:

@@ -1,8 +1,9 @@
 """Upcoming facts from the public MCGP and CAIR-NJ event calendars."""
+import hashlib
 import json
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.error import HTTPError
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
@@ -96,32 +97,92 @@ def parse_mcgp_items(items, now):
     return list(rows.values())
 
 
-def mcgp_event_urls(body):
+def mcgp_sitemap(body):
     """The official robots sitemap supplies links, never inferred recurrence."""
     root = ElementTree.fromstring(body)
     if root.tag != '{http://www.sitemaps.org/schemas/sitemap/0.9}urlset':
         raise ValueError('MCGP event sitemap changed')
-    urls = set()
+    urls = {}
     for node in root:
         url = node.findtext('{http://www.sitemaps.org/schemas/sitemap/0.9}loc', '')
         if re.fullmatch(r'https://www\.themuslimcenter\.org/event-details/[a-z0-9-]+', url):
-            urls.add(url)
+            stamp = node.findtext('{http://www.sitemaps.org/schemas/sitemap/0.9}lastmod', '')
+            # Ambiguous versions always require a fresh detail read.
+            urls[url] = stamp if urls.get(url, stamp) == stamp else ''
     if len(urls) > 300:
         raise ValueError('MCGP sitemap size needs review')
-    return sorted(urls)
+    return urls
 
 
-def fetch_mcgp(now, read):
+def mcgp_event_urls(body):
+    return sorted(mcgp_sitemap(body))
+
+
+def expired_detail_keys(path, today):
+    # Only skip previously confirmed expired items. Never cache event facts,
+    # missing pages, active events, or a successful coverage decision.
+    try:
+        if path.stat().st_size <= 32000:
+            entries = json.loads(path.read_text())
+            if isinstance(entries, dict):
+                return {k: v for k, v in entries.items() if re.fullmatch('[0-9a-f]{64}', k)
+                        and type(v) is int and 0 <= today.toordinal() - v < 7}
+    except (ValueError, OSError):
+        pass
+    return {}
+
+
+def expired_detail(item, today):
+    try:
+        config = item['scheduling']['config']
+        if config.get('timeZoneId') != 'America/New_York' or config.get('scheduleTbd'):
+            return False
+        start, end = (datetime.fromisoformat(config[k].replace('Z', '+00:00'))
+                      for k in ('startDate', 'endDate'))
+        return bool(start.tzinfo and end.tzinfo and start <= end and end.astimezone(ZONE).date() < today)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def fetch_mcgp(now, read, history=None):
     items = mcgp_items(read(SOURCES[0]['url']))
     known = {item.get('slug') for item in items}
-    urls = [url for url in mcgp_event_urls(read(MCGP_SITEMAP)) if url.rsplit('/', 1)[-1] not in known]
+    sitemap = mcgp_sitemap(read(MCGP_SITEMAP))
+    today = now.astimezone(ZONE).date()
+    cached = expired_detail_keys(history, today) if history else {}
+    expired = {}
+    urls = []
+    for url in sorted(sitemap):
+        if url.rsplit('/', 1)[-1] in known:
+            continue
+        stamp = sitemap[url]
+        key = None
+        try:
+            if history and date.fromisoformat(stamp) < today:
+                key = hashlib.sha256((url + '\n' + stamp).encode()).hexdigest()
+        except ValueError:
+            pass
+        if key in cached:
+            expired[key] = cached[key]  # Reading the index cannot renew the age.
+        else:
+            urls.append((url, key))
+
     def detail(url):
         try:
-            events = mcgp_items(read(url))
+            body = read(url)
         except HTTPError as error:
             if error.code in (404, 410):
                 return []  # Withdrawn pages can remain in the public sitemap.
             raise
+        # A CDN can return 200 for a truncated Wix stylesheet tag. A single
+        # daily same-page revalidation still uses the guarded, robots-aware
+        # reader. A denial, changed layout or wrong slug is never a success.
+        if ('id="wix-viewer-model"' in body and 'wix-warmup-data' not in body
+                and '</html>' not in body.lower()
+                and re.search(r'<style data-href="https://static\.parastorage\.com/services/[^"<>]*$', body[-2048:])):
+            pace()
+            body = read(url + '?refresh=' + today.isoformat())
+        events = mcgp_items(body)
         if len(events) != 1 or events[0].get('slug') != url.rsplit('/', 1)[-1]:
             raise ValueError('MCGP event page identity changed')
         return events
@@ -129,14 +190,31 @@ def fetch_mcgp(now, read):
     # walk immediately. A deadline must never turn a partial list into success.
     start = time.monotonic()
     deadline = start + 360
-    for url in urls:
+    def pace():
+        nonlocal start
         delay = max(0, start + 1 - time.monotonic())
         if delay:
             time.sleep(delay)
         start = time.monotonic()
         if start >= deadline:
             raise TimeoutError('Calendar detail budget exhausted')
-        items.extend(detail(url))
+
+    try:
+        for url, key in urls:
+            pace()
+            events = detail(url)
+            if key and events and expired_detail(events[0], today):
+                expired[key] = today.toordinal()
+            items.extend(events)
+    finally:
+        # Keep confirmed past progress even when the walk fails. The original
+        # exception must propagate so the publisher retains last-good dates.
+        if history is not None:
+            try:
+                history.parent.mkdir(parents=True, exist_ok=True)
+                history.write_text(json.dumps(expired, sort_keys=True))
+            except OSError:
+                pass
     return parse_mcgp_items(items, now)
 
 
@@ -169,9 +247,9 @@ def parse_cair(body, now):
     return rows
 
 
-def fetch_calendar(source_id, now, read):
+def fetch_calendar(source_id, now, read, *, history=None):
     if source_id == 'mcgp-events':
-        return fetch_mcgp(now, read)
+        return fetch_mcgp(now, read, history)
     body = read(SOURCES[1]['url'])
     urls = sorted(set(re.findall(r'href="(https://cair-nj.org/event/[a-z0-9-]+/)', body)))
     if len(urls) > 40:

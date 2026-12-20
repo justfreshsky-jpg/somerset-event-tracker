@@ -6,6 +6,13 @@ from urllib.parse import unquote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 
+def organizer_page_limit(url):
+    """Same reviewed homepage allowance for collection and evidence reads."""
+    if url == 'https://www.bmmasjid.org/':
+        return 3_000_000
+    return 2_000_000
+
+
 # The production feed uses organizer websites, including their own calendars.
 # Legacy account parsing remains available for offline compatibility tests only.
 SOCIAL_READS = False

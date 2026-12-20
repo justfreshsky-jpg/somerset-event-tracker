@@ -149,5 +149,100 @@ class Calendars(unittest.TestCase):
         self.assertEqual(calls, ['https://cair-nj.org/events/'])
 
 
+class CalendarHistory(unittest.TestCase):
+    def test_truncated_wix_asset_rechecks_once_and_revalidates_slug(self):
+        from unittest.mock import patch
+        url = 'https://www.themuslimcenter.org/event-details/public-program'
+        sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + url + '</loc></url></urlset>'
+        cut = '<html><script id="wix-viewer-model"></script><style data-href="https://static.parastorage.com/services/style.min.c'
+        for original, replacement, retries, success in [
+                (cut,calendar([item()]),1,True), (cut,cut,1,False),
+                (cut,calendar([item(slug='other')]),1,False),
+                (cut+'"></style></html>',calendar([item()]),0,False),
+                ('<html>Access denied</html>',calendar([item()]),0,False)]:
+            visited = []
+            def read(target):
+                if target.endswith('/event-list'):
+                    return calendar([])
+                if target == MCGP_SITEMAP:
+                    return sitemap
+                visited.append(target)
+                return original if target == url else replacement
+            with patch('calendar_sources.time.sleep'):
+                if success:
+                    self.assertEqual(len(fetch_calendar('mcgp-events', NOW, read)),1)
+                else:
+                    with self.assertRaises(ValueError):
+                        fetch_calendar('mcgp-events', NOW, read)
+            self.assertEqual(visited, [url] + [url+'?refresh=2026-11-29'] * retries)
+
+    def test_archive_progress_never_masks_a_denial_or_missing_current_page(self):
+        import calendar_sources as c
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder, patch.object(c.time, 'sleep'):
+            cache = Path(folder) / 'history.json'
+            seen = []
+            def read(url):
+                if url.endswith('/event-list'):
+                    return calendar([])
+                if url == MCGP_SITEMAP:
+                    return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                        '<url><loc>https://www.themuslimcenter.org/event-details/' + slug +
+                        '</loc><lastmod>2026-10-01</lastmod></url>' for slug in ['archive','blocked','later']) + '</urlset>'
+                slug = url.rsplit('/',1)[-1]
+                seen.append(slug)
+                if slug != 'archive':
+                    raise HTTPError(url,429,'Denied',{},None)
+                event = item(slug=slug)
+                event['scheduling']['config'].update(startDate='2026-10-05T01:00:00Z',endDate='2026-10-05T02:00:00Z')
+                return calendar([event])
+            for _ in range(2):
+                with self.assertRaises(HTTPError):
+                    c.fetch_mcgp(NOW,read,cache)
+            self.assertEqual(seen,['archive','blocked','blocked'])
+
+    def test_only_confirmed_past_unchanged_details_can_be_skipped(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from datetime import timedelta
+        import calendar_sources as c
+        with TemporaryDirectory() as folder, patch.object(c.time, 'sleep'):
+            cache = Path(folder) / 'history.json'
+            stamp = '2026-10-03'
+            seen = []
+            def read(url):
+                if url.endswith('/event-list'):
+                    return calendar([])
+                if url == MCGP_SITEMAP:
+                    return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                        '<url><loc>https://www.themuslimcenter.org/event-details/' + slug +
+                        '</loc><lastmod>' + stamp + '</lastmod></url>' for slug in ['active','past']) + '</urlset>'
+                slug = url.rsplit('/', 1)[-1]
+                seen.append(slug)
+                event = item(slug=slug)
+                if slug == 'past':
+                    event['scheduling']['config'].update(startDate='2026-10-05T01:00:00Z',endDate='2026-10-05T02:00:00Z')
+                return calendar([event])
+            for day, mod, expected in [(0,stamp,2),(1,stamp,1),(2,'2026-10-04',2),(9,'2026-10-04',2),
+                                        (10,'invalid',2),(11,'invalid',2)]:
+                stamp = mod
+                seen.clear()
+                rows = c.fetch_mcgp(NOW+timedelta(days=day), read, cache)
+                self.assertEqual(len(seen), expected)
+                self.assertIn('active',seen)
+                if day<3:
+                    self.assertEqual(len(rows),1)
+                self.assertNotIn('NEVER_IMPORT',cache.read_text())
+                self.assertNotIn('event-details',cache.read_text())
+            cache.write_text('invalid')
+            seen.clear()
+            stamp = '2026-10-04'
+            c.fetch_mcgp(NOW, read, cache)
+            self.assertEqual(len(seen),2)
+
+
 if __name__ == '__main__':
     unittest.main()
