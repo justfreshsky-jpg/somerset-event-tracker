@@ -3,7 +3,10 @@
   const key = 'ummahnear.large-text';
   const button = document.getElementById('reading-size');
   const root = document.documentElement;
-  const labels = {en:'Large text',tr:'Büyük yazı', ar:'نص كبير', ur:'بڑا متن'};
+  const labels = {
+    en:'Easy reading · Larger text and simpler layout', tr:'Kolay okuma · Büyük yazı ve sade düzen',
+    ar:'قراءة سهلة · خط أكبر وتصميم مبسّط', ur:'آسان مطالعہ · بڑے حروف اور سادہ ترتیب'
+  };
   const label = () => {
     button.title = labels[root.lang] || labels.en;
     button.setAttribute('aria-label', button.title);

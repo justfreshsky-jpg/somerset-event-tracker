@@ -119,7 +119,7 @@ html[dir="rtl"] .mast h1, html[dir="rtl"] .events-mast h1 { letter-spacing: norm
 .schedule .card-heading > :first-child { margin-inline-end: auto; }
 .mosques-page #location-hint { display: none; }
 .friday-shortcut { display: inline-flex; align-items: center; font-weight: 600; }
-.mosques-page .saved-mosque:has(#forget-mosque[hidden]):not(:focus-within) { display: none; }
+.mosques-page .saved-mosque:has(#forget-mosque[hidden]):not(:has(#favorite-mosques:not([hidden]))):not(:focus-within) { display: none; }
 .mosque-directory { margin-block: 4px 16px; }
 .mosque-directory :is(input,select) {
   width: 100%; min-width: 0; margin-block: 4px 10px; padding: 8px;
@@ -354,3 +354,53 @@ body { background: linear-gradient(180deg,#e1f3ef,transparent 480px), var(--pape
   .unified .hero-time strong { font-size: min(2rem, 30cqi); }
   .unified .hero h2 { font-size: min(2rem, 23cqi); }
 }
+
+/* Saved dates remain reachable above the area controls, including on a small phone. */
+.event-shortcuts, .saved-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .85rem;
+  justify-content: space-between; min-inline-size: 0; max-inline-size: 100%;
+}
+.event-shortcuts :is(button,a), .save-date, .saved-head h2 {
+  min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal;
+}
+#saved-events-open, .save-date, #saved-events button {
+  border: 2px solid var(--green); background: white; color: var(--green);
+  padding: .45rem .65rem; font: 680 1rem/1.4 system-ui,sans-serif;
+  min-height: 50px; border-radius: 12px; cursor: pointer;
+}
+#saved-events-open, .save-date[aria-pressed=true] { background: #d4f8ed; color: #08493f; }
+.event-actions .save-date { flex: 1 1 auto; }
+#saved-events {
+  box-sizing: border-box; width: min(calc(100% - 1rem), 34rem); max-width: none;
+  max-height: 88vh; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 18px; padding: 0 .7rem .7rem; margin: auto; text-align: start;
+}
+#saved-events::backdrop { background: rgb(4 25 37 / .6); }
+.saved-head { position: sticky; top: 0; z-index: 1; padding-block: .65rem; background: var(--paper); }
+.saved-head h2 { margin: 0; font-size: 1.2rem; }
+#saved-dates { display: grid; grid-template-columns: minmax(0,1fr); gap: .65rem; }
+#saved-dates .event { min-width: 0; overflow-wrap: anywhere; gap: .55rem; }
+#saved-notice:empty, #save-status:empty { display: none; }
+body:has(#saved-events[open]) { overflow: hidden; }
+@media (max-width: 36rem) {
+  .event-shortcuts { width: 100%; margin-block-start: .35rem; }
+}
+
+/* One AA preference across Prayer, Mosques and Events. Keep all actions and facts. */
+html.large-text { --muted: #254555; --line: #708a8c; }
+.large-text body { line-height: 1.65; }
+.large-text .prayer-page .columns, .large-text #events, .large-text .event-actions, .large-text .mosque-actions {
+  display: grid; grid-template-columns: minmax(0,1fr);
+}
+.large-text .unified.prayer-page .hero {
+  background: #0b3243; min-height: auto; padding-block: .4rem;
+}
+.large-text .unified.prayer-page .hero::before,
+.large-text .unified.prayer-page .hero::after,
+.large-text .unified.prayer-page .hero-place, .large-text .live-dot { display: none; }
+.large-text :is(.card, .event, .controls) { box-shadow: none; border: 2px solid var(--line); }
+.large-text .time-row { padding-block: .8rem; }
+.large-text :is(.schedule, .mosque-directory, .events-main) :is(button,select,summary) { min-height: 54px; }
+.large-text .event :is(.mosque-name, .when) { line-height: 1.55; }
+.large-text :focus-visible { outline: 4px solid #ae6300; outline-offset: 3px; }

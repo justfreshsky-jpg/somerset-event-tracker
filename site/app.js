@@ -258,6 +258,7 @@ function render() {
     const calendar = calendarLink(event);
     if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) {
       const actions = node('div', '', 'event-actions');
+      if (globalThis.saveDateButton) actions.append(saveDateButton(event));
       if (calendar) actions.append(calendar);
       actions.append(shareInvitation(event));
       card.append(actions);
@@ -269,6 +270,7 @@ function render() {
       for (const occurrence of event.occurrences.slice(1)) {
         dates.append(eventSchedule({...event, ...occurrence}, occurrence.url));
         const calendar = calendarLink(occurrence);
+        if (globalThis.saveDateButton) dates.append(saveDateButton(occurrence));
         if (calendar) dates.append(calendar);
       }
       card.append(dates);
