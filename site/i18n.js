@@ -545,6 +545,7 @@ Object.assign(Urdu, {
 });
 Object.assign(Turkish, {
   "Device location stays in this tab.": "Cihazınızın konumu yalnızca bu sekmede kullanılır.",
+  "When we find a nearby city, we save it on this device. We never save your exact location.": "Yakınınızda bir şehir bulursak bu cihaza kaydederiz. Tam konumunuzu asla kaydetmeyiz.",
   "Set or change location": "Konumu seç veya değiştir",
   "City or ZIP code": "Şehir veya posta kodu",
   "Browse by state and city": "Eyalet ve şehre göre seç",
@@ -560,6 +561,7 @@ Object.assign(Turkish, {
 });
 Object.assign(Arabic, {
   "Device location stays in this tab.": "يبقى موقع جهازك في علامة التبويب هذه.",
+  "When we find a nearby city, we save it on this device. We never save your exact location.": "عندما نجد مدينة قريبة، نحفظها على هذا الجهاز. لا نحفظ موقعك الدقيق أبدًا.",
   "Set or change location": "اختيار الموقع أو تغييره",
   "City or ZIP code": "المدينة أو الرمز البريدي",
   "Browse by state and city": "اختيار الولاية والمدينة",
@@ -575,6 +577,7 @@ Object.assign(Arabic, {
 });
 Object.assign(Urdu, {
   "Device location stays in this tab.": "آلے کا مقام صرف اسی ٹیب میں رہتا ہے۔",
+  "When we find a nearby city, we save it on this device. We never save your exact location.": "قریبی شہر ملنے پر ہم اسے اس آلے پر محفوظ کر لیتے ہیں۔ ہم آپ کا درست مقام کبھی محفوظ نہیں کرتے۔",
   "Set or change location": "مقام منتخب یا تبدیل کریں",
   "City or ZIP code": "شہر یا زپ کوڈ",
   "Browse by state and city": "ریاست اور شہر سے منتخب کریں",
@@ -695,7 +698,10 @@ function applyLanguage() {
   document.title = 'UmmahNear Events · ' + t('Muslim Community Calendar');
   document.querySelectorAll('[data-i18n]').forEach(element => {
     if (!originalText.has(element)) originalText.set(element, element.textContent);
-    element.textContent = t(originalText.get(element));
+    const rememberCity = element.id === 'device-location-note' && document.documentElement.dataset?.unified === 'true';
+    element.textContent = t(rememberCity
+      ? 'When we find a nearby city, we save it on this device. We never save your exact location.'
+      : originalText.get(element));
   });
   document.querySelector('.controls').setAttribute('aria-label', t('Find events'));
   document.getElementById('events').setAttribute('aria-label', t('Event results'));

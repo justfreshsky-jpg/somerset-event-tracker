@@ -18,6 +18,19 @@ test('all language choices apply, restore original English and set direction',()
   assert.equal(heading.textContent,'Gather with your community');
   assert.equal(vm.runInContext('Object.keys(Turkish).every(key => Boolean(Arabic[key]) && Boolean(Urdu[key]))',context),true);
 });
+test('only the combined site describes saving a nearby city in all languages',()=>{
+  const {context,document}=load('en');
+  const note={id:'device-location-note',textContent:'Device location stays in this tab.'};
+  document.querySelectorAll=()=>[note];
+  document.documentElement.dataset={unified:'true'};
+  const translations=new Set();
+  for (const lang of ['en','tr','ar','ur']) {
+    vm.runInContext(`language='${lang}';applyLanguage()`,context);
+    assert.notEqual(note.textContent,vm.runInContext("t('Device location stays in this tab.')",context));
+    translations.add(note.textContent);
+  }
+  assert.equal(translations.size,4);
+});
 test('invalid or blocked saved preference keeps site usable',()=>{
   assert.equal(load('invalid').document.documentElement.lang,'en');
   const {context,document}=load(null,true);vm.runInContext("language='ar';applyLanguage()",context);

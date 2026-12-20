@@ -449,15 +449,7 @@ get('location-state').onchange=async()=>{
 function setManualCenter(match,request) {
   setCenter(match.coords,match.label,true,request);
   if (document.documentElement.hasAttribute('data-unified') && request === locationRequest) {
-    let label = match.label;
-    if (/^\d{5}$/.test(label)) {
-      const nearest = Nearby.nearestCity(locationData,match.coords);
-      if (nearest) {
-        const state = Object.entries(Nearby.states).find(([,name])=>nearest.label.endsWith(', '+name));
-        if (state) label = nearest.label.slice(0,-state[1].length)+state[0];
-      }
-    }
-    globalThis.dispatchEvent(new CustomEvent('ummahnear-manual-place',{detail:{coords:match.coords,label}}));
+    globalThis.dispatchEvent(new CustomEvent('ummahnear-manual-place',{detail:match}));
   }
 }
 get('location-city').onchange=()=>{
@@ -510,6 +502,7 @@ function requestDeviceLocation(acquire){
   const failed=error=>{if(!settled && request===locationRequest){
     settled=true;clearTimeout(timeout);
     get('use-location').disabled=false;
+    if (error?.code===1 && 'HTMLGeolocationElement' in globalThis) get('device-location').hidden=false;
     locationMessage=error?.code===1 ? 'Location was not shared. Try again or enter a city or ZIP.'
       : error?.code===3 ? 'Location took too long. Try again or enter a city or ZIP.'
       : 'Location unavailable. Check device Location Services, or enter a city or ZIP.';
@@ -523,11 +516,14 @@ function requestDeviceLocation(acquire){
       if(!Nearby.validCoords(coords)) return failed();
       settled=true;clearTimeout(timeout);
       get('use-location').disabled=false;
+      get('device-location').hidden=true;
+      get('location-input').value='';
       setCenter(coords,'',position.coords.accuracy>1609,request);
       // Name the nearest bundled city locally; never send coordinates to a geocoder.
       loadLocationData().then(data=>{
         if(request!==locationRequest || area.value!=='nearby') return;
-        const city=Nearby.nearestCity(data,coords);
+        const saved=area.rememberNearbyCity?.(data,...coords);
+        const city=saved ? {label:saved.city+', '+(Nearby.states[saved.state] || saved.state)} : Nearby.nearestCity(data,coords);
         if(city) {area.label=city.label;area.deviceCity=true;renderLocationStatus();}
       }).catch(()=>{}); // Nearby events still work when the city list is unavailable.
     },failed,{enableHighAccuracy:false,maximumAge:0,timeout:10000});
@@ -538,8 +534,10 @@ get('use-location').onclick=()=>requestDeviceLocation((ok,fail,options)=>navigat
 // No autolocate/watch: location is requested only by the visitor's click.
 if ('HTMLGeolocationElement' in globalThis) {
   const control=get('device-location');
-  control.hidden=false;
-  get('use-location').hidden=true;
+  // A browser can expose the element but never return a position. Use the
+  // normal tap request first and offer browser consent recovery on denial.
+  control.hidden=true;
+  get('use-location').hidden=false;
   let receive;
   control.onclick=()=>requestDeviceLocation((ok,fail)=>{receive=()=>{
     if(control.position) ok(control.position);
