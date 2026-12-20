@@ -682,13 +682,51 @@ Object.assign(Urdu, {
   "Time unconfirmed — check organizer": "وقت غیر مصدقہ — منتظم سے پوچھیں"
 });
 let language = 'en';
-try { const saved = localStorage.getItem('tracker-language'); if (['en', 'tr', 'ar', 'ur'].includes(saved)) language = saved; } catch {}
+// A fast catalog can render before the shared preferences module finishes loading.
+const languages = ['en','tr','ar','ur'];
+const unifiedEvents = document.documentElement.dataset?.unified === 'true';
+try {
+  const saved = localStorage.getItem('tracker-language');
+  if (languages.includes(saved)) language = saved;
+  if (unifiedEvents) {
+    const shared = JSON.parse(localStorage.getItem('ummahnear.preferences.v1'));
+    if (shared?.version === 1 && languages.includes(shared.language)) language = shared.language;
+  }
+} catch { /* Language selection still works without persistent storage. */ }
+if (unifiedEvents) {
+  const requested = new URLSearchParams(location.search).get('lang');
+  if (languages.includes(requested)) language = requested;
+}
 Object.assign(Turkish, {'Add to calendar':'Takvime ekle', 'Save date to calendar':'Tarihi takvime kaydet', Prayer:'Namaz', Mosques:'Camiler'});
 Object.assign(Arabic, {'Add to calendar':'أضف إلى التقويم', 'Save date to calendar':'احفظ التاريخ في التقويم', Prayer:'الصلاة', Mosques:'المساجد'});
 Object.assign(Urdu, {'Add to calendar':'کیلنڈر میں شامل کریں', 'Save date to calendar':'تاریخ کیلنڈر میں محفوظ کریں', Prayer:'نماز', Mosques:'مساجد'});
 Object.assign(Turkish, {'My mosque':'Camim','This weekend':'Bu hafta sonu','Share':'Paylaş','Copy invitation':'Daveti kopyala','Copied':'Kopyalandı','Saved mosque unavailable':'Kayıtlı cami şu anda bulunamadı','Loading mosque…':'Cami yükleniyor…'});
 Object.assign(Arabic, {'My mosque':'مسجدي','This weekend':'عطلة نهاية الأسبوع','Share':'مشاركة','Copy invitation':'نسخ الدعوة','Copied':'تم النسخ','Saved mosque unavailable':'المسجد المحفوظ غير متاح','Loading mosque…':'جارٍ تحميل المسجد…'});
 Object.assign(Urdu, {'My mosque':'میری مسجد','This weekend':'اس ہفتے کا اختتام','Share':'شیئر کریں','Copy invitation':'دعوت نقل کریں','Copied':'نقل ہو گیا','Saved mosque unavailable':'محفوظ مسجد دستیاب نہیں','Loading mosque…':'مسجد لوڈ ہو رہی ہے…'});
+Object.assign(Turkish, {
+  'Save event':'Etkinliği kaydet', 'Saved':'Kaydedildi', 'Saved events':'Kaydedilenler', 'Close':'Kapat', 'Remove':'Kaldır',
+  'Choose Save event on a date to see it here.':'Burada görmek için istediğiniz tarihte Etkinliği kaydet seçeneğine dokunun.',
+  'Some saved dates could not be checked.':'Bazı kayıtlı tarihler kontrol edilemedi.',
+  'Some dates are past or no longer listed.':'Bazı tarihler geçti veya artık listede yok.',
+  'Clear unavailable dates':'Listeden çıkan tarihleri temizle', 'Changes last only in this tab.':'Değişiklikler yalnızca bu sekmede geçerli.',
+  'Remove a saved date first.':'Önce kayıtlı bir tarihi kaldırın.'
+});
+Object.assign(Arabic, {
+  'Save event':'حفظ الفعالية', 'Saved':'تم الحفظ', 'Saved events':'فعالياتي المحفوظة', 'Close':'إغلاق', 'Remove':'إزالة',
+  'Choose Save event on a date to see it here.':'اختر «حفظ الفعالية» عند التاريخ المطلوب لتظهر هنا.',
+  'Some saved dates could not be checked.':'تعذّر التحقق من بعض المواعيد المحفوظة.',
+  'Some dates are past or no longer listed.':'بعض المواعيد انتهت أو لم تعد مدرجة.',
+  'Clear unavailable dates':'مسح المواعيد غير المتاحة', 'Changes last only in this tab.':'التغييرات في علامة التبويب هذه فقط.',
+  'Remove a saved date first.':'احذف موعدًا محفوظًا أولًا.'
+});
+Object.assign(Urdu, {
+  'Save event':'پروگرام محفوظ کریں', 'Saved':'محفوظ ہے', 'Saved events':'محفوظ پروگرام', 'Close':'بند کریں', 'Remove':'ہٹائیں',
+  'Choose Save event on a date to see it here.':'یہاں دیکھنے کے لیے مطلوبہ تاریخ پر «پروگرام محفوظ کریں» دبائیں۔',
+  'Some saved dates could not be checked.':'کچھ محفوظ تاریخوں کی تصدیق نہیں ہو سکی۔',
+  'Some dates are past or no longer listed.':'کچھ تاریخیں گزر چکی ہیں یا فہرست میں نہیں ہیں۔',
+  'Clear unavailable dates':'غیر دستیاب تاریخیں ہٹائیں', 'Changes last only in this tab.':'تبدیلیاں صرف اس ٹیب میں رہیں گی۔',
+  'Remove a saved date first.':'پہلے ایک محفوظ تاریخ ہٹائیں۔'
+});
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
 const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory', ur: 'ur-PK-u-ca-gregory'}[language]);
 const originalText = new Map();

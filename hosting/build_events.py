@@ -9,7 +9,7 @@ ASSETS = ('app.js', 'filters.js', 'location.js', 'i18n.js', 'style.css',
           'favicon.png', 'apple-touch-icon.png')
 
 
-NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css?v=dec13b"><script defer src="/events-assets/reading.js"></script>'
+NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css?v=saved1"><script defer src="/events-assets/reading.js"></script>'
 
 
 LANGUAGE_NAMES = {
@@ -96,8 +96,16 @@ def build(destination):
     title = required(r'<h1[^>]*>.*?</h1>', original)[0]
     intro = required(r'<p class="intro"[^>]*>.*?</p>', original)[0]
     jump = '<a class="results-shortcut" href="/events/#view-title" data-i18n>Browse events</a>'
+    saved = (
+        '<button type="button" id="saved-events-open" hidden aria-haspopup="dialog" data-i18n>Saved events</button>'
+        '<dialog id="saved-events" aria-labelledby="saved-title">'
+        '<div class="saved-head"><h2 id="saved-title" data-i18n>Saved events</h2>'
+        '<button id="saved-close" type="button" autofocus data-i18n>Close</button></div>'
+        '<p id="saved-notice" role="status"></p><div id="saved-dates"></div></dialog>'
+        '<span role="status" id="save-status"></span>'
+    )
     html = html.replace(original, masthead(navbar, dynamic=True) + '\n<main class="events-main">'
-                        + f'<div class="events-mast">{title}{jump}{intro}</div>')
+                        + f'<div class="events-mast">{title}<div class="event-shortcuts">{saved}{jump}</div>{intro}</div>')
     html = html.replace('id="view-title"', 'id="view-title" tabindex="-1"')
     original_footer = required(r'<footer class="content-note".*?</footer>\s*</main>', html)[0]
     html = html.replace(original_footer, '</main>' + footer(dynamic=True))
@@ -107,8 +115,9 @@ def build(destination):
             html = html.replace(f'{attr}="{name}?', f'{attr}="/events-assets/{name}?')
             html = html.replace(f'{attr}="/{name}"', f'{attr}="/events-assets/{name}"')
     copyfile(Path(__file__).with_name('reading.js'), assets / 'reading.js')
+    copyfile(Path(__file__).with_name('saved-events.js'), assets / 'saved-events.js')
     copyfile(Path(__file__).with_name('calendar.js'), assets / 'calendar.js')
-    html = html.replace('<script src="/events-assets/app.js', '<script src="/events-assets/calendar.js"></script>\n<script src="/events-assets/app.js')
+    html = html.replace('<script src="/events-assets/app.js', '<script src="/events-assets/calendar.js"></script>\n<script src="/events-assets/saved-events.js"></script>\n<script src="/events-assets/app.js')
     copyfile(Path(__file__).with_name('section-nav.css'), assets / 'section-nav.css')
     if (destination / 'index.html').exists():
         align_prayer_sections(destination)
