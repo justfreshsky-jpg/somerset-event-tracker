@@ -33,6 +33,9 @@ def failure_details(error):
         from cloud_collect import source_gap
         return detail + '; ' + source_gap(error, '').split(':')[0]
     safe_messages = {
+        'MCGP public calendar changed', 'MCGP public event list missing',
+        'MCGP event page identity changed', 'MCGP event sitemap changed',
+        'MCGP sitemap size needs review', 'MCGP timezone changed',
         'Unexpected organizer redirect', 'Organizer response is too large',
         'On-site event section changed', 'Organizer venue changed',
         'Could not verify the organizer schedule', 'Organizer disallows this fetch',

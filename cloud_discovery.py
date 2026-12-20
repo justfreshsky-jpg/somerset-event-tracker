@@ -20,7 +20,7 @@ from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
+from source_policy import organizer_page_limit, robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -153,7 +153,9 @@ class SafeRedirect(HTTPRedirectHandler):
 
 
 @lru_cache(maxsize=250)
-def read(url, limit=2_000_000, *, verification=False):
+def read(url, limit=None, *, verification=False):
+    if limit is None:
+        limit = organizer_page_limit(url)
     # A publication recheck uses a separate cache key from the initial scan.
     if url not in (FEED, APPROVAL_FEED):
         d.validate_public_url(url)

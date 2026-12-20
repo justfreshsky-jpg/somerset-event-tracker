@@ -7,6 +7,7 @@ import re
 import socket
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from contextvars import ContextVar
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
@@ -420,7 +421,8 @@ def fetch_events(source_id, now, *, mosque_reader=None, prior_events=(), prior_r
     if source_id in {source['id'] for source in COMMUNITY}:
         return fetch_community(source_id, now, read_public)
     if source_id in {source['id'] for source in CALENDARS}:
-        return fetch_calendar(source_id, now, read_public)
+        return fetch_calendar(source_id, now, read_public,
+                              history=Path(__file__).parent / '.cache/mcgp-expired.json')
     if source_id in {source["id"] for source in LISTINGS}:
         return fetch_listing(source_id, now, read_public)
     if source_id == "isna":

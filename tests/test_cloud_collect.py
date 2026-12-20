@@ -485,6 +485,21 @@ class DiscoveryTests(unittest.TestCase):
         with patch('cloud_discovery.public_host'), patch.object(c, 'build_opener') as opener:
             opener.return_value.open.side_effect = request
             self.assertEqual(len(c.scan('https://www.nbic.org/', time.monotonic() + 10)), 1)
+            home = 'https://www.bmmasjid.org/'
+            self.assertTrue(c.scan(home, time.monotonic() + 10))
+            with patch.object(intake, 'build_opener', opener):
+                intake.read.cache_clear()
+                self.addCleanup(intake.read.cache_clear)
+                self.assertEqual(intake.read(home, verification=True), page)
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    intake.read(home, limit=1024)
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    intake.read(home + 'other')
+                page += ' ' * 1_000_000
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    c.scan(home, time.monotonic() + 10)
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    intake.read(home)
             with self.assertRaisesRegex(ValueError, 'too large'):
                 c.scan('https://example.org/', time.monotonic() + 10)
         for feed, valid in [({'status': 'connected', 'events': []}, True),

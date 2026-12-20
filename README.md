@@ -67,7 +67,7 @@ for publication across both DST seasons. Discovery's native original clock event
 owns at most one batch per Eastern date. Its 24-worker event collector admits at
 most 8,000 already approved official seeds and 24,000 URL leads. This resource
 guard is separate from the 4,000-profile directory-discovery batch. Each seed
-normally uses two content reads (2 MB each, or NBIC's reviewed 8 MB limit), with
+normally uses two content reads (2 MB each, 3 MB for the reviewed BM Masjid homepage, or NBIC's reviewed 8 MB limit), with
 up to three additional official-link fallbacks when necessary. A removed sole calendar link
 may also use one same-host sitemap explicitly declared in robots.txt; nested
 sitemap crawls and unrelated URLs are not followed. Requests have eight-second
@@ -583,3 +583,17 @@ stable list, even when only one check fits. Existing access, evidence, expiry
 and exclusion rules remain in force. A state directory may include active
 approved organizers outside the central list with a unique current directory
 match on name and official site. Directory-only streets remain unpublished.
+
+
+### Calendar detail checks
+
+The MCGP reader checks the live list and sitemap on each publication. For a
+truncated Wix stylesheet it can revalidate the same public detail once with a
+date parameter, within the existing pacing, robots and time limits. It still
+requires the original event slug. An incomplete read fails the source check.
+
+A separate bounded Actions cache outside the published site holds only hashed
+URL and sitemap-version pairs and check dates for confirmed past events. It
+never stores page content or grants freshness to listings. Active, changed,
+undated or ambiguous details require fresh reads. Entries expire after seven
+days. A missing cache causes a normal complete walk.

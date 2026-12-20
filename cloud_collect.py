@@ -15,7 +15,7 @@ import http.client
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import robots_policy, decode_public, same_organizer_url, skip_social
+from source_policy import organizer_page_limit, robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -371,6 +371,7 @@ def scan(seed, deadline, defer=None, *, late=False):
                                                         timeout=8 if remaining >= 8 else remaining)
                 response = guarded_get(url, open_page)
                 with response:
+                    limit = 8_000_000 if allowed_host == 'nbic.org' else organizer_page_limit(url)
                     raw = bytearray()
                     while True:
                         if time.monotonic() >= deadline:
@@ -379,7 +380,6 @@ def scan(seed, deadline, defer=None, *, late=False):
                         if not chunk:
                             break
                         raw.extend(chunk)
-                        limit = 8_000_000 if allowed_host == 'nbic.org' else 2_000_000
                         if len(raw) > limit:
                             raise ValueError('Discovery page too large')
                     return decode_public(bytes(raw), response.headers), response.geturl()
