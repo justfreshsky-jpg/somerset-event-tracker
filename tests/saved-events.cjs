@@ -51,3 +51,22 @@ test('a newer state index cannot be combined with an older base listing',async()
  assert.equal(data.failed,true);
  assert.deepEqual(visible(data,Tracker,now),[other]);
 });
+
+test('app storage receives only event references and handles removal',()=>{
+ const vm=require('node:vm'), fs=require('node:fs');
+ const values=new Map();
+ const key='ummahnear.saved-events.v1';
+ const phone={getItem:k=>values.get(k)||'[]',setItem:(k,s)=>values.set(k,s),removeItem:k=>values.delete(k)};
+ const context={ummahListStorage:phone,Tracker,t:s=>s,eventText:e=>e.title,dateText:s=>s,
+   node:()=>({dataset:{},setAttribute(k,v){this[k]=v;},getAttribute(k){return this[k];},after(){}}),
+   document:{getElementById:()=>({}),querySelectorAll:()=>[],addEventListener(){}},window:{addEventListener(){}},setInterval(){}};
+ const source=fs.readFileSync('hosting/saved-events.js','utf8');
+ vm.runInNewContext(source,context);
+ context.saveDateButton(event).onclick();
+ assert.equal(values.get(key),JSON.stringify([{id:event.id,state:''}]));
+ vm.runInNewContext(source,context);
+ const button=context.saveDateButton(event);
+ assert.equal(button.getAttribute('aria-pressed'),'true');
+ button.onclick();
+ assert.equal(values.has(key),false);
+});

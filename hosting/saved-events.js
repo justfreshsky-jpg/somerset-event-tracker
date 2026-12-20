@@ -88,7 +88,10 @@
   const status = document.getElementById('save-status');
   let items = readItems(), sequence = 0, latest, shown = '', temporary = false;
   function readItems() {
-    try { return clean(JSON.parse(localStorage.getItem(key))); } catch { return []; }
+    try {
+      const rows = (globalThis.ummahListStorage || localStorage).getItem(key);
+      return clean(JSON.parse(rows));
+    } catch { return []; }
   }
   function has(id) { return items.some(item=>item.id===id); }
   function sync() {
@@ -103,8 +106,9 @@
     status.textContent = '';
     document.getElementById('saved-notice').textContent = '';
     try {
-      if (items.length) localStorage.setItem(key,JSON.stringify(items));
-      else localStorage.removeItem(key);
+      const storage = globalThis.ummahListStorage || localStorage;
+      if (items.length) storage.setItem(key,JSON.stringify(items));
+      else storage.removeItem(key);
       temporary = false;
     } catch {
       temporary = true;
