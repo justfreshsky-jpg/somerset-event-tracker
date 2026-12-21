@@ -59,11 +59,11 @@ class NationwideYield(unittest.TestCase):
         from email.message import Message
         import io
         index = HOME+'calendar'
-        ok = ('valid', 'redirected', 'export')
-        broken = ('charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
-        for case in (*ok, 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
+        ok = ('valid', 'redirected', 'export', 'metadata')
+        broken = ('feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        for case in (*ok, 'filtered-index', 'old-export', 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
-            alternate = {'category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
+            alternate = {'redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
                          'export':index+'/export'}.get(case,ICS)
             def read(request, **kwargs):
                 url = request.full_url
@@ -77,14 +77,18 @@ class NationwideYield(unittest.TestCase):
                             else f'<a href="{feed}">Feed</a>')
                     body = huge if case=='huge-home' else (LONG+f'<a href="{index}">Calendar</a>'+link+'</body></html>').encode()
                 elif url == index:
-                    if case == 'redirected':
+                    if case == 'filtered-index':
+                        raise HTTPError(url,302,'Moved',{'Location':index+'?group=youth'},None)
+                    if case in ('redirected','old-export'):
                         raise HTTPError(url,302,'Moved',{'Location':index+'/2027'},None)
                     if case=='denied':
                         raise HTTPError(url,403,'Denied',{},None)
                     body = huge
-                elif url == index+'/2027':
+                elif url in (index+'/2027',index+'?group=youth'):
                     body = huge
                 elif url == alternate:
+                    if case == 'feed-redirect':
+                        raise HTTPError(url,302,'Moved',{'Location':url+'/'},None)
                     if case == 'charset':
                         raise LookupError('Unknown charset')
                     if case == 'chunked':
@@ -92,6 +96,8 @@ class NationwideYield(unittest.TestCase):
                     if case == 'timeout':
                         raise TimeoutError('Feed timeout')
                     body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'metadata':
+                        body = calendar(calendar_entry('One',extra='uid:ignored@example.org\r\n')).encode()
                     if case == 'lowercase':
                         body = calendar(calendar_entry('One'), calendar_entry('Two').lower()).encode()
                     if case == 'recurring':
@@ -112,6 +118,8 @@ class NationwideYield(unittest.TestCase):
                         body = body[:-10]
                     if case=='unrelated':
                         body = (LONG+'</body></html>').encode()
+                elif url == ICS+'/':
+                    body = calendar(calendar_entry('Different')).encode()
                 else:
                     raise AssertionError()
                 result = io.BytesIO(body)
@@ -125,7 +133,8 @@ class NationwideYield(unittest.TestCase):
                 self.assertEqual(alternate in calls, case in (*ok, 'timeout', *broken))
                 urls = [r['url'] for r in result['batch']['candidates']]
                 self.assertEqual(urls, [HOME,alternate] if case in ok else [HOME])
-                if case in ('category','filtered','foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
+                self.assertNotIn(ICS+'/',calls)
+                if case in ('old-export','filtered-index','category','filtered','foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
                     self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
                 if case == 'denied':
                     self.assertTrue(result['batch']['gaps'][0].startswith('access_blocked:'))

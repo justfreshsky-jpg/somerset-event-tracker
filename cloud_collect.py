@@ -169,18 +169,21 @@ def index_export(index, url):
 
 def complete_calendar_feed(body):
     """A backup must cover every declared occurrence in one complete calendar."""
-    from event_formats import calendar_events
+    from event_formats import CALENDAR_FIELDS, calendar_events
     calendar = body.lstrip('\ufeff \r\n\t').rstrip()
     lines = re.sub(r'\r?\n[ \t]', '', calendar).splitlines()
     if not lines or lines[0] != 'BEGIN:VCALENDAR' or lines[-1] != 'END:VCALENDAR':
         return False
     stack = []
     count = 0
+    interpreted = CALENDAR_FIELDS | {'BEGIN', 'END', 'METHOD'}
     for index, line in enumerate(lines):
         # The publisher consumes uppercase iCalendar properties. Do not
         # silently drop a mixed-case event or recurrence in a backup.
         name = line.partition(':')[0].partition(';')[0]
-        if name != name.upper() or (name in {'BEGIN', 'END'} and line != line.upper()):
+        if name.upper() in interpreted and name != name.upper():
+            return False
+        if name in {'BEGIN', 'END'} and line != line.upper():
             return False
         if line.startswith('BEGIN:'):
             component = line[6:]
@@ -358,6 +361,7 @@ class PageTooLarge(ValueError):
         seed_key = hashlib.sha256(seed.encode()).hexdigest()[:16]
         target_key = hashlib.sha256(target.encode()).hexdigest()[:16]
         self.is_policy = robots
+        self.target = target  # Local fallback matching only. Never emit the URL.
         self.diagnostic = f'page_limit {seed_key} {target_key} {role} {limit+1} {limit}'
 
 
@@ -398,7 +402,7 @@ def scan(seed, deadline, defer=None, *, late=False):
             raise ValueError('Account identity changed')
         return [{'source_url': seed, 'url': seed}]
 
-    def get(url, robots=False, redirects=0, *, seed_read=False):
+    def get(url, robots=False, redirects=0, *, seed_read=False, allow_redirects=True):
         d.validate_public_url(url)
         if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
             raise ValueError('Unexpected organizer redirect')
@@ -451,7 +455,7 @@ def scan(seed, deadline, defer=None, *, late=False):
                             raise PageTooLarge(seed, url, limit, robots, seed_read=seed_read)
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
-                if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
+                if allow_redirects and error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
                     return get(urljoin(url, error.headers['Location']), robots, redirects + 1, seed_read=seed_read)
                 raise
             except OSError as error:
@@ -542,12 +546,12 @@ def scan(seed, deadline, defer=None, *, late=False):
                 if index >= 3 or error.is_policy or not calendar_index(second):
                     raise
                 feed = next((u for u in alternatives[index+1:]
-                             if u in feeds and index_export(second, u)), None)
+                             if u in feeds and index_export(error.target, u)), None)
                 if not feed:
                     raise
                 try:
-                    data, final = get(feed)
-                    complete = d.canonical_url(final) == feed and complete_calendar_feed(data)
+                    data, final = get(feed, allow_redirects=False)
+                    complete = final == feed and complete_calendar_feed(data)
                 except (OSError, ValueError, OverflowError, LookupError, http.client.HTTPException):
                     # A failed optional backup cannot downgrade the original
                     # hard limit to a protected outage or replace its evidence.
