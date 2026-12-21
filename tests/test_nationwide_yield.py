@@ -59,8 +59,9 @@ class NationwideYield(unittest.TestCase):
         from email.message import Message
         import io
         index = HOME+'calendar'
-        broken = ('truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
-        for case in ('valid', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
+        ok = ('valid', 'redirected')
+        broken = ('lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        for case in (*ok, 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
             def read(request, **kwargs):
                 url = request.full_url
@@ -72,13 +73,23 @@ class NationwideYield(unittest.TestCase):
                 elif url == HOME:
                     body = huge if case=='huge-home' else (LONG+f'<a href="{index}">Calendar</a><a href="{feed}">Feed</a></body></html>').encode()
                 elif url == index:
+                    if case == 'redirected':
+                        raise HTTPError(url,302,'Moved',{'Location':index+'/2027'},None)
                     if case=='denied':
                         raise HTTPError(url,403,'Denied',{},None)
+                    body = huge
+                elif url == index+'/2027':
                     body = huge
                 elif url == ICS:
                     if case == 'timeout':
                         raise TimeoutError('Feed timeout')
                     body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'lowercase':
+                        body = calendar(calendar_entry('One'), calendar_entry('Two').lower()).encode()
+                    if case == 'recurring':
+                        body = calendar(calendar_entry('One',extra='rrule:FREQ=DAILY\r\n')).encode()
+                    if case == 'underflow':
+                        body = calendar(calendar_entry('One',extra='DTEND:00010101\r\n')).encode()
                     if case == 'mixed':
                         body = calendar(calendar_entry('One'), 'BEGIN:VEVENT\r\nSUMMARY:Two\r\n').encode()
                     if case == 'nested':
@@ -102,10 +113,10 @@ class NationwideYield(unittest.TestCase):
             with self.subTest(case=case), patch.object(cloud,'public_host'), patch.object(collector,'build_opener') as opener:
                 opener.return_value.open.side_effect = read
                 result = collector.collect([HOME])
-                self.assertEqual(result['coverage']['successful'], int(case=='valid'))
-                self.assertEqual(ICS in calls, case in ('valid', 'timeout', *broken))
+                self.assertEqual(result['coverage']['successful'], int(case in ok))
+                self.assertEqual(ICS in calls, case in (*ok, 'timeout', *broken))
                 urls = [r['url'] for r in result['batch']['candidates']]
-                self.assertEqual(urls, [HOME,ICS] if case=='valid' else [HOME])
+                self.assertEqual(urls, [HOME,ICS] if case in ok else [HOME])
                 if case in ('foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
                     self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
                 if case == 'denied':

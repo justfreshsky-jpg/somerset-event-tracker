@@ -166,6 +166,11 @@ def complete_calendar_feed(body):
     stack = []
     count = 0
     for index, line in enumerate(lines):
+        # The publisher consumes uppercase iCalendar properties. Do not
+        # silently drop a mixed-case event or recurrence in a backup.
+        name = line.partition(':')[0].partition(';')[0]
+        if name != name.upper() or (name in {'BEGIN', 'END'} and line != line.upper()):
+            return False
         if line.startswith('BEGIN:'):
             component = line[6:]
             if not component or len(stack) >= 8 or (component == 'VCALENDAR' and index):
@@ -339,7 +344,7 @@ class PageTooLarge(ValueError):
         role = 'robots' if robots else 'seed' if seed == target else 'linked'
         seed_key = hashlib.sha256(seed.encode()).hexdigest()[:16]
         target_key = hashlib.sha256(target.encode()).hexdigest()[:16]
-        self.linked_index = role == 'linked' and calendar_index(target)
+        self.is_policy = robots
         self.diagnostic = f'page_limit {seed_key} {target_key} {role} {limit+1} {limit}'
 
 
@@ -520,18 +525,19 @@ def scan(seed, deadline, defer=None, *, late=False):
             except PageTooLarge as error:
                 # Only a readable seed can nominate a fallback. Reserve one
                 # remaining slot for an explicit, same-site calendar feed.
-                if index >= 3 or not error.linked_index or not calendar_index(second):
+                if index >= 3 or error.is_policy or not calendar_index(second):
                     raise
                 feed = next((u for u in alternatives[index+1:] if calendar_feed(u)), None)
                 if not feed:
                     raise
                 try:
                     data, final = get(feed)
-                except (OSError, ValueError):
+                    complete = complete_calendar_feed(data)
+                except (OSError, ValueError, OverflowError):
                     # A failed optional backup cannot downgrade the original
                     # hard limit to a protected outage or replace its evidence.
                     raise error from None
-                if not complete_calendar_feed(data):
+                if not complete:
                     raise
                 candidates.insert(0, final)
                 break
