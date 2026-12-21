@@ -43,7 +43,7 @@ label{display:grid;gap:6px;font-size:.95rem;font-weight:650}label input,label se
 #device-location,#use-location{display:block;margin-block:12px;max-width:100%}
 #location-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;margin-bottom:12px}
 #location-input{width:100%;min-width:0}
-#location-status{font-size:1rem;line-height:1.5;margin:10px 0 0}
+#location-status{white-space:pre-line;font-size:1rem;line-height:1.5;margin:10px 0 0}
 #use-location:disabled{cursor:wait;opacity:.7}
 #location-status:empty{display:none}
 .hero{padding-block:0}.hero h1{font-size:clamp(1.8rem,4vw,2.8rem)}
@@ -101,7 +101,7 @@ footer.content-note{display:flex;align-items:center;justify-content:space-betwee
 footer .copyright{margin-left:auto;text-align:right}
 
 /* Three primary views; online attendance is an event format. */
-.format-badge{display:inline-block;align-self:start;width:fit-content;padding:5px 10px;margin:0 0 10px;border:1px solid #28577c;border-radius:7px;background:#edf3fa;color:#234c70;font-weight:750}
+.format-badge{display:inline-block;max-width:100%;overflow-wrap:anywhere;align-self:start;width:fit-content;padding:5px 10px;margin:0 0 10px;border:1px solid #28577c;border-radius:7px;background:#edf3fa;color:#234c70;font-weight:750}
 .controls>.filter-grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 @media(max-width:850px){.controls>.filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#format-filter{grid-column:1/-1}}
 /* Keep category tabs equal, including when enlarged text needs a full row. */

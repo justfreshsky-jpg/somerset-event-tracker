@@ -175,13 +175,12 @@
       const place = locationLines(event).join(', ');
       if (place) card.append(node('p',place,'original'));
       if (event.status==='rescheduled') card.append(node('p',t('Rescheduled — confirm the updated details.'),'caution'));
-      const link = node('a',t('Event details'));
-      link.href = event.url;
-      link.rel = 'noreferrer';
+      const link = organizerLink(event);
+      if (link) card.append(link);
       const remove = node('button',t('Remove'),'forget-date');
       remove.setAttribute('aria-description',eventText(event,'title')+' · '+dateText(event.start));
       remove.onclick = () => { store(items.filter(i=>i.id!==event.id)); draw(); };
-      card.append(link,remove);
+      card.append(remove);
       list.append(card);
     }
     if (inside) {

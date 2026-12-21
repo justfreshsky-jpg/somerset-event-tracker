@@ -60,7 +60,8 @@ test('event titles and notes follow selection with safe original fallback',()=>{
 
 test('retry and independent scope wording are available in all four languages',()=>{
  const {context}=load('en');
- for(const message of ['Save event','Saved','Saved events','Close','Remove',
+ for(const message of ['Online · No distance limit','Organizer calendar','Organizer page','Event details',
+   'Save event','Saved','Saved events','Close','Remove',
    'Choose Save event on a date to see it here.','Some saved dates could not be checked.',
    'Some dates are past or no longer listed.','Clear unavailable dates','Changes last only in this tab.',
    'Remove a saved date first.','Format','All formats','In person','Near','Language','Muslim events','Time','Until','First session','Second session','Third session','Talk','Khutbah','Iqamah','Adhan','First adhan','After Fajr','After Isha','After Maghrib','After Asr','Confirm time with organizer','Time unconfirmed — check organizer','Choose area','Open in Google Maps:','Location','Find Muslim events','Near you · Across the U.S. · Daily updates','Contact','Audience','Check each event’s link for full details and updates.','Set or change location','Device location stays in this tab.','City or ZIP code','Browse by state and city','Clear saved city','More than one place matches. Add a state or use a ZIP.','State','City or town','Choose a state','Choose a state first','Choose a city','Loading cities…','City list could not load. Try again or enter a ZIP.','Try again','ISNA & ICNA events are nationwide.','Online events are not limited by location.']) {

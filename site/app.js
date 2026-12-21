@@ -35,7 +35,7 @@ for (const tab of tabs) {
   };
 }
 let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
-let renderedPrograms = '', renderedCards = new Map();
+let renderedPrograms = '', renderedCards = new Map(), hasOnlineResults = false;
 const area = {value:'central', center:null, label:'', approximate:false};
 let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false, nearbyRevision=0;
 const loadedStates=new Set();
@@ -57,6 +57,24 @@ function locationLines(event) {
   const locality=[event.city,event.state].filter(Boolean).filter(part=>!normalized.includes(' '+part.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' '));
   if(locality.length) lines.push(locality.join(', '));
   return lines;
+}
+
+function organizerLink(event) {
+  // The publisher's URL is the visitor link. Evidence can be a raw calendar export.
+  let url;
+  try { url = new URL(event.url); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  const path = url.pathname.toLowerCase().replace(/\/+$/, '');
+  let label = t('Organizer page');
+  if (/\/(?:events?-)?calendar$/.test(path)) label = t('Organizer calendar');
+  else if (/^\/(?:events?|event-details|upcoming-events)\/[^/]+(?:\/\d{4}-\d{2}-\d{2})?$/.test(path) &&
+           !/\/(?:list|month|week|day|today|upcoming|archive|category|page|\d{4})$/.test(path)) {
+    label = t('Event details');
+  }
+  const link = node('a', label);
+  link.href = event.url;
+  link.rel = 'noreferrer';
+  return link;
 }
 
 function calendarLink(event) {
@@ -208,10 +226,11 @@ function render() {
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? radiusLabel() + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
   if(mode.value==='central') get('view-title').textContent=t(get('format').value==='online'?'Online':'Events');
-  renderLocationStatus();
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
   const events = matchingPrograms(now);
   renderedPrograms = JSON.stringify(events);
+  hasOnlineResults = events.some(event => event.kind === 'online');
+  renderLocationStatus();
   const activeCardControl = box.contains(document.activeElement) ? document.activeElement : null;
   const nextCards = new Map();
 
@@ -221,12 +240,13 @@ function render() {
   let day = '';
   for (const event of events.slice(0, shown)) {
     if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
-    const key = language + JSON.stringify(event);
+    const badge = event.kind === 'online' ? t(area.value === 'nearby' ? 'Online · No distance limit' : 'Online') : '';
+    const key = language + badge + JSON.stringify(event);
     const existing = renderedCards.get(key);
     if (existing) { nextCards.set(key, existing); box.append(existing); continue; }
     const card = node('article', '', 'event');
     card.append(node('p', event.organizer, 'mosque-name original'));
-    if(event.kind==='online') card.append(node('span',t('Online'),'format-badge'));
+    if (badge) card.append(node('span', badge, 'format-badge'));
     card.append(node('h3', eventText(event, 'title'), 'original'), eventSchedule(event));
     const lines=locationLines(event);
     if(lines.length) {
@@ -251,10 +271,8 @@ function render() {
       card.append(original);
     }
     if (event.status === 'rescheduled') card.append(node('p', t('Rescheduled — confirm the updated details.'), 'caution'));
-    const link = node('a', t('Event details'));
-    link.href = event.url;
-    link.rel = 'noreferrer';
-    card.append(link);
+    const link = organizerLink(event);
+    if (link) card.append(link);
     const calendar = calendarLink(event);
     if (document.documentElement.dataset?.unified === 'true' && /^https:\/\//.test(event.url)) {
       const actions = node('div', '', 'event-actions');
@@ -349,7 +367,9 @@ function renderLocationStatus() {
   get('location-status').textContent = area.value !== 'central' && independentScope
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
-    ? radiusLabel() + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance') + (nearbyPartial ? ' · '+t('Some nearby listings could not load. Try again.') : '')
+    ? radiusLabel() + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance')
+      + (hasOnlineResults && mode.value === 'central' ? '\n' + t('Online events are not limited by location.') : '')
+      + (nearbyPartial ? '\n' + t('Some nearby listings could not load. Try again.') : '')
     : '';
 }
 async function jsonFile(path, limit=2000000, hash) {

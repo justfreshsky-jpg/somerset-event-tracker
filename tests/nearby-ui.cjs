@@ -27,7 +27,7 @@ function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[
  const context=vm.createContext({document,window:{addEventListener:(name,fn)=>listeners.set(name,fn)},navigator,fetch,
   setTimeout:(callback,delay)=>{timers.set(++timerId,{callback,delay});return timerId;},clearTimeout:id=>timers.delete(id),
   ...(native?{HTMLGeolocationElement:function(){}}:{}),
-  setInterval:callback=>listeners.set('interval',callback),AbortController,crypto:webcrypto,TextDecoder,
+  setInterval:callback=>listeners.set('interval',callback),AbortController,crypto:webcrypto,TextDecoder,URL,
   Nearby:require('../site/location.js'),Tracker:require('../site/filters.js'),t:s=>s,language:'en',locale:()=> 'en-US',
   eventText:(event,key)=>event[key],applyLanguage(){},localStorage:{setItem(){throw Error('Location must not be persisted');}}});
  vm.runInContext(fs.readFileSync('site/app.js','utf8'),context);
@@ -351,6 +351,67 @@ test('online format explains its independent scope and resets on clear or tab ch
  p.get('format').value='online';p.run("selectMode('jummah')");
  assert.equal(p.get('format').value,'all');assert.equal(p.get('format-filter').hidden,true);
  p.run("selectMode('central')");assert.equal(p.get('format-filter').hidden,false);
+});
+
+test('nearby explains the online exception only for matching results and updates cached cards',()=>{
+ const p=page();
+ p.get('format').value='all';
+ p.run(`const example={title:'Local class',organizer:'Center',kind:'local',tz:'America/New_York',start:'2099-03-04',end:'2099-03-04',
+      url:'https://example.org/event/class',city:'New York',state:'NY',coords:[40.71,-74]};
+   catalog={events:[example,{...example,title:'Remote class',kind:'online',city:'Los Angeles',state:'CA',coords:null},
+     {...example,title:'Distant class',city:'Los Angeles',state:'CA',coords:[34,-118]}],sources:[]};
+   render();`);
+ const cards=()=>p.get('events').children.filter(n=>n.tagName==='article');
+ const badge=()=>cards().flatMap(card=>card.children.filter(n=>n.className==='format-badge').map(n=>n.textContent));
+ const status=()=>p.get('location-status').textContent;
+ assert.deepEqual(badge(),['Online']);
+ p.run("Object.assign(area,{value:'nearby',center:[40.71,-74],label:'New York, NY'});updateFilters();");
+ assert.equal(cards().length,2);
+ assert.match(status(),/Within 30 miles.*New York, NY/);
+ assert.match(status(),/Online events are not limited by location/);
+ assert.deepEqual(badge(),['Online · No distance limit']);
+ p.get('format').value='in-person'; p.get('format').onchange();
+ assert.equal(cards().length,1);
+ assert.doesNotMatch(status(),/Online/);
+ p.get('format').value='all'; p.get('format').onchange();
+ p.get('period').value='1'; p.get('period').onchange();
+ assert.doesNotMatch(status(),/Online/);
+ p.run("clearFilters();area.value='central';area.center=null;updateFilters()");
+ assert.deepEqual(badge(),['Online']);
+});
+
+test('regular and saved cards distinguish direct links from organizer calendars and general pages',async()=>{
+ const generated_at=new Date(Date.now()-60000).toISOString(), expires_at=new Date(Date.now()+86400000).toISOString();
+ const day=expires_at.slice(0,10);
+ const links=[
+   ['/events-calendar/?view=month','Organizer calendar'],
+   ['/calendar','Organizer calendar'],
+   ['/','Organizer page'],
+   ['/current-activities','Organizer page'],
+   ['/events/','Organizer page'],
+   ['/events/month/','Organizer page'],
+   ['/event/class/2026-12-21','Event details'],
+   ['/event-details/lecture','Event details'],
+   ['/events/family-night/?id=6','Event details']
+ ];
+ const events=links.map(([path],i)=>({id:'test:'+i,title:'Class '+i,organizer:'Center',city:'Somerset',state:'NJ',
+    kind:'local',start:day,end:day,tz:'America/New_York',status:'scheduled',checked:generated_at,expires_at,
+    url:'https://example.org'+path,evidence_url:'https://example.org/events?ical=1'}));
+ const feed={version:2,generated_at,events,sources:[]};
+ const p=page({},async path=>json(path==='catalog-index.json'?{version:1,generated_at,states:[]}:feed));
+ p.context.localStorage.getItem=()=>JSON.stringify(events.map(({id})=>({id,state:''})));
+ p.get('saved-dates').querySelectorAll=()=>[];
+ p.get('saved-events').showModal=function(){this.open=true;};
+ p.run(fs.readFileSync('hosting/saved-events.js','utf8'));
+ await flush();
+ p.get('saved-events-open').onclick(); await flush();
+ for(const id of ['events','saved-dates']){
+   const result=p.get(id).children.filter(n=>n.tagName==='article').map(card=>{
+     const link=card.children.find(n=>n.tagName==='a');
+     return [link.href,link.textContent];
+   });
+   assert.deepEqual(result,links.map(([path,label])=>['https://example.org'+path,label]),id);
+ }
 });
 
 function connectPreferences(p,prefs,rememberNearbyCity) {
