@@ -156,6 +156,17 @@ def calendar_feed(url):
     return bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', url, re.I))
 
 
+def index_export(index, url):
+    """Match only an advertised export of this unfiltered index."""
+    origin, target = urlsplit(index), urlsplit(url)
+    if origin.query or origin.netloc != target.netloc:
+        return False
+    path = origin.path.rstrip('/')
+    if target.query:
+        return target.path == path and target.query == 'ical=1'
+    return target.path in {path + '.ics', path + '/export', path + '/ical'}
+
+
 def complete_calendar_feed(body):
     """A backup must cover every declared occurrence in one complete calendar."""
     from event_formats import calendar_events
@@ -196,7 +207,7 @@ def detail_link(url):
                           urlsplit(url).path, re.I))
 
 
-def event_links(body, source):
+def event_links(body, source, *, feeds=None):
     parser = Links()
     parser.feed(body)
     result = {}
@@ -216,6 +227,8 @@ def event_links(body, source):
             if parts.path.lower().startswith('/videos-home/v/'):
                 continue
             if path in parser.calendars or calendar_feed(url):
+                if feeds is not None:
+                    feeds.add(url)
                 result[url] = 0
             elif calendar_index(url):
                 result[url] = 1
@@ -339,9 +352,9 @@ def published_calendar_urls(root, source, get):
 
 
 class PageTooLarge(ValueError):
-    def __init__(self, seed, target, limit, robots):
+    def __init__(self, seed, target, limit, robots, *, seed_read=False):
         super().__init__('Discovery page too large')
-        role = 'robots' if robots else 'seed' if seed == target else 'linked'
+        role = 'robots' if robots else 'seed' if seed_read else 'linked'
         seed_key = hashlib.sha256(seed.encode()).hexdigest()[:16]
         target_key = hashlib.sha256(target.encode()).hexdigest()[:16]
         self.is_policy = robots
@@ -385,7 +398,7 @@ def scan(seed, deadline, defer=None, *, late=False):
             raise ValueError('Account identity changed')
         return [{'source_url': seed, 'url': seed}]
 
-    def get(url, robots=False, redirects=0):
+    def get(url, robots=False, redirects=0, *, seed_read=False):
         d.validate_public_url(url)
         if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
             raise ValueError('Unexpected organizer redirect')
@@ -435,11 +448,11 @@ def scan(seed, deadline, defer=None, *, late=False):
                             break
                         raw.extend(chunk)
                         if len(raw) > limit:
-                            raise PageTooLarge(seed, url, limit, robots)
+                            raise PageTooLarge(seed, url, limit, robots, seed_read=seed_read)
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
                 if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
-                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1)
+                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1, seed_read=seed_read)
                 raise
             except OSError as error:
                 # Match the publisher's existing safe GET recovery. A retry uses
@@ -448,7 +461,7 @@ def scan(seed, deadline, defer=None, *, late=False):
                     raise
                 time.sleep(1)
     try:
-        body, actual = get(seed)
+        body, actual = get(seed, seed_read=True)
     except HTTPError as error:
         # A removed calendar may have a replacement listed by the same organizer.
         # Only its declared sitemap can nominate a new index. Preserve denials
@@ -490,7 +503,8 @@ def scan(seed, deadline, defer=None, *, late=False):
         return []
     if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
-    links = [u for u in event_links(body, actual) if same_organizer_url(actual, u)]
+    feeds = set()
+    links = [u for u in event_links(body, actual, feeds=feeds) if same_organizer_url(actual, u)]
     # Some calendar plugins emit a blank iCalendar download despite a working
     # published API. Prefer that API only when there is no linked HTML index.
     parser = Links()
@@ -527,13 +541,14 @@ def scan(seed, deadline, defer=None, *, late=False):
                 # remaining slot for an explicit, same-site calendar feed.
                 if index >= 3 or error.is_policy or not calendar_index(second):
                     raise
-                feed = next((u for u in alternatives[index+1:] if calendar_feed(u)), None)
+                feed = next((u for u in alternatives[index+1:]
+                             if u in feeds and index_export(second, u)), None)
                 if not feed:
                     raise
                 try:
                     data, final = get(feed)
-                    complete = complete_calendar_feed(data)
-                except (OSError, ValueError, OverflowError):
+                    complete = d.canonical_url(final) == feed and complete_calendar_feed(data)
+                except (OSError, ValueError, OverflowError, LookupError, http.client.HTTPException):
                     # A failed optional backup cannot downgrade the original
                     # hard limit to a protected outage or replace its evidence.
                     raise error from None

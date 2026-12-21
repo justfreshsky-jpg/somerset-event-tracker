@@ -62,7 +62,9 @@ characters of the SHA-256 of the seed and actual requested URL, the role,
 the observed lower bound and the byte limit. The reader stops at limit + 1.
 Compare the fingerprints locally before considering a scoped exception.
 If a linked index exceeds its limit, a readable seed may offer an explicit
-same-organizer calendar feed. Use at most one remaining link slot. Require a
+same-organizer export of that index. Only matching, unfiltered export paths
+qualify. A category feed or redirected substitute cannot clear the gap.
+Use at most one remaining link slot. Require a
 single complete calendar with every declared occurrence parseable. Normal independent event
 verification still applies. Never substitute for an unreadable seed or policy.
 A later successful automatic publication replaces the earlier daily delivery

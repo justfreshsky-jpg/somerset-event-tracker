@@ -473,6 +473,8 @@ class DiscoveryTests(unittest.TestCase):
         seed='https://example.org/'
         target=seed+'calendar?private=hidden'
         error=c.PageTooLarge(seed,target,2_000_000,False)
+        redirected = c.PageTooLarge(seed,target,2_000_000,False,seed_read=True)
+        self.assertIn(' seed 2000001 ',redirected.diagnostic)
         self.assertEqual(str(error),'Discovery page too large')
         key=hashlib.sha256(seed.encode()).hexdigest()[:16]
         urlkey=hashlib.sha256(target.encode()).hexdigest()[:16]
