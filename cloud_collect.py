@@ -156,6 +156,31 @@ def calendar_feed(url):
     return bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', url, re.I))
 
 
+def complete_calendar_feed(body):
+    """A backup must cover every declared occurrence in one complete calendar."""
+    from event_formats import calendar_events
+    calendar = body.lstrip('\ufeff \r\n\t').rstrip()
+    lines = re.sub(r'\r?\n[ \t]', '', calendar).splitlines()
+    if not lines or lines[0] != 'BEGIN:VCALENDAR' or lines[-1] != 'END:VCALENDAR':
+        return False
+    stack = []
+    count = 0
+    for index, line in enumerate(lines):
+        if line.startswith('BEGIN:'):
+            component = line[6:]
+            if not component or len(stack) >= 8 or (component == 'VCALENDAR' and index):
+                return False
+            if component == 'VEVENT':
+                if stack != ['VCALENDAR']:
+                    return False
+                count += 1
+            stack.append(component)
+        elif line.startswith('END:'):
+            if not stack or stack.pop() != line[4:] or (not stack and index != len(lines) - 1):
+                return False
+    return not stack and count > 0 and len(calendar_events(calendar)) == count
+
+
 def calendar_index(url):
     return bool(re.search(r'/(?:events?|calendar|events?-calendar|ourevents|upcoming-events|all-events|programs)'
                           r'(?:/(?:list|month|day))?/?$', urlsplit(url).path, re.I))
@@ -500,11 +525,13 @@ def scan(seed, deadline, defer=None, *, late=False):
                 feed = next((u for u in alternatives[index+1:] if calendar_feed(u)), None)
                 if not feed:
                     raise
-                from event_formats import calendar_events
-                data, final = get(feed)
-                calendar = data.lstrip('\ufeff \r\n\t').rstrip()
-                if (not calendar.startswith('BEGIN:VCALENDAR') or not calendar.endswith('END:VCALENDAR')
-                        or not calendar_events(calendar)):
+                try:
+                    data, final = get(feed)
+                except (OSError, ValueError):
+                    # A failed optional backup cannot downgrade the original
+                    # hard limit to a protected outage or replace its evidence.
+                    raise error from None
+                if not complete_calendar_feed(data):
                     raise
                 candidates.insert(0, final)
                 break

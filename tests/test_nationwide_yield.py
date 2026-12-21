@@ -59,7 +59,8 @@ class NationwideYield(unittest.TestCase):
         from email.message import Message
         import io
         index = HOME+'calendar'
-        for case in ('valid','truncated','denied','huge-home','foreign','unrelated','blocked-feed'):
+        broken = ('truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        for case in ('valid', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
             def read(request, **kwargs):
                 url = request.full_url
@@ -75,7 +76,19 @@ class NationwideYield(unittest.TestCase):
                         raise HTTPError(url,403,'Denied',{},None)
                     body = huge
                 elif url == ICS:
+                    if case == 'timeout':
+                        raise TimeoutError('Feed timeout')
                     body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'mixed':
+                        body = calendar(calendar_entry('One'), 'BEGIN:VEVENT\r\nSUMMARY:Two\r\n').encode()
+                    if case == 'nested':
+                        body = calendar(calendar_entry('One'),calendar(calendar_entry('Two'))).encode()
+                    if case == 'duplicate':
+                        body += body
+                    if case == 'unsupported':
+                        body = calendar(calendar_entry('One'),calendar_entry('Two',extra='RRULE:FREQ=DAILY\r\n')).encode()
+                    if case == 'trailing':
+                        body = body.replace(b'BEGIN:VCALENDAR',b'BEGIN:VCALENDAR-UNRELATED')
                     if case=='truncated':
                         body = body[:-10]
                     if case=='unrelated':
@@ -90,12 +103,12 @@ class NationwideYield(unittest.TestCase):
                 opener.return_value.open.side_effect = read
                 result = collector.collect([HOME])
                 self.assertEqual(result['coverage']['successful'], int(case=='valid'))
-                self.assertEqual(ICS in calls, case in ('valid','truncated','unrelated'))
+                self.assertEqual(ICS in calls, case in ('valid', 'timeout', *broken))
                 urls = [r['url'] for r in result['batch']['candidates']]
                 self.assertEqual(urls, [HOME,ICS] if case=='valid' else [HOME])
-                if case in ('truncated','unrelated','foreign','huge-home'):
+                if case in ('foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
                     self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
-                if case in ('blocked-feed','denied'):
+                if case == 'denied':
                     self.assertTrue(result['batch']['gaps'][0].startswith('access_blocked:'))
 
     def test_seed_calendar_keeps_siblings_and_rotates_only_extras(self):
