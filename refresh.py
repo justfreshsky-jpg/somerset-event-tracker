@@ -260,7 +260,7 @@ def remember_cancellation(markers, event, source, now):
         raise ValueError('Cancellation history capacity requires review')
 
 
-def build_catalog(sources, fetcher, catalogs, now):
+def build_catalog(sources, fetcher, catalogs, now, *, earlier=None):
     checked = now.astimezone(timezone.utc).isoformat()
     cancellations = retained_cancellations(catalogs, now)
     previous = {}
@@ -285,39 +285,51 @@ def build_catalog(sources, fetcher, catalogs, now):
         record = {k: source[k] for k in ("id", "name", "url", "state", "tz", "reuse_basis", "coverage_group", "role") if k in source}
         record.update(last_attempt=checked, last_success=None, status="error", event_count=0)
         try:
-            rows = fetcher(source["id"], now)
+            verified = checked
+            if earlier and source['id'] in earlier:
+                verified, proof, rows = earlier[source['id']]
+                record.update(morning_check=proof, last_attempt=verified)
+            else:
+                rows = fetcher(source["id"], now)
             if not isinstance(rows, list):
                 raise ValueError("Adapter did not return a verified snapshot")
             if source['id'] != discovery.SOURCE['id']:
                 for row in rows:
                     if row.get('status') == 'cancelled':
                         remember_cancellation(cancellations, row, source, now)
-            events = [item for row in rows if (item := normalize(row, source, checked))]
-            record.update(last_success=checked, status="ok")
+            events = [item for row in rows if (item := normalize(row, source, verified))]
+            record.update(last_success=verified, status="ok")
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
                 for row in CANCELLED_EVENTS:
                     remember_cancellation(cancellations, row, source, now)
-                from cloud_discovery import RESOLVED_URLS, calendar_resolved, DEFERRED_PAGES, page_pair
+                from cloud_discovery import (RESOLVED_URLS, calendar_resolved, DEFERRED_PAGES,
+                                             DEFERRED_OCCURRENCES, occurrence, page_pair, prior_dates)
                 fresh = {row['id'] for row in events}
                 resolved = RESOLVED_URLS | {discovery.canonical_url(row['evidence_url']) for row in events}
                 retained = []
-                for row in previous.get(source['id'], {}).get('events', []):
+                prior = previous.get(source['id'], {}).get('events', [])
+                dates = prior_dates(prior)
+                for row in prior:
                     url = discovery.canonical_url(row['evidence_url'])
-                    if row['id'] in fresh or calendar_resolved(url, row, resolved) or excluded(row) or not discovery.eligible(row, now):
+                    if row['id'] in fresh or calendar_resolved(url, row, resolved, dates) or excluded(row) or not discovery.eligible(row, now):
                         continue
                     # A failed or missing page is not an authoritative empty
                     # scan. Only an actual cloud scan can assert a missing lead.
                     if (url in UNAVAILABLE_URLS or row.get('source_url') in SKIPPED_MOSQUE_SOURCES
                             or REPORT.get('checked_at') == checked):
-                        prior = normalize(row, source, row['checked'])
-                        if prior is not None:
-                            retained.append(prior)
+                        kept = normalize(row, source, row['checked'])
+                        if kept is not None:
+                            retained.append(kept)
                 if retained:
                     events = retained + events
+                    current = REPORT.get('checked_at') == checked
+                    deferred = [row for row in retained if current and occurrence(row) in DEFERRED_OCCURRENCES]
+                    REPORT['deferred_occurrences'] = len(deferred)
                     unresolved = [row for row in retained if row['source_url'] not in SKIPPED_MOSQUE_SOURCES
-                                  and not (REPORT.get('checked_at') == checked and page_pair(row) in DEFERRED_PAGES)]
+                                  and not (current and (page_pair(row) in DEFERRED_PAGES
+                                                        or occurrence(row) in DEFERRED_OCCURRENCES))]
                     REPORT['unresolved_retained'] = len(unresolved)
                     if unresolved:
                         from cloud_discovery import PAGE_ISSUES, PARTIAL_CALENDARS
@@ -542,8 +554,14 @@ def publish_catalog():
     def approved_fetch(source_id, checked):
         return read_approved_source(source_id, checked, fetch_source)
 
-    reader = collect_direct(sources, now, approved_fetch, recovery_cutoff)
-    catalog = build_catalog(sources, reader, previous, now)
+    from morning_roles import proven_roles
+    baseline = previous[-1] if previous else {}
+    earlier = proven_roles(baseline, baseline.pop('_deployment_status', {}), sources, now, os.environ)
+    pending = [s for s in sources if s['id'] not in earlier]
+    reader = collect_direct(pending, now, approved_fetch, recovery_cutoff)
+    catalog = build_catalog(sources, reader, previous, now, earlier=earlier)
+    if earlier:
+        print(f'Same-morning verified roles: {len(earlier)}. Current checks: {len(pending)}.')
     from cloud_discovery import REPORT
     from workspace_clock import AUTOMATIC_EVENTS
     if os.environ.get('GITHUB_EVENT_NAME') in AUTOMATIC_EVENTS:

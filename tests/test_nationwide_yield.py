@@ -232,6 +232,16 @@ class NationwideYield(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cloud.verify(leads[0], TODAY, lambda url: invalid if url == ICS else 'Example Center')
 
+    def test_cancelled_second_date_keeps_first_occurrence_of_same_program(self):
+        body = calendar(calendar_entry('Class'), calendar_entry('Class','CANCELLED',date='20261230'))
+        def read(url):
+            return body if url == ICS else 'Example Center'
+        with patch.object(cloud,'reviewed_identity',return_value=PROFILE):
+            first,second = cloud.structured_candidates({'source_url':HOME,'url':ICS}, read, TODAY)
+            self.assertEqual(cloud.verify(first,TODAY,read)[0]['start'],'2026-12-29')
+            with self.assertRaises(ValueError):
+                cloud.verify(second,TODAY,read)
+
     def test_same_named_online_events_from_separate_organizers(self):
         first = rows()[0]
         first.update(kind='online', state='', city='', venue='Online', coords=None)

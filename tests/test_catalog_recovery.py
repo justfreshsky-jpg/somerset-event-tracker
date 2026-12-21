@@ -246,3 +246,28 @@ class RecoveryTests(unittest.TestCase):
         self.later += timedelta(days=8)
         self.report['checked_at'] = self.later.isoformat()
         self.assertEqual(self.scan()['events'], [])
+
+    def test_shared_link_for_multiple_dates_does_not_cancel_a_failed_occurrence(self):
+        second = dict(EVENT, id='week-two', start='2026-12-05', end='2026-12-05')
+        old = refresh.build_catalog([d.SOURCE],lambda *_:rows([EVENT,second]),[],NOW)
+        url = EVENT['evidence_url']
+        fresh = rows([dict(EVENT, verified_at=self.later.isoformat())], self.later)
+        split = (False, cloud.calendar_keys(second), cloud.calendar_keys(EVENT))
+        with patch.object(cloud,'UNAVAILABLE_URLS',{url}), patch.object(cloud,'PARTIAL_CALENDARS',{url:split}):
+            retained=self.scan(fresh,before=old)
+            self.assertEqual({e['start']:e['checked'] for e in retained['events']},
+                             {'2026-12-04':self.later.isoformat(),'2026-12-05':VERIFIED})
+            # A different date did not appear on the previous recurring list.
+            # An ambiguous reschedule must still hold the previous copy.
+            moved = dict(EVENT, start='2026-12-06',end='2026-12-06')
+            split[2].update(cloud.calendar_keys(moved))
+            self.assertEqual(len(self.scan(fresh,before=old)['events']),1)
+
+    def test_morning_role_proof_must_describe_the_exact_deployment(self):
+        files, digest = self.snapshot()
+        receipt = json.loads(files['health.json'])
+        original = {key: receipt[key] for key in ('commit','event','run_id','attempt','coverage')}
+        for change in [dict(run_id='22'), dict(event='push'), dict(commit='f'*40), dict(coverage={})]:
+            with self.assertRaisesRegex(ValueError, 'deployment identity'):
+                recovery.assemble(files.__getitem__, digest, expected=dict(original, **change))
+        self.assertEqual(recovery.assemble(files.__getitem__, digest, expected=original)['version'], 2)

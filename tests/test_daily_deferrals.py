@@ -26,7 +26,7 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
         self.calls = []
         self.cached = []
         for name, empty in [('REPORT', {}), ('SKIPPED_MOSQUE_SOURCES', set()), ('FAILED_SCAN_KEYS', set()),
-                            ('RESOLVED_URLS', set()), ('UNAVAILABLE_URLS', set()), ('DEFERRED_PAGES', set()), ('PAGE_ISSUES', {}),
+                            ('RESOLVED_URLS', set()), ('UNAVAILABLE_URLS', set()), ('DEFERRED_PAGES', set()), ('DEFERRED_OCCURRENCES', set()), ('PAGE_ISSUES', {}),
                             ('CANCELLED_EVENTS', []), ('PARTIAL_CALENDARS', {})]:
             stub = patch.object(cloud, name, empty)
             stub.start()
@@ -136,3 +136,49 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
         self.assertEqual(self.cached, [])
         expired = self.publish(NOW + timedelta(days=8), current, TimeoutError())
         self.assertEqual(expired['events'], [])
+
+    def test_canonical_subpath_uses_current_successful_seed_only(self):
+        import hashlib
+        self.seed='https://example.org/masjid/'
+        item={'source_url':self.seed,'url':self.page}
+        cloud.REPORT['native_coverage']={'successful':4, 'required':4}
+        scope=cloud.DailyDeferrals(NOW,[(item,NOW)],None)
+        self.assertTrue(scope.unavailable(item,TimeoutError()))
+        for url in [self.seed,self.seed.rstrip('/')]:
+            with patch.object(cloud,'FAILED_SCAN_KEYS',{hashlib.sha256(url.encode()).hexdigest()[:16]}):
+                scope=cloud.DailyDeferrals(NOW,[(item,NOW)],None)
+                self.assertFalse(scope.unavailable(item,TimeoutError()))
+
+    def test_mixed_calendar_credits_only_known_eligible_network_deferral(self):
+        other=dict(self.candidate,title='Other class',start='2026-12-06',end='2026-12-06')
+        other_row=dict(EVENT,id='new-entry',title='Other class',start='2026-12-06',end='2026-12-06')
+        self.cached=retry.merge([(other,NOW)],[],NOW)
+        def check(item,now):
+            if item['title']==EVENT['title']:
+                raise ConnectionResetError()
+            return rows([dict(other_row,verified_at=now.isoformat())],now)
+        before=refresh.build_catalog([d.SOURCE],lambda *_:rows([dict(EVENT,url=self.page)]),[],NOW)
+        result=self.publish(NOW+timedelta(minutes=3),before,verify=check)
+        self.assertEqual({e['title']:e['checked'] for e in result['events']},
+                         {'Family Night':VERIFIED,'Other class':result['generated_at']})
+        self.assertEqual(result['discovery']['partial_calendars'],1)
+        self.assertEqual(result['discovery']['deferred_pages'],0)
+        self.assertEqual(result['sources'][0]['status'],'ok')
+        self.assertEqual(result['discovery']['deferred_occurrences'],1)
+
+    def test_complete_calendar_cancellation_withdraws_prior_but_truncation_cannot(self):
+        url = self.seed+'calendar.ics'
+        lead = dict(source_url=self.seed,url=url)
+        before = refresh.build_catalog([d.SOURCE],lambda *_:rows([dict(EVENT,evidence_url=url,url=url)]),[],NOW)
+        notice = ('BEGIN:VCALENDAR\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nSUMMARY:Family Night\r\n'
+                  'DTSTART:20261204T190000Z\r\nEND:VEVENT\r\nEND:VCALENDAR')
+        when = NOW+timedelta(minutes=3)
+        for body,count in [(notice,0),(notice.replace('END:VEVENT',''),1)]:
+            with self.subTest(count=count), patch.object(cloud,'native_intake',return_value=([(lead,when)],when,{})), \
+                 patch.object(cloud,'newly_approved_observations',return_value=([],{})), \
+                 patch.object(cloud,'supplemental_pages',return_value=[]), \
+                 patch.object(cloud,'_cached_page',return_value=body), \
+                 patch.object(retry,'load',return_value=[]),patch.object(retry,'save'):
+                current=refresh.build_catalog([d.SOURCE],lambda _,t:cloud.load(t),[before],when)
+                self.assertEqual(len(current['events']),count)
+                self.assertEqual(current['sources'][0]['status'],'partial' if count else 'ok')

@@ -68,3 +68,35 @@ class SourceTransportRetryTests(unittest.TestCase):
                 with self.assertRaises(ValueError):sources._read(URL)
                 self.assertEqual(builder.return_value.open.call_count,1)
                 sleep.assert_not_called()
+
+class ReadIntegrityTests(unittest.TestCase):
+    def test_short_http_body_cannot_clear_a_calendar_or_grant_access(self):
+        from http.client import IncompleteRead
+        import cloud_discovery as cloud
+        for read in (sources._read, cloud.read):
+            cloud.read.cache_clear()
+            response=SourceTransportRetryTests().response(b'<p>No events</p>')
+            response.length=100
+            with patch.object(cloud,'public_host'),patch.object(cloud,'build_opener') as network, \
+                 patch.object(sources,'build_opener',network),patch.object(sources.time,'sleep'):
+                network.return_value.open.return_value=response
+                with self.assertRaises(IncompleteRead):
+                    read(URL)
+            cloud.read.cache_clear()
+
+    def test_short_body_can_recover_once_without_revisiting_denials(self):
+        from http.client import IncompleteRead
+        from time import monotonic
+        from datetime import datetime, timezone
+        now=datetime(2026,12,21,8,30,tzinfo=timezone.utc)
+        source=next(s for s in sources.SOURCES if s['id']=='mcmc')
+        calls=[]
+        def fetch(key,stamp):
+            calls.append(key)
+            if len(calls)==1:
+                raise IncompleteRead(b'',64)
+            return []
+        with patch.object(sources.time,'sleep'):
+            reader=sources.collect_direct([source],now,fetch,monotonic()+90)
+            self.assertEqual(reader('mcmc',now),[])
+        self.assertEqual(calls,['mcmc','mcmc'])

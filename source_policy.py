@@ -1,9 +1,19 @@
 """Shared small access checks for official public sources; no network or state."""
 import hashlib
+from http.client import IncompleteRead
 import re
 from urllib.request import HTTPRedirectHandler
 from urllib.parse import unquote, urlsplit
 from urllib.robotparser import RobotFileParser
+
+
+def checked_body(response, limit):
+    """A bounded HTTP read can silently return fewer bytes than Content-Length."""
+    data = response.read(limit + 1)
+    remaining = getattr(response, 'length', None)
+    if len(data) <= limit and isinstance(remaining, int) and remaining > 0:
+        raise IncompleteRead(b'', remaining)
+    return data
 
 
 def organizer_page_limit(url):

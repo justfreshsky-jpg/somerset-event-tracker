@@ -348,3 +348,24 @@ class StructuredIntakeTests(ReviewedFixtures, unittest.TestCase):
     def test_plain_text_cannot_attest_to_a_different_detail_link(self):
         with self.assertRaises(ValueError):
             c.verify(dict(EVENT,url='https://example.org/unrelated'),NOW,lambda _:BODY)
+
+class CalendarInputIntegrity(ReviewedFixtures,unittest.TestCase):
+    def test_html_in_place_of_an_ical_export_is_not_a_verified_empty(self):
+        item=dict(source_url=EVENT['source_url'],url='https://example.org/events?ical=1')
+        for body in ('<html><body>Redirecting...</body></html>','BEGIN:VCALENDAR\nBEGIN:VEVENT'):
+            with self.assertRaisesRegex(ValueError,'Incomplete calendar export'):
+                c.structured_candidates(item,lambda _:body,NOW)
+        self.assertEqual(c.structured_candidates(item,lambda _:'BEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR',NOW),[])
+
+    def test_identity_challenge_does_not_withdraw_an_entire_calendar(self):
+        with self.assertRaises(OSError):
+            c.verify(dict(EVENT),NOW,fetch=lambda _:'<title>Just a moment...</title>')
+
+    def test_incomplete_inner_component_or_html_cannot_establish_empty_calendar(self):
+        for suffix in ['events/export','events/ical/','calendar.ics','events/?ical=1']:
+            lead=dict(source_url=EVENT['source_url'],url='https://example.org/'+suffix)
+            for body in ['BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Class\nEND:VCALENDAR',
+                         'BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR',
+                         '<html>Gateway error</html>']:
+                with self.subTest(suffix=suffix,body=body), self.assertRaisesRegex(ValueError,'Incomplete calendar export'):
+                    c.structured_candidates(lead,lambda _:body,NOW)

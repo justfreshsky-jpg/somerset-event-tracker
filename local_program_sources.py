@@ -1,6 +1,7 @@
 """Follow the ICEB calendar's own public next-page links, within a short horizon."""
 import re
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -21,7 +22,10 @@ def fetch_iceb_calendar(now, read):
             urls = urls[:MAX_PAGES - len(seen)]
             pending.difference_update(urls)
             seen.update(urls)
-            for body in pool.map(read, urls):
+            # ThreadPoolExecutor does not inherit the caller's recovery deadline.
+            pages = [pool.submit(copy_context().run, read, url) for url in urls]
+            for page_result in pages:
+                body = page_result.result()
                 for row in parse_iceb(body, now):
                     if row['start'] <= horizon:
                         events[row['id']] = row

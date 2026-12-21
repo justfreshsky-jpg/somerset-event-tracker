@@ -99,3 +99,43 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'mismatch'):
                 d.native_intake(now, env={'GITHUB_TOKEN': 'fixture'})
         self.assertEqual(len(calls), 6)
+
+class SharedCalendarReads(unittest.TestCase):
+    def test_simultaneous_dates_share_one_policy_and_one_calendar_read(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from time import sleep
+        dates=Barrier(6)
+        page='https://fixture.example/events'
+        calls=[]
+        def read(url):
+            calls.append(url)
+            sleep(.03)
+            return 'User-agent: *\nAllow: /' if url.endswith('robots.txt') else 'Calendar'
+        def get(_):
+            dates.wait(timeout=5)
+            return d.read_page(page)
+        d.read_page.cache_clear()
+        self.addCleanup(d.read_page.cache_clear)
+        with patch.object(d,'read',side_effect=read), ThreadPoolExecutor(max_workers=6) as pool:
+            self.assertEqual(list(pool.map(get,range(6))),['Calendar']*6)
+        self.assertEqual(calls,['https://fixture.example/robots.txt',page])
+
+    def test_timeout_fans_out_without_six_serial_attempts(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from time import sleep
+        barrier=Barrier(6)
+        page='https://fixture.example/calendar'
+        def read(url):
+            sleep(.06)
+            raise TimeoutError()
+        def get(_):
+            barrier.wait(timeout=5)
+            with self.assertRaises(TimeoutError):
+                d.read_page(page)
+        d.read_page.cache_clear()
+        self.addCleanup(d.read_page.cache_clear)
+        with patch.object(d,'read',side_effect=read) as transport, ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(get,range(6)))
+            self.assertEqual(transport.call_count,1)
