@@ -158,7 +158,11 @@ def parse_alwali(body, slug, now):
 
 def fetch_mosque(source_id, now, read):
     if source_id == 'alwali-events':
-        return [row for slug in ALWALI for row in parse_alwali(read('https://ummahx.org/event/' + slug), slug, now)]
+        today = now.astimezone(ZONE).date().isoformat()
+        active = [slug for slug, program in ALWALI.items() if today <= program['through']]
+        if not active:
+            raise ValueError('Al-Wali programs need review')
+        return [row for slug in active for row in parse_alwali(read('https://ummahx.org/event/' + slug), slug, now)]
     if source_id != 'darulislah':
         raise ValueError('Unknown mosque source')
     today = now.astimezone(ZONE).date()

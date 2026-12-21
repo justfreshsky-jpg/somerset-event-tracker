@@ -70,6 +70,19 @@ size_limit_alt gap bound to an opaque fingerprint of the index and export. Only 
 when both variants are still advertised. Denials never activate this path. Require a
 single complete calendar with every declared occurrence parseable. Normal independent event
 verification still applies. Never substitute for an unreadable seed or policy.
+
+The publisher can also recheck up to eight plain page-size failures within a
+shared 35-second budget. Each requires a verified current automatic batch, a
+matching seed self-link and current approval. This does not retry protected
+outages or authorize an alternative export. Original discovery coverage is
+preserved as native_receipt_coverage when an extra read takes place.
+Only successful guarded reads count toward effective native_coverage.
+Any remaining gap stays unresolved. The scheduled receipt is never rewritten.
+
+Al-Wali reads only posts whose reviewed window includes the Eastern day.
+An expired post cannot block another program. When every window has ended,
+report a review gap. An empty inventory cannot certify a successful scan.
+
 A later successful automatic publication replaces the earlier daily delivery
 receipt even if it remains partial. Its real counts and digest travel together.
 

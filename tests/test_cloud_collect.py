@@ -103,6 +103,62 @@ class DiscoveryTests(unittest.TestCase):
         self.assertCountEqual(calls,[good,national])
         self.assertEqual(tomorrow['coverage']['successful'],2)
 
+    def test_publication_can_recover_only_verified_size_gaps(self):
+        urls = ['https://site%d.example.org/' % i for i in range(5)]
+        def gap(kind, i):
+            return kind + ':' + hashlib.sha256(urls[i].encode()).hexdigest()[:16]
+        batch = dict(BATCH, candidates=[dict(url=u, source_url=u) for u in urls],
+                     gaps=[gap('size_limit', 0), gap('size_limit', 1), gap('size_limit', 2),
+                           gap('mosque_skip_timeout', 3)])
+        coverage = dict(required=10, successful=6)
+        status, files = c.proof({}, RUN, ENV, NOW, dict(batch=batch, coverage=coverage))
+        def read(url):
+            return files[url.rsplit('/', 1)[1]]
+        seen = []
+        def check(url, deadline, defer):
+            seen.append(url)
+            if url == urls[1]:
+                raise HTTPError(url, 403, 'blocked', {}, None)
+            return [dict(source_url=url, url=url), dict(source_url=url, url=url+'event')]
+        with patch.object(c, 'seeds', return_value=urls[:2]), patch.object(c, 'scan', check), \
+                patch.object(intake, 'REPORT', {}), patch.object(intake, 'FAILED_SCAN_KEYS', set()), \
+                patch.object(intake, 'SKIPPED_MOSQUE_SOURCES', set()):
+            rows, _, gaps = intake.native_intake(NOW, read, ENV)
+            self.assertCountEqual(seen, urls[:2])
+            self.assertIn(urls[0]+'event', [item['url'] for item, _ in rows])
+            self.assertEqual(intake.REPORT['native_receipt_coverage'], coverage)
+            self.assertEqual(intake.REPORT['native_coverage'], dict(required=10, successful=7))
+            self.assertEqual(intake.REPORT['native_mosque_skips'], 1)
+            self.assertEqual(sum(gaps.values()), 3)
+            self.assertNotIn(gap('size_limit',0).split(':')[1], intake.FAILED_SCAN_KEYS)
+            self.assertIn(gap('size_limit',1).split(':')[1], intake.FAILED_SCAN_KEYS)
+            files['discovery-batch.json'] += ' '
+            with self.assertRaisesRegex(ValueError, 'batch mismatch'):
+                intake.native_intake(NOW, read, ENV)
+            self.assertEqual(len(seen), 2)
+
+    def test_limit_rechecks_are_bounded_and_preserve_unfinished_roles(self):
+        urls = ['https://site%d.example.org/' % i for i in range(10)]
+        keys = [hashlib.sha256(url.encode()).hexdigest()[:16] for url in urls]
+        batch = dict(BATCH, candidates=[dict(url=url, source_url=url) for url in urls],
+                     gaps=['size_limit:'+key for key in keys])
+        batch['candidates'][-1]['url'] += 'other'
+        coverage = dict(required=20, successful=9)  # one additional missing identity
+        original = deepcopy(batch)
+        def check(url, deadline, defer):
+            if url == urls[1]:
+                raise ValueError('Discovery page too large')
+            return [dict(source_url=url, url=url)]
+        with patch.object(c, 'seeds', return_value=urls), patch.object(c, 'scan', check):
+            updated = intake.recover_size_limits(batch, coverage, NOW)
+            self.assertEqual(updated['coverage'], dict(required=20, successful=16))
+            self.assertEqual(batch, original)
+            self.assertEqual(coverage['successful'], 9)
+            self.assertCountEqual(updated['batch']['gaps'], ['size_limit:'+keys[i] for i in (1,8,9)])
+        with patch.object(c, 'seeds', return_value=[urls[-1]]), patch.object(c, 'scan') as blocked:
+            self.assertEqual(intake.recover_size_limits(batch, coverage, NOW)['coverage'], coverage)
+            blocked.assert_not_called()
+
     def test_manual_proof_leaves_scheduled_evidence_and_batch_untouched(self):
         scheduled, automatic_files = c.proof({}, RUN, ENV, NOW, RESULT)
         env, run, now, result = self.manual_fixture()

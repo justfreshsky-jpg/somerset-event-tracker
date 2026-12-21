@@ -98,6 +98,25 @@ class MosqueTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'reviewed program'):
             parse_alwali(page(node, event), slug, NOW)
 
+    def test_alwali_only_reads_programs_still_in_review_window(self):
+        seen = []
+        def read(url):
+            slug = url.rsplit('/', 1)[1]
+            seen.append(slug)
+            if slug.startswith('al-wali-breakfast'):
+                raise ValueError('expired venue changed')
+            when = '2026-12-27T18:30:00Z' if slug == 'event-ko7lii' else '2026-12-25T00:00:00Z'
+            return page(*alwali(slug, [{'dt': when, 'duration': 60}]))
+        with self.assertRaisesRegex(ValueError, 'venue'):
+            fetch_mosque('alwali-events', datetime(2026, 12, 21, 4, 59, tzinfo=timezone.utc), read)
+        seen.clear()
+        midnight = datetime(2026, 12, 21, 5, tzinfo=timezone.utc)
+        self.assertEqual(len(fetch_mosque('alwali-events', midnight, read)), 2)
+        self.assertEqual(seen, ['event-ko7lii', 'chai-chat-with-imam-jawad'])
+        with self.assertRaisesRegex(ValueError, 'review'):
+            fetch_mosque('alwali-events', datetime(2027, 1, 4, 6, tzinfo=timezone.utc),
+                         lambda _: self.fail('read expired program'))
+
     def test_cancelled_private_moved_and_conflicting_posts(self):
         slug = 'chai-chat-with-imam-jawad'
         node, event = alwali(slug, [{'dt': '2026-12-04T00:00:00Z', 'duration': 0}])

@@ -333,6 +333,24 @@ def intake(body, now):
     return list(unique.values()), max(t for t, _ in runs), dict(gaps)
 
 
+def recover_size_limits(batch, coverage, now):
+    """One bounded publication-time reread of still-approved oversized seeds."""
+    from cloud_collect import recover_collection, scan, seeds
+    previous = dict(batch=batch, coverage=coverage)
+    keys = {gap.partition(':')[2] for gap in batch.get('gaps', [])
+            if isinstance(gap, str) and re.fullmatch(r'size_limit:[a-f0-9]{16}', gap)}
+    if not keys or batch.get('version') != 2:
+        return previous
+    # Require an exact failed self-link and current approval. Never follow a
+    # URL nominated by the batch alone or retry an access or policy skip.
+    leads = {item['url'] for item in batch['candidates'] if item['url'] == item['source_url']}
+    retry = [url for url in seeds(now) if url in leads and
+             hashlib.sha256(url.encode()).hexdigest()[:16] in keys]
+    if not retry:
+        return previous
+    return recover_collection(previous, retry[:8], scan_fn=scan, budget=35)
+
+
 def native_intake(now, fetch=read, env=None):
     """Automatic publishers ignore manual batches; manual reads bind to this exact run."""
     from health_status import entry, instant, REPOSITORY
@@ -393,17 +411,24 @@ def native_intake(now, fetch=read, env=None):
     raw = fetch(batch_url, LIMIT) if fetch is read else fetch(batch_url)
     if hashlib.sha256(raw.encode('utf-8')).hexdigest() != current['receipt_sha256']:
         raise ValueError('Discovery batch mismatch')
+    batch = json.loads(raw)
+    coverage = current['coverage']
+    if not manual_batch:
+        result = recover_size_limits(batch, coverage, now)
+        if result['batch'] is not batch:
+            REPORT['native_receipt_coverage'] = coverage
+            batch, coverage = result['batch'], result['coverage']
+            raw = json.dumps(batch, separators=(',', ':'))
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(['run_started_at', 'public_event_batch_json'])
     writer.writerow([current['started_at'], raw])
     observations, started, gaps = intake(output.getvalue(), now)
     from cloud_collect import skipped_sources
-    batch = json.loads(raw)
     skipped = skipped_sources(batch)
     FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in batch['gaps'] if isinstance(gap, str))
     SKIPPED_MOSQUE_SOURCES.update(skipped)
-    REPORT['native_coverage'] = current['coverage']
+    REPORT['native_coverage'] = coverage
     REPORT['native_mosque_skips'] = len(skipped)
     return observations, started, gaps
 
