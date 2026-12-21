@@ -66,7 +66,7 @@ same-organizer export of that index. Only matching, unfiltered export paths
 qualify. A category feed or redirected substitute cannot clear the gap.
 Use at most one remaining link slot per pass. If both file variants were
 advertised and the original export returned 404 or 410, retain a hard
-size_limit_alt gap. Only the normal same-day recovery can use the alternate
+size_limit_alt gap bound to an opaque fingerprint of the index and export. Only the normal same-day recovery can use the alternate
 when both variants are still advertised. Denials never activate this path. Require a
 single complete calendar with every declared occurrence parseable. Normal independent event
 verification still applies. Never substitute for an unreadable seed or policy.

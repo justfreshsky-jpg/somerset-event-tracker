@@ -182,6 +182,14 @@ class SourceFallbacks(unittest.TestCase):
             self.assertEqual(recovered['coverage']['successful'],int(code!=403))
             self.assertEqual(slash in tried,code!=403)
             self.assertEqual(sum(u in {bare,slash} for u in tried),1)
+            if code == 404:
+                replacement = home+'events.ics'
+                changed = {home:page.replace('/calendar','/events'),home+'events':'x'*2_000_001,
+                           replacement:HTTPError(replacement,403,'Denied',{},None),replacement+'/':feed}
+                different, tried = self.collect(changed, initial)
+                self.assertEqual(different['coverage']['successful'],0)
+                self.assertIn(replacement,tried)
+                self.assertNotIn(replacement+'/',tried)
 
     def test_calendar_api_preserves_robots_and_denial_boundaries(self):
         pages, root = self.api_pages()

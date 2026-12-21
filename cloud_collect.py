@@ -363,7 +363,7 @@ def published_calendar_urls(root, source, get):
 
 
 class PageTooLarge(ValueError):
-    alternate_export = False
+    alternate_export = None
 
     def __init__(self, seed, target, limit, robots, *, seed_read=False):
         super().__init__('Discovery page too large')
@@ -377,7 +377,7 @@ class PageTooLarge(ValueError):
 
 def report_limits(output, gaps):
     """Only emit fixed-format evidence for required, unresolved overruns."""
-    unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith(('size_limit:', 'size_limit_alt:'))}
+    unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith(('size_limit:', 'size_limit_alt_'))}
     for line in output.splitlines():
         match = re.fullmatch(rb'page_limit ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) ([0-9]{7}) ([0-9]{7})', line)
         if match and match[1].decode() in unresolved and int(match[2]) == int(match[3]) + 1:
@@ -385,7 +385,7 @@ def report_limits(output, gaps):
             unresolved.remove(match[1].decode())
 
 
-def scan(seed, deadline, defer=None, *, late=False, alternate_export=False):
+def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport, guarded_get
@@ -531,7 +531,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=False):
         except HTTPError as error:
             # Only an explicitly removed API root permits falling back to
             # advertised files. A denied or incomplete API stays unresolved.
-            if error.code not in {404, 410} or error.url != apis[0]:
+            if error.code not in {404, 410} or error.filename != apis[0]:
                 raise
             link_budget -= 1
         else:
@@ -572,14 +572,15 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=False):
                 if not feed:
                     raise
                 twin = feed+'/' if feed+'/' in exports else None
-                if alternate_export and twin:
+                pair = hashlib.sha256((error.target + '\n' + feed).encode()).hexdigest()[:16]
+                if twin and alternate_export == pair:
                     feed = twin
                 try:
                     data, final = get(feed, allow_redirects=False)
                     complete = final == feed and complete_calendar_feed(data)
                 except HTTPError as failure:
-                    if twin and failure.url == feed and failure.code in {404, 410} and not alternate_export:
-                        error.alternate_export = True
+                    if twin and failure.filename == feed and failure.code in {404, 410} and not alternate_export:
+                        error.alternate_export = pair
                     raise error from None
                 except (OSError, ValueError, OverflowError, LookupError, http.client.HTTPException):
                     # A failed optional backup cannot downgrade the original
@@ -629,7 +630,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=False):
 
 
 GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
-                       'network_unavailable', 'robots_unreadable', 'size_limit', 'size_limit_alt',
+                       'network_unavailable', 'robots_unreadable', 'size_limit',
                        'redirect_rejected', 'source_changed', 'unreadable_source',
                        'source_unavailable'})
 
@@ -685,11 +686,11 @@ def source_gap(error, seed):
     else:
         code = 'source_unavailable'
     if isinstance(error, PageTooLarge) and error.alternate_export:
-        code = 'size_limit_alt'
+        code = 'size_limit_alt_' + error.alternate_export
     return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
-def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False, alternate_exports=()):
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False, alternate_exports=None):
     deadline = time.monotonic() + budget
     from public_sources import _temporary_transport
     deferred, transient = {}, {}
@@ -698,8 +699,8 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
         try:
             if scan_fn is scan:
                 options = {'late': True} if late_deadline is not None else {}
-                if url in alternate_exports:
-                    options['alternate_export'] = True
+                if alternate_exports and url in alternate_exports:
+                    options['alternate_export'] = alternate_exports[url]
                 return scan_fn(url, stop, lambda read: deferred.setdefault(url, read), **options), None
             return scan_fn(url, stop), None
         except Exception as error:
@@ -776,7 +777,8 @@ def validate_result(result):
             or len(batch['candidates']) > MAX_CANDIDATES or not isinstance(batch['gaps'], list)
             or len(batch['gaps']) > MAX_SEEDS
             or any(not isinstance(gap, str) or not re.fullmatch(
-                '(?:' + '|'.join(sorted(GAP_CODES | SKIP_CODES)) + r')(?:\:[0-9a-f]{16})?', gap)
+                '(?:' + '|'.join(sorted(GAP_CODES | SKIP_CODES)) +
+                r')(?:\:[0-9a-f]{16})?|size_limit_alt_[0-9a-f]{16}:[0-9a-f]{16}', gap)
                 for gap in batch['gaps'])
             or not 0 <= coverage['successful'] <= coverage['required'] <= MAX_SEEDS * 2
             or not coverage['required']):
@@ -805,8 +807,9 @@ def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
     retry = sorted({by_hash[key] for key in keys if key in by_hash} - skipped_sources(batch))
     if not retry:
         return previous
-    alternates = {by_hash[key] for gap, key in zip(gaps, keys)
-                  if gap.startswith('size_limit_alt:') and key in by_hash}
+    alternates = {by_hash[key]:gap.partition(':')[0].removeprefix('size_limit_alt_')
+                  for gap, key in zip(gaps, keys)
+                  if gap.startswith('size_limit_alt_') and key in by_hash}
     result = collect(retry, scan_fn, budget, include_extra=False, alternate_exports=alternates)
     retried = {hashlib.sha256(url.encode()).hexdigest()[:16] for url in retry}
     retained = [item for item in batch['candidates'] if item['source_url'] not in retry]
