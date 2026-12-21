@@ -84,6 +84,10 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(cloud, 'SKIPPED_MOSQUE_SOURCES', set()), \
              patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}) as identity:
             self.assertEqual(leads([row, row]), [({'source_url':source, 'url':page}, self.later)])
+            export = source.rstrip('/') + '/calendar/?ical=1'
+            same_export = d.canonical_url(export)
+            self.assertEqual(leads([dict(row,evidence_url=url) for url in (export,same_export)]),
+                             [({'source_url':source, 'url':export}, self.later)])
             for changes in [dict(source_id='direct'),dict(status='cancelled'), dict(expires_at=VERIFIED),
                             dict(evidence_url='https://unrelated.org/page'), dict(evidence_url=source),
                             dict(source_url='https://example.org/unobserved'),
@@ -98,6 +102,38 @@ class RecoveryTests(unittest.TestCase):
             cloud.SKIPPED_MOSQUE_SOURCES.clear()
             identity.return_value = None
             self.assertEqual(leads([row]), [])
+
+    def test_export_recheck_preserves_path_but_uses_canonical_verdict(self):
+        import discovery_state as retry
+        source = EVENT['source_url']
+        seed = dict(source_url=source, url=source)
+        export = source.rstrip('/') + '/calendar/?ical=1'
+        alias = dict(source_url=source, url=export.replace('/?ical=1','?ical=1'))
+        prior = refresh.build_catalog([d.SOURCE], lambda *_: rows([dict(EVENT,evidence_url=export)]), [], NOW)
+        seen = []
+        def pages(item, **kwargs):
+            seen.append(item['url'])
+            if item['url'] == export and blocked:
+                raise TimeoutError()
+            return []
+        with patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}), \
+             patch.object(cloud, 'native_intake', side_effect=lambda *_: ([(seed,self.later)] + ([(alias,self.later)] if conflict else []),self.later,{})), \
+             patch.object(cloud, 'newly_approved_observations', return_value=([],{})), \
+             patch.object(cloud, 'structured_candidates', side_effect=pages), \
+             patch.object(retry, 'load', return_value=[]), patch.object(retry, 'save'):
+            for blocked, conflict in [(False, False), (True, False), (True, True)]:
+                seen.clear()
+                result = refresh.build_catalog([d.SOURCE],
+                    lambda _,now: cloud.load(now, prior_events=prior['events']), [prior], self.later)
+                if conflict:
+                    self.assertIn(alias['url'],seen)
+                    self.assertEqual(result['sources'][0]['status'],'partial')
+                self.assertIn(export, seen)
+                self.assertEqual(len(result['events']), int(blocked))
+                if blocked:
+                    self.assertEqual(result['events'][0]['verified_at'], VERIFIED)
+                verdicts = cloud.UNAVAILABLE_URLS if blocked else cloud.RESOLVED_URLS
+                self.assertIn(d.canonical_url(export),verdicts)
 
     def test_rotated_announcement_has_to_be_verified_again(self):
         import discovery_state as retry

@@ -132,6 +132,65 @@ class SourceFallbacks(unittest.TestCase):
         result, _ = self.collect(pages)
         self.assertEqual(result['coverage']['successful'], 0)
 
+    def test_live_and_blocked_plugin_do_not_lose_precedence_to_ics_slash(self):
+        home = 'https://example.org/'
+        link = home+'events/outing'
+        pages, api = self.api_pages([{'url':link}])
+        pages[home] = pages[home].replace('</body>','<a href="/calendar.ics/">Download</a></body>')
+        pages[home+'calendar.ics/'] = 'BEGIN:VCALENDAR\nEND:VCALENDAR'
+        pages[home+'events?ical=1'] = ''
+        result, calls = self.collect(pages)
+        self.assertIn(link,[c['url'] for c in result['batch']['candidates']])
+        self.assertNotIn(home+'calendar.ics/',calls)
+        pages[api] = HTTPError(api,403,'Denied',{},None)
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'],0)
+        self.assertNotIn(home+'calendar.ics/',calls)
+
+    def test_literal_feed_is_available_despite_a_stale_plugin(self):
+        pages, api = self.api_pages()
+        home = 'https://example.org/'
+        pages[home] = pages[home].replace('/events?ical=1','/calendar.ics/')
+        pages[api] = HTTPError(api,404,'Removed',{},None)
+        pages[home+'calendar.ics/'] = 'BEGIN:VCALENDAR\nEND:VCALENDAR'
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'],1)
+        self.assertIn(home+'calendar.ics/', calls)
+
+    def test_existing_exact_export_retains_priority_when_both_links_exist(self):
+        home = 'https://example.org/'
+        page = ('<html><body>Official community calendar of upcoming programs.'
+                '<a href="/calendar">Calendar</a><a href="/calendar.ics/">A</a>'
+                '<a href="/calendar.ics">B</a></body></html>')
+        feed = ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Workshop\nDTSTART:20270301T130000Z\n'
+                'LOCATION:Community Hall\nEND:VEVENT\nEND:VCALENDAR')
+        result, calls = self.collect({home:page,home+'calendar':'x'*2_000_001,
+            home+'calendar.ics/':HTTPError(home+'calendar.ics/',404,'Gone',{},None),
+            home+'calendar.ics':feed})
+        self.assertEqual(result['coverage']['successful'],1)
+        self.assertNotIn(home+'calendar.ics/', calls)
+        self.assertIn(home+'calendar.ics', calls)
+        bare = home+'calendar.ics'
+        slash = bare+'/'
+        for code in (404,410,403):
+            pages = {home:page,home+'calendar':'x'*2_000_001,
+                     bare:HTTPError(bare,code,'Unavailable',{},None),slash:feed}
+            initial, tried = self.collect(pages)
+            self.assertEqual(initial['coverage']['successful'],0)
+            self.assertNotIn(slash,tried)
+            recovered, tried = self.collect(pages, initial)
+            self.assertEqual(recovered['coverage']['successful'],int(code!=403))
+            self.assertEqual(slash in tried,code!=403)
+            self.assertEqual(sum(u in {bare,slash} for u in tried),1)
+            if code == 404:
+                replacement = home+'events.ics'
+                changed = {home:page.replace('/calendar','/events'),home+'events':'x'*2_000_001,
+                           replacement:HTTPError(replacement,403,'Denied',{},None),replacement+'/':feed}
+                different, tried = self.collect(changed, initial)
+                self.assertEqual(different['coverage']['successful'],0)
+                self.assertIn(replacement,tried)
+                self.assertNotIn(replacement+'/',tried)
+
     def test_calendar_api_preserves_robots_and_denial_boundaries(self):
         pages, root = self.api_pages()
         for changes in ({'robots': 'User-agent: *\nDisallow: /wp-json/'},
@@ -154,12 +213,14 @@ class SourceFallbacks(unittest.TestCase):
         home = ('<html><body>Official community events and programs for families.'
                 '<link type="text/calendar" href="/events/?ical=1">'
                 '<a href="http://example.org/communityevents/">Events</a></body></html>')
-        pages = {'https://example.org/': home, 'https://example.org/events?ical=1': '',
+        pages = {'https://example.org/': home, 'https://example.org/events/?ical=1': '',
                  'https://example.org/communityevents':
                  '<html><body>Current official community calendar and event announcements.</body></html>'}
         result, calls = self.collect(pages)
         self.assertEqual(result['coverage'], {'required': 1, 'successful': 1})
         self.assertTrue(all(u.startswith('https://') for u in calls))
+        self.assertIn('https://example.org/events/?ical=1', calls)
+        self.assertNotIn('https://example.org/events?ical=1', calls)
         self.assertIn('https://example.org/communityevents', calls)
         # A working transport is not permission: robots and HTTP denials still win.
         for failure in ('robots', 'http'):
@@ -177,7 +238,7 @@ class SourceFallbacks(unittest.TestCase):
             'http://user@example.org/events', 'http://example.org/events?token=secret'])
         self.assertEqual(cc.event_links(links, 'https://example.org/'), [])
 
-    def collect(self, responses):
+    def collect(self, responses, previous=None):
         import cloud_collect as cc,time
         calls=[]
         def read(request, **kwargs):
@@ -187,7 +248,8 @@ class SourceFallbacks(unittest.TestCase):
             response=MagicMock();response.__enter__.return_value=response;response.headers.get_content_charset.return_value='utf-8';response.geturl.return_value=url;response.read.side_effect=[body.encode(),b''];return response
         with patch('cloud_discovery.public_host'),patch.object(cc,'build_opener') as opener:
             opener.return_value.open.side_effect=read
-            result=cc.collect(['https://example.org/'],budget=10)
+            urls = ['https://example.org/']
+            result = cc.recover_collection(previous,urls,budget=10) if previous else cc.collect(urls,budget=10)
         return result,calls
 
     def test_several_removed_links_use_a_bounded_official_backup(self):

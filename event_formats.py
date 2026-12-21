@@ -46,13 +46,15 @@ class Microdata(HTMLParser):
         del self.stack[match:]
 
 
+CALENDAR_FIELDS = {'SUMMARY', 'DTSTART', 'DTEND', 'LOCATION', 'URL', 'DESCRIPTION',
+                   'STATUS', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
+
+
 def calendar_events(body):
     """Read explicit VEVENT occurrences; unsupported recurrence remains a gap."""
     lines = re.sub(r'\r?\n[ \t]', '', body).splitlines(); rows = []; current = None
     if any(line.strip().upper() == 'METHOD:CANCEL' for line in lines):
         return []
-    fields_used = {'SUMMARY', 'DTSTART', 'DTEND', 'LOCATION', 'URL', 'DESCRIPTION',
-                   'STATUS', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
     alarm = False
     for line in lines:
         if line == 'BEGIN:VEVENT':
@@ -65,7 +67,7 @@ def calendar_events(body):
             current = None
         elif current is not None and not alarm and ':' in line:
             key, value = line.split(':', 1); fields = key.split(';'); params = dict(f.split('=', 1) for f in fields[1:] if '=' in f)
-            if fields[0] not in fields_used: continue
+            if fields[0] not in CALENDAR_FIELDS: continue
             if fields[0] in current: current['_duplicate'] = True
             current[fields[0]] = (value, params)
     result = []

@@ -55,6 +55,99 @@ class NationwideYield(unittest.TestCase):
         self.assertEqual(result['coverage'], {'required':1, 'successful':1})
         return [item['url'] for item in result['batch']['candidates']], calls
 
+    def test_oversized_calendar_can_use_only_a_complete_linked_feed(self):
+        from email.message import Message
+        import io
+        index = HOME+'calendar'
+        ok = ('valid', 'redirected', 'export', 'metadata', 'slash', 'ics-slash')
+        broken = ('duration', 'padding', 'component', 'feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        for case in (*ok, 'filtered-index', 'old-export', 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
+            calls = []
+            alternate = {'ics-slash':ICS+'/', 'slash':index+'/?ical=1','redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
+                         'export':index+'/export'}.get(case,ICS)
+            def read(request, **kwargs):
+                url = request.full_url
+                calls.append(url)
+                huge = b'x' * 2_000_001
+                feed = 'https://other.example.org/p.ics' if case == 'foreign' else alternate
+                if url.endswith('/robots.txt'):
+                    body = b'User-agent: *\nDisallow: /calendar.ics' if case=='blocked-feed' else b'User-agent: *\nAllow: /'
+                elif url == HOME:
+                    link = (f'<link rel="alternate" type="text/calendar" href="{feed}">' if case == 'export'
+                            else f'<a href="{feed}">Feed</a>')
+                    body = huge if case=='huge-home' else (LONG+f'<a href="{index}">Calendar</a>'+link+'</body></html>').encode()
+                elif url == index:
+                    if case == 'filtered-index':
+                        raise HTTPError(url,302,'Moved',{'Location':index+'?group=youth'},None)
+                    if case in ('redirected','old-export'):
+                        raise HTTPError(url,302,'Moved',{'Location':index+'/2027'},None)
+                    if case=='denied':
+                        raise HTTPError(url,403,'Denied',{},None)
+                    body = huge
+                elif url in (index+'/2027',index+'?group=youth'):
+                    body = huge
+                elif url == alternate:
+                    if case == 'feed-redirect':
+                        raise HTTPError(url,302,'Moved',{'Location':url+'/'},None)
+                    if case == 'charset':
+                        raise LookupError('Unknown charset')
+                    if case == 'chunked':
+                        raise collector.http.client.IncompleteRead(b'')
+                    if case == 'timeout':
+                        raise TimeoutError('Feed timeout')
+                    body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'duration':
+                        body = calendar(calendar_entry('Retreat',extra='DURATION:P2D\r\n')).encode()
+                    if case == 'padding':
+                        body = b'\n'*1000 + body
+                    if case == 'component':
+                        body = body.replace(b'DTSTART:',b'BEGIN:X-DETAIL\nDTSTART:').replace(b'LOCATION:',b'END:X-DETAIL\nLOCATION:')
+                    if case == 'metadata':
+                        body = calendar(calendar_entry('One',extra='uid:ignored@example.org\r\n')).encode()
+                    if case == 'lowercase':
+                        body = calendar(calendar_entry('One'), calendar_entry('Two').lower()).encode()
+                    if case == 'recurring':
+                        body = calendar(calendar_entry('One',extra='rrule:FREQ=DAILY\r\n')).encode()
+                    if case == 'underflow':
+                        body = calendar(calendar_entry('One',extra='DTEND:00010101\r\n')).encode()
+                    if case == 'mixed':
+                        body = calendar(calendar_entry('One'), 'BEGIN:VEVENT\r\nSUMMARY:Two\r\n').encode()
+                    if case == 'nested':
+                        body = calendar(calendar_entry('One'),calendar(calendar_entry('Two'))).encode()
+                    if case == 'duplicate':
+                        body += body
+                    if case == 'unsupported':
+                        body = calendar(calendar_entry('One'),calendar_entry('Two',extra='RRULE:FREQ=DAILY\r\n')).encode()
+                    if case == 'trailing':
+                        body = body.replace(b'BEGIN:VCALENDAR',b'BEGIN:VCALENDAR-UNRELATED')
+                    if case=='truncated':
+                        body = body[:-10]
+                    if case=='unrelated':
+                        body = (LONG+'</body></html>').encode()
+                elif url == ICS+'/':
+                    body = calendar(calendar_entry('Different')).encode()
+                else:
+                    raise AssertionError()
+                result = io.BytesIO(body)
+                result.geturl = lambda: url
+                result.headers = Message()
+                return result
+            with self.subTest(case=case), patch.object(cloud,'public_host'), patch.object(collector,'build_opener') as opener:
+                opener.return_value.open.side_effect = read
+                result = collector.collect([HOME])
+                self.assertEqual(result['coverage']['successful'], int(case in ok))
+                self.assertEqual(alternate in calls, case in (*ok, 'timeout', *broken))
+                urls = [r['url'] for r in result['batch']['candidates']]
+                self.assertEqual(urls, [HOME,alternate] if case in ok else [HOME])
+                if case in ok:
+                    self.assertEqual(cloud.clean_url(urls[1]),alternate)
+                if case != 'ics-slash':
+                    self.assertNotIn(ICS+'/',calls)
+                if case in ('old-export','filtered-index','category','filtered','foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
+                    self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
+                if case == 'denied':
+                    self.assertTrue(result['batch']['gaps'][0].startswith('access_blocked:'))
+
     def test_seed_calendar_keeps_siblings_and_rotates_only_extras(self):
         links = ''.join(f'<a href="/event/{n}">Workshop</a>' for n in range(10))
         today, calls = self.scan(links)
@@ -68,6 +161,13 @@ class NationwideYield(unittest.TestCase):
         self.assertEqual(len(recovered), 5)
         self.assertNotIn(DETAIL, recovered)
         self.assertEqual(calls[-1], HOME+'event/1')
+
+    def test_literal_feed_slashes_are_preserved(self):
+        for path in ('schedule.ics/', 'schedule.ICS/', 'schedule.ics'):
+            with self.subTest(path=path):
+                self.assertEqual(collector.event_links(f'<a href="/{path}">Download</a>', HOME),[HOME+path])
+        self.assertFalse(collector.calendar_feed(HOME+'schedule.ics/child'))
+        self.assertFalse(collector.calendar_feed(HOME+'menu?label=schedule.ics'))
 
     def test_index_wins_over_forty_details_and_explicit_feed_survives(self):
         links = ''.join(f'<a href="/event/{n}">Workshop</a>' for n in range(48))
