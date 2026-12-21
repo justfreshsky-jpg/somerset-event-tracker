@@ -59,11 +59,11 @@ class NationwideYield(unittest.TestCase):
         from email.message import Message
         import io
         index = HOME+'calendar'
-        ok = ('valid', 'redirected', 'export', 'metadata', 'slash')
+        ok = ('valid', 'redirected', 'export', 'metadata', 'slash', 'ics-slash')
         broken = ('duration', 'padding', 'component', 'feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
         for case in (*ok, 'filtered-index', 'old-export', 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
-            alternate = {'slash':index+'/?ical=1','redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
+            alternate = {'ics-slash':ICS+'/', 'slash':index+'/?ical=1','redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
                          'export':index+'/export'}.get(case,ICS)
             def read(request, **kwargs):
                 url = request.full_url
@@ -141,7 +141,8 @@ class NationwideYield(unittest.TestCase):
                 self.assertEqual(urls, [HOME,alternate] if case in ok else [HOME])
                 if case in ok:
                     self.assertEqual(cloud.clean_url(urls[1]),alternate)
-                self.assertNotIn(ICS+'/',calls)
+                if case != 'ics-slash':
+                    self.assertNotIn(ICS+'/',calls)
                 if case in ('old-export','filtered-index','category','filtered','foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
                     self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
                 if case == 'denied':
@@ -160,6 +161,13 @@ class NationwideYield(unittest.TestCase):
         self.assertEqual(len(recovered), 5)
         self.assertNotIn(DETAIL, recovered)
         self.assertEqual(calls[-1], HOME+'event/1')
+
+    def test_literal_feed_slashes_are_preserved(self):
+        for path in ('schedule.ics/', 'schedule.ICS/', 'schedule.ics'):
+            with self.subTest(path=path):
+                self.assertEqual(collector.event_links(f'<a href="/{path}">Download</a>', HOME),[HOME+path])
+        self.assertFalse(collector.calendar_feed(HOME+'schedule.ics/child'))
+        self.assertFalse(collector.calendar_feed(HOME+'menu?label=schedule.ics'))
 
     def test_index_wins_over_forty_details_and_explicit_feed_survives(self):
         links = ''.join(f'<a href="/event/{n}">Workshop</a>' for n in range(48))

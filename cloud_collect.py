@@ -153,7 +153,9 @@ class Links(HTMLParser):
 
 
 def calendar_feed(url):
-    return bool(re.search(r'\.ics(?:$|\?)|[?&]ical=', url, re.I))
+    parts = urlsplit(url)
+    return (parts.path.lower().removesuffix('/').endswith('.ics')
+            or bool(re.search(r'(?:^|&)ical=', parts.query, re.I)))
 
 
 def index_export(index, url):

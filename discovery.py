@@ -84,7 +84,7 @@ def canonical_url(value):
     # Calendar exports can serve different data with and without a final
     # slash. Preserve it for both the request and every recovery verdict.
     path = parsed.path
-    if not (query == [('ical', '1')] or path.endswith(('/export/', '/ical/', '.ics/'))):
+    if not (query == [('ical', '1')] or path.lower().endswith(('/export/', '/ical/', '.ics/'))):
         path = path.rstrip('/')
     return urlunsplit(('https', parsed.hostname.lower(), path or '/', urlencode(query), ''))
 
