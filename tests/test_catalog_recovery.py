@@ -84,6 +84,10 @@ class RecoveryTests(unittest.TestCase):
         with patch.object(cloud, 'SKIPPED_MOSQUE_SOURCES', set()), \
              patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}) as identity:
             self.assertEqual(leads([row, row]), [({'source_url':source, 'url':page}, self.later)])
+            export = source.rstrip('/') + '/calendar/?ical=1'
+            same_export = d.canonical_url(export)
+            self.assertEqual(leads([dict(row,evidence_url=url) for url in (export,same_export)]),
+                             [({'source_url':source, 'url':export}, self.later)])
             for changes in [dict(source_id='direct'),dict(status='cancelled'), dict(expires_at=VERIFIED),
                             dict(evidence_url='https://unrelated.org/page'), dict(evidence_url=source),
                             dict(source_url='https://example.org/unobserved'),

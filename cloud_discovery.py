@@ -1157,7 +1157,7 @@ def missing_evidence_pages(now, observations, prior_events):
                     or hashlib.sha256(source.encode()).hexdigest()[:16] in FAILED_SCAN_KEYS
                     or skip_social(source) or skip_social(url) or not same_organizer_url(source, url)):
                 continue
-            lead = {'source_url': source, 'url': url}
+            lead = {'source_url': source, 'url': d.request_url(row['evidence_url'])}
             if not reviewed_identity(lead, now):
                 continue
         except (KeyError, TypeError, ValueError, AttributeError):

@@ -60,7 +60,7 @@ class NationwideYield(unittest.TestCase):
         import io
         index = HOME+'calendar'
         ok = ('valid', 'redirected', 'export', 'metadata', 'slash')
-        broken = ('padding', 'component', 'feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        broken = ('duration', 'padding', 'component', 'feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
         for case in (*ok, 'filtered-index', 'old-export', 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
             alternate = {'slash':index+'/?ical=1','redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
@@ -96,6 +96,8 @@ class NationwideYield(unittest.TestCase):
                     if case == 'timeout':
                         raise TimeoutError('Feed timeout')
                     body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'duration':
+                        body = calendar(calendar_entry('Retreat',extra='DURATION:P2D\r\n')).encode()
                     if case == 'padding':
                         body = b'\n'*1000 + body
                     if case == 'component':

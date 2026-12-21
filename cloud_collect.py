@@ -181,6 +181,10 @@ def complete_calendar_feed(body):
         # The publisher consumes uppercase iCalendar properties. Do not
         # silently drop a mixed-case event or recurrence in a backup.
         name = line.partition(':')[0].partition(';')[0]
+        # The publisher cannot derive an end date from an event duration.
+        # Alarm durations do not affect the event's dates.
+        if stack == ['VCALENDAR', 'VEVENT'] and name.upper() == 'DURATION':
+            return False
         if name.upper() in interpreted and name != name.upper():
             return False
         if name in {'BEGIN', 'END'} and line != line.upper():
