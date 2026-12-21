@@ -108,6 +108,7 @@ class RecoveryTests(unittest.TestCase):
         source = EVENT['source_url']
         seed = dict(source_url=source, url=source)
         export = source.rstrip('/') + '/calendar/?ical=1'
+        alias = dict(source_url=source, url=export.replace('/?ical=1','?ical=1'))
         prior = refresh.build_catalog([d.SOURCE], lambda *_: rows([dict(EVENT,evidence_url=export)]), [], NOW)
         seen = []
         def pages(item, **kwargs):
@@ -116,14 +117,17 @@ class RecoveryTests(unittest.TestCase):
                 raise TimeoutError()
             return []
         with patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}), \
-             patch.object(cloud, 'native_intake', side_effect=lambda *_: ([(seed,self.later)],self.later,{})), \
+             patch.object(cloud, 'native_intake', side_effect=lambda *_: ([(seed,self.later)] + ([(alias,self.later)] if conflict else []),self.later,{})), \
              patch.object(cloud, 'newly_approved_observations', return_value=([],{})), \
              patch.object(cloud, 'structured_candidates', side_effect=pages), \
              patch.object(retry, 'load', return_value=[]), patch.object(retry, 'save'):
-            for blocked in [False, True]:
+            for blocked, conflict in [(False, False), (True, False), (True, True)]:
                 seen.clear()
                 result = refresh.build_catalog([d.SOURCE],
                     lambda _,now: cloud.load(now, prior_events=prior['events']), [prior], self.later)
+                if conflict:
+                    self.assertIn(alias['url'],seen)
+                    self.assertEqual(result['sources'][0]['status'],'partial')
                 self.assertIn(export, seen)
                 self.assertEqual(len(result['events']), int(blocked))
                 if blocked:

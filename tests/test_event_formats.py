@@ -154,12 +154,14 @@ class SourceFallbacks(unittest.TestCase):
         home = ('<html><body>Official community events and programs for families.'
                 '<link type="text/calendar" href="/events/?ical=1">'
                 '<a href="http://example.org/communityevents/">Events</a></body></html>')
-        pages = {'https://example.org/': home, 'https://example.org/events?ical=1': '',
+        pages = {'https://example.org/': home, 'https://example.org/events/?ical=1': '',
                  'https://example.org/communityevents':
                  '<html><body>Current official community calendar and event announcements.</body></html>'}
         result, calls = self.collect(pages)
         self.assertEqual(result['coverage'], {'required': 1, 'successful': 1})
         self.assertTrue(all(u.startswith('https://') for u in calls))
+        self.assertIn('https://example.org/events/?ical=1', calls)
+        self.assertNotIn('https://example.org/events?ical=1', calls)
         self.assertIn('https://example.org/communityevents', calls)
         # A working transport is not permission: robots and HTTP denials still win.
         for failure in ('robots', 'http'):

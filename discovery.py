@@ -81,17 +81,12 @@ def canonical_url(value):
     parsed = urlsplit(validate_public_url(value))
     query = sorted((k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
                    if not k.casefold().startswith('utm_') and k.casefold() not in TRACKING)
-    return urlunsplit(('https', parsed.hostname.lower(), parsed.path.rstrip('/') or '/', urlencode(query), ''))
-
-
-def request_url(value):
-    """Retain literal calendar export slashes for reads, not identity comparisons."""
-    canonical = canonical_url(value)
-    parts = urlsplit(value)
-    if (parts.path.endswith('/') and
-            (parts.query == 'ical=1' or not parts.query and parts.path.endswith(('/export/', '/ical/', '.ics/')))):
-        return value
-    return canonical
+    # Calendar exports can serve different data with and without a final
+    # slash. Preserve it for both the request and every recovery verdict.
+    path = parsed.path
+    if not (query == [('ical', '1')] or path.endswith(('/export/', '/ical/', '.ics/'))):
+        path = path.rstrip('/')
+    return urlunsplit(('https', parsed.hostname.lower(), path or '/', urlencode(query), ''))
 
 
 def text(value, limit, *, empty=False):
