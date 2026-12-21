@@ -22,6 +22,24 @@ class StatusTests(unittest.TestCase):
     def merge(self, previous=None):
         return merge_status(previous or {}, self.run, self.env, self.now)
 
+    def test_later_partial_publication_tracks_actual_automatic_delivery(self):
+        self.env['PUBLISH_COVERAGE'] = '22/29'
+        first = self.merge()
+        self.env.update(GITHUB_RUN_ID='124', PUBLISH_COVERAGE='28/29', PUBLISH_RECEIPT='c'*64)
+        self.run.update(id=124, created_at='2026-11-30T14:47:00Z', run_started_at='2026-11-30T14:48:00Z')
+        self.now += timedelta(minutes=30)
+        recovered = self.merge(first)
+        day = '2026-11-30'
+        self.assertEqual(recovered['scheduled'][day], recovered['latest_deployment'])
+        self.assertEqual(recovered['scheduled'][day]['coverage'], {'successful':28,'required':29})
+        self.env['PUBLISH_COVERAGE'] = '20/29'
+        self.assertEqual(self.merge(first)['scheduled'][day]['coverage']['successful'],20)
+        self.env['PUBLISH_RESULT'] = 'failure'
+        self.assertEqual(self.merge(first)['scheduled'],first['scheduled'])
+        self.env.update(PUBLISH_RESULT='success', GITHUB_RUN_ATTEMPT='2')
+        self.run['run_attempt'] = 2
+        self.assertEqual(self.merge(first)['scheduled'],first['scheduled'])
+
     def test_successful_automatic_and_valid_unchanged_revision(self):
         first = self.merge()
         self.assertEqual(first['scheduled']['2026-11-30']['outcome'], 'success')

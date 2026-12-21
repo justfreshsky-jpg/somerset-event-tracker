@@ -181,6 +181,10 @@ def event_links(body, source):
             parts = urlsplit(url)
             if not same_organizer_url(source, url) or re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', parts.path, re.I):
                 continue
+            # An archived video title can contain "program" or "event".
+            # Do not spend a required calendar read on the media player.
+            if parts.path.lower().startswith('/videos-home/v/'):
+                continue
             if path in parser.calendars or calendar_feed(url):
                 result[url] = 0
             elif calendar_index(url):
@@ -304,6 +308,26 @@ def published_calendar_urls(root, source, get):
     return list(dict.fromkeys(urls))
 
 
+class PageTooLarge(ValueError):
+    def __init__(self, seed, target, limit, robots):
+        super().__init__('Discovery page too large')
+        role = 'robots' if robots else 'seed' if seed == target else 'linked'
+        seed_key = hashlib.sha256(seed.encode()).hexdigest()[:16]
+        target_key = hashlib.sha256(target.encode()).hexdigest()[:16]
+        self.linked_index = role == 'linked' and calendar_index(target)
+        self.diagnostic = f'page_limit {seed_key} {target_key} {role} {limit+1} {limit}'
+
+
+def report_limits(output, gaps):
+    """Only emit fixed-format evidence for required, unresolved overruns."""
+    unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith('size_limit:')}
+    for line in output.splitlines():
+        match = re.fullmatch(rb'page_limit ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) ([0-9]{7}) ([0-9]{7})', line)
+        if match and match[1].decode() in unresolved and int(match[2]) == int(match[3]) + 1:
+            print(line.decode('ascii'))
+            unresolved.remove(match[1].decode())
+
+
 def scan(seed, deadline, defer=None, *, late=False):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
@@ -376,12 +400,12 @@ def scan(seed, deadline, defer=None, *, late=False):
                     while True:
                         if time.monotonic() >= deadline:
                             raise TimeoutError('Discovery deadline')
-                        chunk = response.read(16384)
+                        chunk = response.read(min(16384, limit + 1 - len(raw)))
                         if not chunk:
                             break
                         raw.extend(chunk)
                         if len(raw) > limit:
-                            raise ValueError('Discovery page too large')
+                            raise PageTooLarge(seed, url, limit, robots)
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
                 if error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
@@ -467,6 +491,22 @@ def scan(seed, deadline, defer=None, *, late=False):
                 # announcements even when the first detail page has no links.
                 siblings = [u for u in alternatives if u != second and (detail_link(u) or calendar_feed(u))]
                 candidates = [final] + event_links(page, final) + siblings + candidates
+                break
+            except PageTooLarge as error:
+                # Only a readable seed can nominate a fallback. Reserve one
+                # remaining slot for an explicit, same-site calendar feed.
+                if index >= 3 or not error.linked_index or not calendar_index(second):
+                    raise
+                feed = next((u for u in alternatives[index+1:] if calendar_feed(u)), None)
+                if not feed:
+                    raise
+                from event_formats import calendar_events
+                data, final = get(feed)
+                calendar = data.lstrip('\ufeff \r\n\t').rstrip()
+                if (not calendar.startswith('BEGIN:VCALENDAR') or not calendar.endswith('END:VCALENDAR')
+                        or not calendar_events(calendar)):
+                    raise
+                candidates.insert(0, final)
                 break
             except (HTTPError, ValueError) as error:
                 if not (isinstance(error, HTTPError) and error.code in {404, 410} or type(error) is ValueError and str(error) == 'Unreadable source'):
@@ -581,6 +621,8 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
             if (late_transport and late_deadline is None and _temporary_transport(error)
                     and str(error) != 'Discovery deadline'):
                 transient[url] = time.monotonic()
+            if isinstance(error, PageTooLarge) and __name__ == '__main__':
+                print(error.diagnostic, flush=True)
             # Keep the approved seed as a lead so later verification may recover it.
             return [{'source_url': url, 'url': url}], source_gap(error, url)
     # Only use spare time for optional feeds after the full primary pass.
@@ -812,9 +854,11 @@ def main():
             saved.write_text(json.dumps(recovery))
             args = [sys.executable, str(Path(__file__).resolve()), '--recover', str(output), str(saved)]
         try:
-            subprocess.run(args,
-                           check=True, timeout=runtime_budget(now, env) + 15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            child = subprocess.run(args, check=True, timeout=runtime_budget(now, env) + 15,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             result = validate_result(json.loads(output.read_text()))
+            if child and child.stdout:
+                report_limits(child.stdout, result['batch']['gaps'])
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
             result = recovery or {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},

@@ -55,6 +55,49 @@ class NationwideYield(unittest.TestCase):
         self.assertEqual(result['coverage'], {'required':1, 'successful':1})
         return [item['url'] for item in result['batch']['candidates']], calls
 
+    def test_oversized_calendar_can_use_only_a_complete_linked_feed(self):
+        from email.message import Message
+        import io
+        index = HOME+'calendar'
+        for case in ('valid','truncated','denied','huge-home','foreign','unrelated','blocked-feed'):
+            calls = []
+            def read(request, **kwargs):
+                url = request.full_url
+                calls.append(url)
+                huge = b'x' * 2_000_001
+                feed = 'https://other.example.org/p.ics' if case == 'foreign' else ICS
+                if url.endswith('/robots.txt'):
+                    body = b'User-agent: *\nDisallow: /calendar.ics' if case=='blocked-feed' else b'User-agent: *\nAllow: /'
+                elif url == HOME:
+                    body = huge if case=='huge-home' else (LONG+f'<a href="{index}">Calendar</a><a href="{feed}">Feed</a></body></html>').encode()
+                elif url == index:
+                    if case=='denied':
+                        raise HTTPError(url,403,'Denied',{},None)
+                    body = huge
+                elif url == ICS:
+                    body = calendar(calendar_entry('Workshop')).encode()
+                    if case=='truncated':
+                        body = body[:-10]
+                    if case=='unrelated':
+                        body = (LONG+'</body></html>').encode()
+                else:
+                    raise AssertionError()
+                result = io.BytesIO(body)
+                result.geturl = lambda: url
+                result.headers = Message()
+                return result
+            with self.subTest(case=case), patch.object(cloud,'public_host'), patch.object(collector,'build_opener') as opener:
+                opener.return_value.open.side_effect = read
+                result = collector.collect([HOME])
+                self.assertEqual(result['coverage']['successful'], int(case=='valid'))
+                self.assertEqual(ICS in calls, case in ('valid','truncated','unrelated'))
+                urls = [r['url'] for r in result['batch']['candidates']]
+                self.assertEqual(urls, [HOME,ICS] if case=='valid' else [HOME])
+                if case in ('truncated','unrelated','foreign','huge-home'):
+                    self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))
+                if case in ('blocked-feed','denied'):
+                    self.assertTrue(result['batch']['gaps'][0].startswith('access_blocked:'))
+
     def test_seed_calendar_keeps_siblings_and_rotates_only_extras(self):
         links = ''.join(f'<a href="/event/{n}">Workshop</a>' for n in range(10))
         today, calls = self.scan(links)

@@ -57,6 +57,16 @@ from raw successful reads, protected site skips, deferred pages and retained
 listings. Missing leads without outage evidence, incomplete seed coverage,
 a wholly unreadable page scan and unresolved mixed calendars remain partial.
 Discovery diagnostics do not contain event text, exception bodies or URLs.
+For an unresolved page limit, the workflow reports only the first 16 hex
+characters of the SHA-256 of the seed and actual requested URL, the role,
+the observed lower bound and the byte limit. The reader stops at limit + 1.
+Compare the fingerprints locally before considering a scoped exception.
+If a linked index exceeds its limit, a readable seed may offer an explicit
+same-organizer calendar feed. Use at most one remaining link slot. Require a
+complete calendar containing parseable occurrences. Normal independent event
+verification still applies. Never substitute for an unreadable seed or policy.
+A later successful automatic publication replaces the earlier daily delivery
+receipt even if it remains partial. Its real counts and digest travel together.
 
 ## Confirmation and eligibility
 

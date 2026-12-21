@@ -462,6 +462,29 @@ class DiscoveryTests(unittest.TestCase):
         self.assertFalse(c.readable_page('<html><title>Just a moment</title><body>' + 'Wait while we verify you are human. ' * 5 + '</body></html>'))
         self.assertFalse(c.readable_page('<html><main>Please complete the CAPTCHA before continuing to the requested public calendar.</main></html>'))
 
+    def test_video_archive_is_not_an_event_lead(self):
+        page = ('<a href="/videos-home/v/outreach-program">Past program</a>'
+                '<a href="/events/video-class">Workshop</a>'
+                '<a href="/programs">Calendar</a>')
+        self.assertEqual(c.event_links(page,'https://example.org/'),
+                         ['https://example.org/programs','https://example.org/events/video-class'])
+
+    def test_limits_report_only_bounded_opaque_diagnostics(self):
+        seed='https://example.org/'
+        target=seed+'calendar?private=hidden'
+        error=c.PageTooLarge(seed,target,2_000_000,False)
+        self.assertEqual(str(error),'Discovery page too large')
+        key=hashlib.sha256(seed.encode()).hexdigest()[:16]
+        urlkey=hashlib.sha256(target.encode()).hexdigest()[:16]
+        self.assertEqual(c.source_gap(error,seed),'size_limit:'+key)
+        with patch('builtins.print') as log:
+            c.report_limits((error.diagnostic+'\n'+target+'\n'+error.diagnostic+' secret').encode(),
+                            ['size_limit:'+key])
+            log.assert_called_once_with(f'page_limit {key} {urlkey} linked 2000001 2000000')
+        with patch('builtins.print') as log:
+            c.report_limits(error.diagnostic.encode(),['http_error:'+key])
+            log.assert_not_called()
+
     def test_reviewed_nbic_limit_and_existing_mcmc_feed(self):
         class Headers(dict):
             def get_content_charset(self):
@@ -500,8 +523,9 @@ class DiscoveryTests(unittest.TestCase):
                     c.scan(home, time.monotonic() + 10)
                 with self.assertRaisesRegex(ValueError, 'too large'):
                     intake.read(home)
-            with self.assertRaisesRegex(ValueError, 'too large'):
+            with self.assertRaisesRegex(c.PageTooLarge, 'too large') as caught:
                 c.scan('https://example.org/', time.monotonic() + 10)
+            self.assertTrue(caught.exception.diagnostic.endswith(' seed 2000001 2000000'))
         for feed, valid in [({'status': 'connected', 'events': []}, True),
                             ({'status': 'connected', 'events': [{'title': 'Public program', 'datetime': '2027-01-01T19:00:00-05:00', 'location': 'MCMC'}]}, True),
                             ({'status': 'disconnected', 'events': []}, False),
