@@ -129,6 +129,14 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(intake.REPORT['native_receipt_coverage'], coverage)
             self.assertEqual(intake.REPORT['native_coverage'], dict(required=10, successful=7))
             self.assertEqual(intake.REPORT['native_mosque_skips'], 1)
+            # Both the 403 and revoked approval block reads without earning credit.
+            self.assertEqual(intake.SKIPPED_MOSQUE_SOURCES, set(urls[1:4]))
+            with patch('mosque_affiliations.REGISTRY', {'mosques': [
+                dict(_directory_profile=True, source_urls=[urls[1]],
+                     reviewed_at=NOW.isoformat())]}), patch('mosque_affiliations.approved', return_value=True), \
+                    patch('cloud_collect.collect') as again:
+                self.assertEqual(intake.newly_approved_observations(NOW, datetime(2026, 12, 2, 6, tzinfo=UTC), rows), ([], {}))
+                again.assert_not_called()
             self.assertEqual(sum(gaps.values()), 3)
             self.assertNotIn(gap('size_limit',0).split(':')[1], intake.FAILED_SCAN_KEYS)
             self.assertIn(gap('size_limit',1).split(':')[1], intake.FAILED_SCAN_KEYS)

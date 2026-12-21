@@ -414,11 +414,21 @@ def native_intake(now, fetch=read, env=None):
     batch = json.loads(raw)
     coverage = current['coverage']
     if not manual_batch:
+        limits = {g.partition(':')[2] for g in batch['gaps']
+                  if isinstance(g, str) and g.startswith('size_limit:')}
         result = recover_size_limits(batch, coverage, now)
         if result['batch'] is not batch:
             REPORT['native_receipt_coverage'] = coverage
             batch, coverage = result['batch'], result['coverage']
             raw = json.dumps(batch, separators=(',', ':'))
+        # Denied or still oversized reads cannot be retried via expansion,
+        # new grants or cached candidates. These remain hard gaps, separate
+        # from the receipt's protected skip count.
+        if limits and batch.get('version') == 2:
+            unresolved = limits & {g.partition(':')[2] for g in batch['gaps'] if isinstance(g, str)}
+            SKIPPED_MOSQUE_SOURCES.update(
+                item['source_url'] for item in batch['candidates']
+                if hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] in unresolved)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(['run_started_at', 'public_event_batch_json'])
@@ -1112,6 +1122,7 @@ def newly_approved_observations(now, original_scan, observations=None):
     sources = list(dict.fromkeys(d.canonical_url(p['source_urls'][-1])
         for p in REGISTRY['mosques'] if p.get('_directory_profile') and approved(p, now)
         and social.granted_account(p) not in SKIPPED_MOSQUE_SOURCES
+        and d.canonical_url(p['source_urls'][-1]) not in SKIPPED_MOSQUE_SOURCES
         and d.instant(p['reviewed_at']) <= now
         and (original_scan < d.instant(p['reviewed_at'])
              or observations is not None and source_key(p['source_urls'][-1]) not in observed)))
