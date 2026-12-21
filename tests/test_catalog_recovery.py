@@ -103,6 +103,34 @@ class RecoveryTests(unittest.TestCase):
             identity.return_value = None
             self.assertEqual(leads([row]), [])
 
+    def test_export_recheck_preserves_path_but_uses_canonical_verdict(self):
+        import discovery_state as retry
+        source = EVENT['source_url']
+        seed = dict(source_url=source, url=source)
+        export = source.rstrip('/') + '/calendar/?ical=1'
+        prior = refresh.build_catalog([d.SOURCE], lambda *_: rows([dict(EVENT,evidence_url=export)]), [], NOW)
+        seen = []
+        def pages(item, **kwargs):
+            seen.append(item['url'])
+            if item['url'] == export and blocked:
+                raise TimeoutError()
+            return []
+        with patch.object(cloud, 'reviewed_identity', return_value={'id':'fixture'}), \
+             patch.object(cloud, 'native_intake', side_effect=lambda *_: ([(seed,self.later)],self.later,{})), \
+             patch.object(cloud, 'newly_approved_observations', return_value=([],{})), \
+             patch.object(cloud, 'structured_candidates', side_effect=pages), \
+             patch.object(retry, 'load', return_value=[]), patch.object(retry, 'save'):
+            for blocked in [False, True]:
+                seen.clear()
+                result = refresh.build_catalog([d.SOURCE],
+                    lambda _,now: cloud.load(now, prior_events=prior['events']), [prior], self.later)
+                self.assertIn(export, seen)
+                self.assertEqual(len(result['events']), int(blocked))
+                if blocked:
+                    self.assertEqual(result['events'][0]['verified_at'], VERIFIED)
+                verdicts = cloud.UNAVAILABLE_URLS if blocked else cloud.RESOLVED_URLS
+                self.assertIn(d.canonical_url(export),verdicts)
+
     def test_rotated_announcement_has_to_be_verified_again(self):
         import discovery_state as retry
         source = EVENT['source_url']

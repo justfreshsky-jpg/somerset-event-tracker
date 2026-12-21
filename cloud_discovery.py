@@ -1050,7 +1050,7 @@ def expand_observation(observation, now=None, social_scan=None, deferrals=None):
         if not reviewed_identity(item, now):
             raise ValueError('Official organizer approval required')
         if set(item) == {'source_url', 'url'} and deferrals and deferrals.unavailable(item):
-            return [], 0, {clean_url(item['url'])}
+            return [], 0, {page_pair(item)[1]}
         candidates = structured_candidates(item, now=now, social_scan=social_scan) if set(item) == {'source_url', 'url'} else [item]
         accepted, rejected = [], 0
         for candidate in candidates:
@@ -1066,7 +1066,7 @@ def expand_observation(observation, now=None, social_scan=None, deferrals=None):
         unavailable = set()
         if isinstance(item, dict) and set(item) == {'source_url', 'url'}:
             try:
-                unavailable.add(clean_url(item['url']))
+                unavailable.add(page_pair(item)[1])
                 if deferrals:
                     deferrals.unavailable(item, error)
             except ValueError:
@@ -1172,8 +1172,8 @@ def missing_evidence_pages(now, observations, prior_events):
 def calendar_keys(item):
     """Match changes by dated title or a distinct event detail link."""
     keys = {('event', item['start'], folded(item['title']))}
-    if item['url'] != item['evidence_url']:
-        keys.add(('detail', clean_url(item['url'])))
+    if d.canonical_url(item['url']) != d.canonical_url(item['evidence_url']):
+        keys.add(('detail', d.canonical_url(item['url'])))
     else:
         # Without a stable detail URL, a changed date may be a reschedule.
         keys.add(('title', folded(item['title'])))
@@ -1252,7 +1252,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
                     pass
             else:
                 pages['without_candidates'] += 1
-                RESOLVED_URLS.add(clean_url(item['url']))
+                RESOLVED_URLS.add(page_pair(item)[1])
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
@@ -1293,13 +1293,16 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     CANCELLED_EVENTS.extend(entry['candidate'] for entry, (_, reason) in zip(pending, results)
                             if reason == 'verified_cancellation')
     transient = {'source_unavailable', 'access_blocked', 'deferred'}
-    unavailable = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason in transient}
-    resolved = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results) if reason not in transient}
+    # Preserve literal request URLs for reads. Compare verdicts with the same
+    # canonical evidence keys used for retention, withdrawals and deferrals.
+    decisions = [(page_pair(entry['candidate'])[1], reason)
+                 for entry, (_, reason) in zip(pending, results)]
+    unavailable = {url for url, reason in decisions if reason in transient}
+    resolved = {url for url, reason in decisions if reason not in transient}
     # An independently retried event cannot attest to every sibling on its
     # calendar. Keep complete empty reads and organizer holds authoritative.
     failures = unavailable | initial_unavailable
-    holds = {entry['candidate']['evidence_url'] for entry, (_, reason) in zip(pending, results)
-             if reason in {'identity_unconfirmed', 'affiliation_review'}}
+    holds = {url for url, reason in decisions if reason in {'identity_unconfirmed', 'affiliation_review'}}
     RESOLVED_URLS.update((resolved - failures) | holds)
     UNAVAILABLE_URLS.update(failures - RESOLVED_URLS)
     deferrals.finish(resolved, pages)
@@ -1307,7 +1310,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         PARTIAL_CALENDARS[url] = (url in initial_unavailable, set(), set())
     for entry, (_, reason) in zip(pending, results):
         item = entry['candidate']
-        decision = PARTIAL_CALENDARS.get(item['evidence_url'])
+        decision = PARTIAL_CALENDARS.get(page_pair(item)[1])
         if decision:
             _, deferred, decided = decision
             (deferred if reason in transient else decided).update(calendar_keys(item))
