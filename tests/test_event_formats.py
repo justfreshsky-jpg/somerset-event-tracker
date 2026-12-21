@@ -132,6 +132,30 @@ class SourceFallbacks(unittest.TestCase):
         result, _ = self.collect(pages)
         self.assertEqual(result['coverage']['successful'], 0)
 
+    def test_literal_feed_is_available_despite_a_stale_plugin(self):
+        pages, api = self.api_pages()
+        home = 'https://example.org/'
+        pages[home] = pages[home].replace('/events?ical=1','/calendar.ics/')
+        pages[api] = HTTPError(api,404,'Removed',{},None)
+        pages[home+'calendar.ics/'] = 'BEGIN:VCALENDAR\nEND:VCALENDAR'
+        result, calls = self.collect(pages)
+        self.assertEqual(result['coverage']['successful'],1)
+        self.assertIn(home+'calendar.ics/', calls)
+
+    def test_existing_exact_export_retains_priority_when_both_links_exist(self):
+        home = 'https://example.org/'
+        page = ('<html><body>Official community calendar of upcoming programs.'
+                '<a href="/calendar">Calendar</a><a href="/calendar.ics/">A</a>'
+                '<a href="/calendar.ics">B</a></body></html>')
+        feed = ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Workshop\nDTSTART:20270301T130000Z\n'
+                'LOCATION:Community Hall\nEND:VEVENT\nEND:VCALENDAR')
+        result, calls = self.collect({home:page,home+'calendar':'x'*2_000_001,
+            home+'calendar.ics/':HTTPError(home+'calendar.ics/',404,'Gone',{},None),
+            home+'calendar.ics':feed})
+        self.assertEqual(result['coverage']['successful'],1)
+        self.assertNotIn(home+'calendar.ics/', calls)
+        self.assertIn(home+'calendar.ics', calls)
+
     def test_calendar_api_preserves_robots_and_denial_boundaries(self):
         pages, root = self.api_pages()
         for changes in ({'robots': 'User-agent: *\nDisallow: /wp-json/'},

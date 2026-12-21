@@ -522,7 +522,10 @@ def scan(seed, deadline, defer=None, *, late=False):
     parser = Links()
     parser.feed(body)
     apis = [u for u in parser.calendar_apis if same_organizer_url(actual, u)]
-    if apis and links and all(calendar_feed(u) for u in links):
+    # Recognizing a slash-terminated file must not move a direct calendar
+    # to the plugin-only adapter. Keep its original read path.
+    if apis and links and all(calendar_feed(u) and not urlsplit(u).path.lower().endswith('.ics/')
+                              for u in links):
         urls = published_calendar_urls(apis[0], actual, get)
         return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
@@ -553,8 +556,11 @@ def scan(seed, deadline, defer=None, *, late=False):
                 # remaining slot for an explicit, same-site calendar feed.
                 if index >= 3 or error.is_policy or not calendar_index(second):
                     raise
-                feed = next((u for u in alternatives[index+1:]
-                             if u in feeds and index_export(error.target, u)), None)
+                exports = [u for u in alternatives[index+1:]
+                           if u in feeds and index_export(error.target, u)]
+                # Keep the existing endpoint first only when both variants
+                # were advertised. Never manufacture a URL or retry a feed.
+                feed = next((u for u in exports if not (u.endswith('/') and u[:-1] in exports)), None)
                 if not feed:
                     raise
                 try:
