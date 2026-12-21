@@ -318,7 +318,11 @@ body { background: linear-gradient(180deg,#e1f3ef,transparent 480px), var(--pape
   .events-main .controls .filter-grid :is(label,#format-filter), .events-main .controls > #clear { grid-column: 1/-1; }
 }
 .events-main .controls { container-type: inline-size; }
-@container (max-width: 18em) {
+/* Reserve room for the longest translated default and the native select arrow. */
+.events-main .controls > .filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13em), 1fr));
+}
+@container (max-width: 27em) {
   .events-main .controls .filter-grid :is(label,#format-filter), .events-main .controls > #clear { grid-column: 1/-1; }
 }
 
@@ -404,3 +408,10 @@ html.large-text { --muted: #254555; --line: #708a8c; }
 .large-text :is(.schedule, .mosque-directory, .events-main) :is(button,select,summary) { min-height: 54px; }
 .large-text .event :is(.mosque-name, .when) { line-height: 1.55; }
 .large-text :focus-visible { outline: 4px solid #ae6300; outline-offset: 3px; }
+
+/* Give tall Urdu glyphs room above and below the baseline. */
+html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-open,
+  .events-main .controls label, #location-status,
+  .events-main .event-tabs button, #rem-dialog p) {
+  line-height: 2;
+}
