@@ -117,7 +117,7 @@ def clean_url(value):
             query = parse_qs(parsed.query)
             value = (query.get('q') or query.get('url') or [''])[0]
         else:
-            return d.canonical_url(value)
+            return d.request_url(value)
     raise ValueError('Too many link wrappers')
 
 

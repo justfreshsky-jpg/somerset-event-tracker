@@ -169,7 +169,7 @@ def index_export(index, url):
 
 def complete_calendar_feed(body):
     """A backup must cover every declared occurrence in one complete calendar."""
-    from event_formats import CALENDAR_FIELDS, calendar_events
+    from event_formats import CALENDAR_FIELDS, events as published_events
     calendar = body.lstrip('\ufeff \r\n\t').rstrip()
     lines = re.sub(r'\r?\n[ \t]', '', calendar).splitlines()
     if not lines or lines[0] != 'BEGIN:VCALENDAR' or lines[-1] != 'END:VCALENDAR':
@@ -189,6 +189,8 @@ def complete_calendar_feed(body):
             component = line[6:]
             if not component or len(stack) >= 8 or (component == 'VCALENDAR' and index):
                 return False
+            if 'VEVENT' in stack and (stack[-1] != 'VEVENT' or component != 'VALARM'):
+                return False
             if component == 'VEVENT':
                 if stack != ['VCALENDAR']:
                     return False
@@ -197,7 +199,7 @@ def complete_calendar_feed(body):
         elif line.startswith('END:'):
             if not stack or stack.pop() != line[4:] or (not stack and index != len(lines) - 1):
                 return False
-    return not stack and count > 0 and len(calendar_events(calendar)) == count
+    return not stack and count > 0 and len(published_events(body)) == count
 
 
 def calendar_index(url):
@@ -231,7 +233,7 @@ def event_links(body, source, *, feeds=None):
                 continue
             if path in parser.calendars or calendar_feed(url):
                 if feeds is not None:
-                    feeds.add(url)
+                    feeds.setdefault(url, d.request_url(linked))
                 result[url] = 0
             elif calendar_index(url):
                 result[url] = 1
@@ -507,7 +509,7 @@ def scan(seed, deadline, defer=None, *, late=False):
         return []
     if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
-    feeds = set()
+    feeds = {}
     links = [u for u in event_links(body, actual, feeds=feeds) if same_organizer_url(actual, u)]
     # Some calendar plugins emit a blank iCalendar download despite a working
     # published API. Prefer that API only when there is no linked HTML index.
@@ -545,7 +547,7 @@ def scan(seed, deadline, defer=None, *, late=False):
                 # remaining slot for an explicit, same-site calendar feed.
                 if index >= 3 or error.is_policy or not calendar_index(second):
                     raise
-                feed = next((u for u in alternatives[index+1:]
+                feed = next((feeds[u] for u in alternatives[index+1:]
                              if u in feeds and index_export(error.target, u)), None)
                 if not feed:
                     raise

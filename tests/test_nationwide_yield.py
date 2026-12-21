@@ -59,11 +59,11 @@ class NationwideYield(unittest.TestCase):
         from email.message import Message
         import io
         index = HOME+'calendar'
-        ok = ('valid', 'redirected', 'export', 'metadata')
-        broken = ('feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
+        ok = ('valid', 'redirected', 'export', 'metadata', 'slash')
+        broken = ('padding', 'component', 'feed-redirect', 'charset', 'chunked', 'lowercase', 'recurring', 'underflow', 'truncated', 'unrelated', 'mixed', 'nested', 'duplicate', 'unsupported', 'trailing')
         for case in (*ok, 'filtered-index', 'old-export', 'category', 'filtered', 'denied', 'huge-home', 'foreign', 'blocked-feed', 'timeout', *broken):
             calls = []
-            alternate = {'redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
+            alternate = {'slash':index+'/?ical=1','redirected':index+'/2027.ics','category':HOME+'youth.ics', 'filtered':ICS+'?category=youth',
                          'export':index+'/export'}.get(case,ICS)
             def read(request, **kwargs):
                 url = request.full_url
@@ -96,6 +96,10 @@ class NationwideYield(unittest.TestCase):
                     if case == 'timeout':
                         raise TimeoutError('Feed timeout')
                     body = calendar(calendar_entry('Workshop')).encode()
+                    if case == 'padding':
+                        body = b'\n'*1000 + body
+                    if case == 'component':
+                        body = body.replace(b'DTSTART:',b'BEGIN:X-DETAIL\nDTSTART:').replace(b'LOCATION:',b'END:X-DETAIL\nLOCATION:')
                     if case == 'metadata':
                         body = calendar(calendar_entry('One',extra='uid:ignored@example.org\r\n')).encode()
                     if case == 'lowercase':
@@ -133,6 +137,8 @@ class NationwideYield(unittest.TestCase):
                 self.assertEqual(alternate in calls, case in (*ok, 'timeout', *broken))
                 urls = [r['url'] for r in result['batch']['candidates']]
                 self.assertEqual(urls, [HOME,alternate] if case in ok else [HOME])
+                if case in ok:
+                    self.assertEqual(cloud.clean_url(urls[1]),alternate)
                 self.assertNotIn(ICS+'/',calls)
                 if case in ('old-export','filtered-index','category','filtered','foreign', 'huge-home', 'blocked-feed', 'timeout', *broken):
                     self.assertTrue(result['batch']['gaps'][0].startswith('size_limit:'))

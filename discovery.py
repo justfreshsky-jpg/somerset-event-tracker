@@ -84,6 +84,16 @@ def canonical_url(value):
     return urlunsplit(('https', parsed.hostname.lower(), parsed.path.rstrip('/') or '/', urlencode(query), ''))
 
 
+def request_url(value):
+    """Retain literal calendar export slashes for reads, not identity comparisons."""
+    canonical = canonical_url(value)
+    parts = urlsplit(value)
+    if (parts.path.endswith('/') and
+            (parts.query == 'ical=1' or not parts.query and parts.path.endswith(('/export/', '/ical/', '.ics/')))):
+        return value
+    return canonical
+
+
 def text(value, limit, *, empty=False):
     if (not isinstance(value, str) or value != value.strip() or len(value) > limit
             or (not value and not empty) or re.search(r'[<>\x00-\x1f\x7f]', value)):
