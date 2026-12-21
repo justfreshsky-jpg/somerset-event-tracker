@@ -363,6 +363,8 @@ def published_calendar_urls(root, source, get):
 
 
 class PageTooLarge(ValueError):
+    alternate_export = False
+
     def __init__(self, seed, target, limit, robots, *, seed_read=False):
         super().__init__('Discovery page too large')
         role = 'robots' if robots else 'seed' if seed_read else 'linked'
@@ -375,7 +377,7 @@ class PageTooLarge(ValueError):
 
 def report_limits(output, gaps):
     """Only emit fixed-format evidence for required, unresolved overruns."""
-    unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith('size_limit:')}
+    unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith(('size_limit:', 'size_limit_alt:'))}
     for line in output.splitlines():
         match = re.fullmatch(rb'page_limit ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) ([0-9]{7}) ([0-9]{7})', line)
         if match and match[1].decode() in unresolved and int(match[2]) == int(match[3]) + 1:
@@ -383,7 +385,7 @@ def report_limits(output, gaps):
             unresolved.remove(match[1].decode())
 
 
-def scan(seed, deadline, defer=None, *, late=False):
+def scan(seed, deadline, defer=None, *, late=False, alternate_export=False):
     """Homepage plus up to four official links, robots on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport, guarded_get
@@ -522,12 +524,18 @@ def scan(seed, deadline, defer=None, *, late=False):
     parser = Links()
     parser.feed(body)
     apis = [u for u in parser.calendar_apis if same_organizer_url(actual, u)]
-    # Recognizing a slash-terminated file must not move a direct calendar
-    # to the plugin-only adapter. Keep its original read path.
-    if apis and links and all(calendar_feed(u) and not urlsplit(u).path.lower().endswith('.ics/')
-                              for u in links):
-        urls = published_calendar_urls(apis[0], actual, get)
-        return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
+    link_budget = 4
+    if apis and links and all(calendar_feed(u) for u in links):
+        try:
+            urls = published_calendar_urls(apis[0], actual, get)
+        except HTTPError as error:
+            # Only an explicitly removed API root permits falling back to
+            # advertised files. A denied or incomplete API stays unresolved.
+            if error.code not in {404, 410} or error.url != apis[0]:
+                raise
+            link_budget -= 1
+        else:
+            return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
     final = actual
@@ -539,7 +547,7 @@ def scan(seed, deadline, defer=None, *, late=False):
         # Try up to four already published official links. Old menu entries can
         # be removed together; keep the same global deadline and access checks.
         # Denials, timeouts and policy failures never advance to another link.
-        for index in range(4):
+        for index in range(link_budget):
             if index >= len(alternatives): break
             second = alternatives[index]
             try:
@@ -554,7 +562,7 @@ def scan(seed, deadline, defer=None, *, late=False):
             except PageTooLarge as error:
                 # Only a readable seed can nominate a fallback. Reserve one
                 # remaining slot for an explicit, same-site calendar feed.
-                if index >= 3 or error.is_policy or not calendar_index(second):
+                if index+1 >= link_budget or error.is_policy or not calendar_index(second):
                     raise
                 exports = [u for u in alternatives[index+1:]
                            if u in feeds and index_export(error.target, u)]
@@ -563,9 +571,16 @@ def scan(seed, deadline, defer=None, *, late=False):
                 feed = next((u for u in exports if not (u.endswith('/') and u[:-1] in exports)), None)
                 if not feed:
                     raise
+                twin = feed+'/' if feed+'/' in exports else None
+                if alternate_export and twin:
+                    feed = twin
                 try:
                     data, final = get(feed, allow_redirects=False)
                     complete = final == feed and complete_calendar_feed(data)
+                except HTTPError as failure:
+                    if twin and failure.url == feed and failure.code in {404, 410} and not alternate_export:
+                        error.alternate_export = True
+                    raise error from None
                 except (OSError, ValueError, OverflowError, LookupError, http.client.HTTPException):
                     # A failed optional backup cannot downgrade the original
                     # hard limit to a protected outage or replace its evidence.
@@ -581,7 +596,7 @@ def scan(seed, deadline, defer=None, *, late=False):
                 if len(alternatives) == 1 and sitemap_urls:
                     sitemap, _ = get(sitemap_urls[0])
                     alternatives.extend(u for u in calendar_sitemap_links(sitemap, actual) if d.canonical_url(u) not in failed and d.canonical_url(u) != d.canonical_url(actual))
-                if index == 3 or index + 1 >= len(alternatives): raise
+                if index + 1 >= min(link_budget, len(alternatives)): raise
         candidates = [u for u in candidates if d.canonical_url(u) not in failed]
     if (not links and not apis and 'BEGIN:VCALENDAR' not in body[:1000]
             and (parser.feeds or sitemap_urls)):
@@ -614,7 +629,7 @@ def scan(seed, deadline, defer=None, *, late=False):
 
 
 GAP_CODES = frozenset({'access_blocked', 'http_error', 'timeout', 'deadline',
-                       'network_unavailable', 'robots_unreadable', 'size_limit',
+                       'network_unavailable', 'robots_unreadable', 'size_limit', 'size_limit_alt',
                        'redirect_rejected', 'source_changed', 'unreadable_source',
                        'source_unavailable'})
 
@@ -669,10 +684,12 @@ def source_gap(error, seed):
                     'source_changed' if str(error).startswith('ISNA ') else 'unreadable_source')
     else:
         code = 'source_unavailable'
+    if isinstance(error, PageTooLarge) and error.alternate_export:
+        code = 'size_limit_alt'
     return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
-def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False):
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False, alternate_exports=()):
     deadline = time.monotonic() + budget
     from public_sources import _temporary_transport
     deferred, transient = {}, {}
@@ -681,6 +698,8 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
         try:
             if scan_fn is scan:
                 options = {'late': True} if late_deadline is not None else {}
+                if url in alternate_exports:
+                    options['alternate_export'] = True
                 return scan_fn(url, stop, lambda read: deferred.setdefault(url, read), **options), None
             return scan_fn(url, stop), None
         except Exception as error:
@@ -786,7 +805,9 @@ def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
     retry = sorted({by_hash[key] for key in keys if key in by_hash} - skipped_sources(batch))
     if not retry:
         return previous
-    result = collect(retry, scan_fn, budget, include_extra=False)
+    alternates = {by_hash[key] for gap, key in zip(gaps, keys)
+                  if gap.startswith('size_limit_alt:') and key in by_hash}
+    result = collect(retry, scan_fn, budget, include_extra=False, alternate_exports=alternates)
     retried = {hashlib.sha256(url.encode()).hexdigest()[:16] for url in retry}
     retained = [item for item in batch['candidates'] if item['source_url'] not in retry]
     candidates = retained + result['batch']['candidates']
