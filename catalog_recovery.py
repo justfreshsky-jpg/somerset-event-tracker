@@ -22,9 +22,12 @@ def checked(raw, digest):
     return json.loads(raw)
 
 
-def assemble(read, receipt_digest):
+def assemble(read, receipt_digest, *, expected=None):
     """Reunite the compatibility feed and its state-only rows, never mixed revisions."""
     health = checked(read('health.json'), receipt_digest)
+    if expected is not None and any(health.get(k) != expected[k]
+                                    for k in ('run_id','attempt','event','commit','coverage')):
+        raise ValueError('Published deployment identity mismatch')
     files = health['files']
     if health['stage'] != 'public' or health['schema'] != 1 or not valid_files(files):
         raise ValueError('Invalid published receipt')
@@ -100,7 +103,9 @@ def complete_previous(raw):
         except OSError:
             return read_asset(VIEWER, name)
 
-    catalog = assemble(read, digest)
+    catalog = assemble(read, digest, expected=latest)
+    # Internal only. Never trust provenance supplied by the compatibility feed.
+    catalog['_deployment_status'] = status
     if digest == DAMAGED and datetime.now(timezone.utc) < instant('2026-12-17T08:40:00Z'):
         archive = subprocess.check_output(
             ['gh', 'api', f'repos/{REPOSITORY}/actions/artifacts/16977633794/zip'],

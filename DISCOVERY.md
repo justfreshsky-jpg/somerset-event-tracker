@@ -242,3 +242,10 @@ eligibility grants, expiry, cancellations and the local feed stay separate.
 The 2,001-site test exercises daily seed selection and three synthetic leads per
 site. Another test checks state output and preservation on overflow. These are
 capacity checks. Actual successful reads, approvals and dated events are distinct.
+
+Normalize both approved seed and page keys for comparison, including ordinary
+trailing slashes. Reject failed raw and canonical seed identifiers. For mixed
+calendars, an independently unreadable occurrence on an approved, scanned
+site can be deferred only by source, page, date, title and detail URL. Count
+these separately. Never let it grant a skip to other entries on the calendar
+or mark the whole calendar deferred. Do not advance verification or expiry.

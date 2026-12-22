@@ -7,6 +7,7 @@ import re
 import socket
 import time
 from contextlib import contextmanager
+from http.client import IncompleteRead
 from pathlib import Path
 from contextvars import ContextVar
 from concurrent.futures import ThreadPoolExecutor
@@ -14,7 +15,7 @@ from datetime import date, datetime, timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
-from source_policy import RejectRedirect, robots_policy, decode_public, skip_social
+from source_policy import checked_body, RejectRedirect, robots_policy, decode_public, skip_social
 from zoneinfo import ZoneInfo
 
 from organizer_exclusions import excluded
@@ -109,7 +110,7 @@ class InconclusivePolicy(ValueError):
 def collect_direct(sources, now, fetch, cutoff):
     """One late pass for transient gaps. Replay results in catalog order."""
     direct = {item['id'] for item in CENTRAL_MOSQUES} | {
-        'mcmc', 'mcmc-jummah', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website'}
+        'mcmc', 'mcmc-jummah', 'iceb', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website'}
     results, failures, pending = {}, {}, {}
     for source in sources:
         key = source['id']
@@ -119,7 +120,7 @@ def collect_direct(sources, now, fetch, cutoff):
             results[key] = fetch(key, now)
         except Exception as error:
             failures[key] = error
-            if isinstance(error, InconclusivePolicy) or _temporary_transport(error):
+            if isinstance(error, (InconclusivePolicy, IncompleteRead)) or _temporary_transport(error):
                 host = urlsplit(source.get('url', '')).hostname or key
                 pending.setdefault(host, []).append((key, time.monotonic() + 5))
 
@@ -188,7 +189,7 @@ def _read(url, binary=False):
                 if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
                     raise ValueError("Organizer destination changed")
                 limit = 3_000_000 if result.hostname in {"uecnj.org", "alfalahcenter.org"} else LIMIT
-                body = response.read(limit + 1)
+                body = checked_body(response, limit)
                 if len(body) > limit:
                     raise ValueError("Organizer response exceeded size limit")
                 return body if binary else decode_public(body, response.headers)

@@ -13,13 +13,16 @@ def valid_files(files):
             and all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value) for value in files.values()))
 
 
-def effective_coverage(sources, checked):
+def effective_coverage(sources, checked, env=None):
     # Only explicitly configured equivalent sources share a requirement. Distinct
     # event feeds and Friday schedules remain separate even for the same mosque.
     groups = {}
     for index, source in enumerate(sources):
         key = (source.get('role', 'events'), source.get('coverage_group') or source.get('id') or str(index))
         fresh = source.get('snapshot_at' if source.get('id') == 'daily-discovery' else 'last_success') == checked
+        if 'morning_check' in source:
+            from morning_roles import verified_earlier
+            fresh = verified_earlier(source, checked, env)
         groups[key] = groups.get(key, False) or (source['status'] == 'ok' and fresh)
     return {'required': len(groups), 'successful': sum(groups.values())}
 
@@ -33,7 +36,7 @@ def receipt(site, env):
         'run_id': env['GITHUB_RUN_ID'], 'attempt': env['GITHUB_RUN_ATTEMPT'],
         'event': env['GITHUB_EVENT_NAME'], 'commit': env['GITHUB_SHA'],
         'completed_at': catalog['generated_at'],
-        'coverage': effective_coverage(sources, catalog['generated_at']),
+        'coverage': effective_coverage(sources, catalog['generated_at'], env),
         'files': {name: hashlib.sha256((site / name).read_bytes()).hexdigest() for name in names},
     }
 

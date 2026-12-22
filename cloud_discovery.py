@@ -11,7 +11,7 @@ import re
 import socket
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache, partial
 from html.parser import HTMLParser
@@ -20,7 +20,7 @@ from threading import Lock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-from source_policy import organizer_page_limit, robots_policy, decode_public, same_organizer_url, skip_social
+from source_policy import checked_body, organizer_page_limit, robots_policy, decode_public, same_organizer_url, skip_social
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -57,6 +57,7 @@ UNAVAILABLE_URLS = set()
 RESOLVED_URLS = set()
 PARTIAL_CALENDARS = {}
 DEFERRED_PAGES = set()
+DEFERRED_OCCURRENCES = set()
 PAGE_ISSUES = {}
 MAX_DEFERRED_PAGES = 8000
 SKIPPED_MOSQUE_SOURCES = set()
@@ -166,7 +167,7 @@ def read(url, limit=None, *, verification=False):
         try:
             public_host(url)
             with build_opener(SafeRedirect()).open(Request(target, headers={'User-Agent': AGENT}), timeout=8) as response:
-                raw = response.read(limit + 1)
+                raw = checked_body(response, limit)
                 if len(raw) > limit:
                     raise ValueError('Public response too large')
                 return decode_public(raw, response.headers)
@@ -206,8 +207,33 @@ def read_robots(url):
     raise ValueError('Too many organizer redirects')
 
 
-@lru_cache(maxsize=100)
+# lru_cache alone permits concurrent misses. Share one in-flight result
+# per exact URL. Failed responses do not enter the successful page cache.
+_flights = {}
+_flight_lock = Lock()
+
+
 def read_page(url):
+    with _flight_lock:
+        pending = _flights.get(url)
+        if pending is None:
+            task = _flights[url] = Future()
+    if pending is not None:
+        return pending.result()
+    try:
+        body = _cached_page(url)
+        task.set_result(body)
+        return body
+    except BaseException as error:
+        task.set_exception(error)
+        raise
+    finally:
+        with _flight_lock:
+            del _flights[url]
+
+
+@lru_cache(maxsize=100)
+def _cached_page(url):
     from public_sources import guarded_get
     # Recheck robots for each destination, including www and trailing-slash hops.
     # The transport still rejects redirects outside this explicit checked loop.
@@ -226,6 +252,9 @@ def read_page(url):
         except OrganizerRedirect as redirect:
             url = checked_redirect(url, redirect.target)
     raise ValueError('Too many organizer redirects')
+
+
+read_page.cache_clear = _cached_page.cache_clear
 
 
 def read_social(url, *, verification=False):
@@ -463,6 +492,27 @@ def event_date(value):
     return datetime.fromisoformat(value)
 
 
+def readable_document(body, url):
+    """A challenge on the identity page is not evidence of an affiliation change."""
+    from cloud_collect import calendar_feed, calendar_size
+    from event_formats import calendar_events
+    if (not body.strip() or re.search(
+            r'<title[^>]*>\s*(?:access denied|just a moment|attention required|security check|403 forbidden|bad gateway|service unavailable)\b',
+            body, re.I) or re.search(r'\b(?:verify you are human|checking your browser|complete the security check)\b',
+                                    plain(body), re.I)):
+        raise OSError('Unreadable announcement page')
+    text = body.lstrip('\ufeff \r\n\t').rstrip()
+    if (calendar_feed(url) or urlsplit(url).path.lower().rstrip('/').endswith(('/export', '/ical'))
+            or text.startswith('BEGIN:VCALENDAR')):
+        count = calendar_size(text)
+        # A complete cancellation notice intentionally produces no new
+        # occurrences. An incomplete document cannot withdraw prior listings.
+        cancellation = re.search(r'(?im)^METHOD:CANCEL\s*$', text)
+        if count is None or (count and not cancellation and not calendar_events(text)):
+            raise ValueError('Incomplete calendar export')
+    return body
+
+
 def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     """Extract explicit official JSON-LD, microdata or calendar occurrences."""
     if not isinstance(item, dict) or set(item) != {'source_url', 'url'}:
@@ -478,12 +528,7 @@ def structured_candidates(item, fetch=read_page, now=None, social_scan=None):
     profile = reviewed_identity({'source_url': source, 'source_id': d.SOURCE['id']}, now)
     if not profile:
         raise ValueError('Official organizer website required')
-    body = fetch(url)
-    if (not body.strip() or re.search(
-            r'<title[^>]*>\s*(?:access denied|just a moment|attention required|security check|403 forbidden)\b',
-            body, re.I) or re.search(r'\b(?:verify you are human|checking your browser|complete the security check)\b',
-                                    plain(body), re.I)):
-        raise OSError('Unreadable announcement page')
+    body = readable_document(fetch(url), url)
     if social_scan is not None and profile['id'] in social_scan.mosque_ids:
         social_scan.observe(source, url, body, profile)
     return event_records(source, source, url, body, profile)
@@ -561,7 +606,7 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
     """Read the matching Event object, never unrelated JSON or another card."""
     if events is None:
         events = event_objects(body, reviewed_identity(item))
-    matches, conflict = [], False
+    matches, conflict, ambiguous_status = [], False, False
     for event in events:
         try:
             event_url = clean_url(urljoin(item['evidence_url'], event['url'])) if event.get('url') else None
@@ -576,9 +621,8 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
         if folded(str(event.get('name', ''))) != folded(item['title']):
             conflict = conflict or event_url in (item['evidence_url'], item['url'])
             continue
-        status = str(event.get('eventStatus', '')).rsplit('/', 1)[-1]
-        if status in ('EventCancelled', 'EventPostponed', 'EventRescheduled') and not (cancelled and status == 'EventCancelled'):
-            raise ValueError('Possible cancellation or reschedule needs review')
+        # A shared calendar may cancel only one date of a recurring program.
+        # Validate status on the unambiguous dated match below.
         dates = []
         for key in ('startDate', 'endDate'):
             value = event.get(key) or event.get('startDate', '')
@@ -595,10 +639,14 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
             except (ValueError, TypeError, AttributeError):
                 break
         if len(dates) != 2 or [value.date().isoformat() for value in dates] != [item['start'], item['end']]:
-            conflict = conflict or event_url in (item['evidence_url'], item['url'])
+            conflict = True
+            if str(event.get('eventStatus', '')).rsplit('/', 1)[-1] in ('EventCancelled', 'EventPostponed', 'EventRescheduled'):
+                ambiguous_status = True
             continue
         matches.append((event, dates))
     if not matches:
+        if ambiguous_status:
+            raise ValueError('Possible cancellation or reschedule needs review')
         if conflict:
             raise ValueError('Conflicting structured event evidence')
         return None
@@ -823,7 +871,7 @@ def linked_identity(profile, home, body, fetch):
             continue
     if not links:
         return False
-    return organizer_named(profile, plain(fetch(links[0])))
+    return organizer_named(profile, plain(readable_document(fetch(links[0]), links[0])))
 
 
 def verify(item, now, fetch=read_page):
@@ -860,16 +908,16 @@ def verify(item, now, fetch=read_page):
         if not social.confirmed_account(owner, identity, profile):
             raise ValueError('Organizer identity not found')
     else:
-        identity = fetch(item['identity_url'])
+        identity = readable_document(fetch(item['identity_url']), item['identity_url'])
         source_body = plain(identity)
         if item['source_url'] != item['identity_url']:
-            source_body += ' ' + plain(fetch(item['source_url']))
+            source_body += ' ' + plain(readable_document(fetch(item['source_url']), item['source_url']))
         if not organizer_named(profile, source_body):
             # The approved calendar may be an ICS feed with no visible name.
             home = profile.get('identity_url')
             if not home or not same_organizer_url(item['source_url'], home):
                 raise ValueError('Organizer identity not found')
-            homepage = identity if home == item['identity_url'] else fetch(home)
+            homepage = identity if home == item['identity_url'] else readable_document(fetch(home), home)
             if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
                     or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
@@ -894,7 +942,7 @@ def verify(item, now, fetch=read_page):
         if item['evidence_url'] not in approved_links:
             raise ValueError('Official website does not link to announcement')
     if not official_post:
-        body = fetch(post_url)
+        body = readable_document(fetch(post_url), post_url)
     events = event_objects(body, profile)
     if confirmed_cancellation(body, item, official_post=official_post, events=events):
         raise VerifiedCancellation('Official event explicitly cancelled')
@@ -966,6 +1014,7 @@ def failure_reason(error):
         'Organizer disallows automated access': 'access_blocked',
         'Unreadable robots policy': 'source_unavailable',
         'Public response too large': 'source_unavailable',
+        'Incomplete calendar export': 'source_unavailable',
         'Organizer identity not found': 'identity_unconfirmed',
         'Official website does not link to announcement': 'identity_unconfirmed',
         'Quoted event evidence not found': 'evidence_missing',
@@ -997,6 +1046,22 @@ def page_pair(item):
     return (d.canonical_url(item['source_url']), d.canonical_url(item.get('evidence_url') or item['url']))
 
 
+def successful_seeds(observations):
+    # Use canonical keys for matching only. Never give a failed placeholder
+    # credit by dropping a trailing slash or rewriting its query.
+    allowed, denied = set(), set()
+    for item, _ in observations:
+        raw = item.get('source_url')
+        if not raw:
+            continue
+        source = d.canonical_url(raw)
+        if any(hashlib.sha256(u.encode()).hexdigest()[:16] in FAILED_SCAN_KEYS for u in (raw, source)):
+            denied.add(source)
+        else:
+            allowed.add(source)
+    return allowed - denied
+
+
 class DailyDeferrals:
     """One Eastern day's unavailable official pages, scoped to current approvals."""
     def __init__(self, now, observations, previous):
@@ -1012,9 +1077,8 @@ class DailyDeferrals:
             return
         # Only the authenticated batch and its checked additions qualify.
         # Supplemental leads and retry state cannot grant their own coverage.
-        self.sources = {item['source_url'] for item, _ in observations
-                        if set(item) == {'source_url', 'url'} and item.get('source_url')
-                        and hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] not in FAILED_SCAN_KEYS}
+        self.sources = successful_seeds((item, seen) for item, seen in observations
+                                        if set(item) == {'source_url', 'url'})
         for profile in REGISTRY['mosques']:
             if approved(profile, now):
                 self.profiles.setdefault(profile['official_host'], []).append(profile)
@@ -1175,8 +1239,7 @@ def missing_evidence_pages(now, observations, prior_events):
     """Revisit public evidence omitted by rotation. Require a current source scan."""
     # The collector retains a self-link even for an unavailable seed. That
     # placeholder is not evidence for expanding a source's previous links.
-    current = {d.canonical_url(item['source_url']) for item, _ in observations
-               if hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] not in FAILED_SCAN_KEYS}
+    current = successful_seeds(observations)
     seen = {d.canonical_url(item.get('evidence_url') or item['url']) for item, _ in observations}
     skipped = {urlsplit(url).hostname.removeprefix('www.') for url in SKIPPED_MOSQUE_SOURCES}
     counts = Counter()
@@ -1205,18 +1268,30 @@ def missing_evidence_pages(now, observations, prior_events):
             return
 
 
+def occurrence(item):
+    return page_pair(item), item['start'], folded(item['title']), d.canonical_url(item['url'])
+
+
+def series_key(item):
+    detail = d.canonical_url(item['url'])
+    if detail != d.canonical_url(item['evidence_url']):
+        return 'detail', detail
+    return 'title', folded(item['title'])
+
+
 def calendar_keys(item):
-    """Match changes by dated title or a distinct event detail link."""
-    keys = {('event', item['start'], folded(item['title']))}
-    if d.canonical_url(item['url']) != d.canonical_url(item['evidence_url']):
-        keys.add(('detail', d.canonical_url(item['url'])))
-    else:
-        # Without a stable detail URL, a changed date may be a reschedule.
-        keys.add(('title', folded(item['title'])))
-    return keys
+    """Identify an occurrence without treating every use of its link as one date."""
+    return {('event', item['start'], folded(item['title'])), (*series_key(item), item['start'])}
 
 
-def calendar_resolved(url, prior, resolved):
+def prior_dates(events):
+    dates = {}
+    for event in events:
+        dates.setdefault((page_pair(event), series_key(event)), set()).add(event['start'])
+    return dates
+
+
+def calendar_resolved(url, prior, resolved, dates=None):
     decision = PARTIAL_CALENDARS.get(url)
     if not decision or url not in UNAVAILABLE_URLS or url in RESOLVED_URLS:
         return url in resolved
@@ -1224,7 +1299,12 @@ def calendar_resolved(url, prior, resolved):
     keys = calendar_keys(prior)
     if keys & decided:
         return True
-    # A readable index can withdraw missing entries. A failed index cannot.
+    # A new date for the same permalink could be a reschedule. A decision
+    # for a known sibling date says nothing about this occurrence.
+    series = series_key(prior)
+    known = (dates or {}).get((page_pair(prior), series), set())
+    if any(key[:2] == series and key[2] not in known for key in decided):
+        return True
     return not index_failed and not (keys & deferred)
 
 
@@ -1236,6 +1316,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     RESOLVED_URLS.clear()
     PARTIAL_CALENDARS.clear()
     DEFERRED_PAGES.clear()
+    DEFERRED_OCCURRENCES.clear()
     PAGE_ISSUES.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     FAILED_SCAN_KEYS.clear()
@@ -1305,6 +1386,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
                                   with_account_links=len({key[0] for key in social_scan.accounts}))
     pending = state.merge(clean, state.load(), now)
     failed_reads = deferrals.failed.copy()
+    individual_outages = set()
 
     def check(item):
         if (item['source_url'] in SKIPPED_MOSQUE_SOURCES or page_pair(item) in failed_reads
@@ -1321,7 +1403,9 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
                 return [], 'affiliation_review'
             return rows, 'accepted'
         except Exception as error:
-            deferrals.unavailable(item, error)
+            if deferrals.unavailable(item, error):
+                with deferrals.lock:
+                    individual_outages.add(occurrence(item))
             return [], failure_reason(error)
     with ThreadPoolExecutor(max_workers=24) as pool:
         results = list(pool.map(check, (entry['candidate'] for entry in pending)))
@@ -1350,6 +1434,11 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         if decision:
             _, deferred, decided = decision
             (deferred if reason in transient else decided).update(calendar_keys(item))
+    # A temporary error on one dated item never grants a page-wide skip.
+    # Only a confirmed current seed, exact occurrence and typed outage qualify.
+    if not REPORT.get('page_scan_incomplete'):
+        DEFERRED_OCCURRENCES.update(key for key in individual_outages
+                                    if key[0][1] in PARTIAL_CALENDARS and key[0] not in PAGE_ISSUES)
     REPORT['partial_calendars'] = len(PARTIAL_CALENDARS)
     attempted, outcomes, deferred = [], [], []
     for entry, (_, reason) in zip(pending, results):

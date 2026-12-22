@@ -597,3 +597,24 @@ URL and sitemap-version pairs and check dates for confirmed past events. It
 never stores page content or grants freshness to listings. Active, changed,
 undated or ambiguous details require fresh reads. Entries expire after seven
 days. A missing cache causes a normal complete walk.
+
+### Morning source recovery
+
+The first automatic publication checks all required roles. At the 04:05 Eastern
+recovery, the publisher can keep a direct role already verified in the 03:30
+publication. The previous release must match both the latest deployment and
+today's scheduled record, including its exact hashes, run, attempt, event and
+commit. Both runs must be first attempts on the same commit. Only an unchanged,
+currently approved role with the complete, unexpired snapshot can qualify. A
+verified empty result remains empty. The source keeps its original attempt
+and verification dates and records the earlier run under `morning_check`.
+Daily coverage can therefore include two automatic runs. A transfer cannot
+be chained. Pushes, manual runs, stale data and failed checks never supply
+that credit. Discovery always requires the current scan.
+
+Concurrent dates share one in-flight read of the same URL. Challenges, short
+HTTP bodies and incomplete calendar exports do not confirm an empty calendar
+or a change of identity. Retry only eligible transient gaps within the existing
+time budget. Preserve access controls. When the same program link covers
+several dates, a decision for one established date does not cancel the rest.
+A confirmed cancellation or ambiguous reschedule still takes priority.

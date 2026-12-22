@@ -169,13 +169,13 @@ def index_export(index, url):
     return target.path.removesuffix('/') in {path + '.ics', path + '/export', path + '/ical'}
 
 
-def complete_calendar_feed(body):
-    """A backup must cover every declared occurrence in one complete calendar."""
-    from event_formats import CALENDAR_FIELDS, events as published_events
+def calendar_size(body, *, backup=False):
+    """Count complete VEVENT components. Malformed exports have no count."""
+    from event_formats import CALENDAR_FIELDS
     calendar = body.lstrip('\ufeff \r\n\t').rstrip()
     lines = re.sub(r'\r?\n[ \t]', '', calendar).splitlines()
     if not lines or lines[0] != 'BEGIN:VCALENDAR' or lines[-1] != 'END:VCALENDAR':
-        return False
+        return None
     stack = []
     count = 0
     interpreted = CALENDAR_FIELDS | {'BEGIN', 'END', 'METHOD'}
@@ -185,27 +185,34 @@ def complete_calendar_feed(body):
         name = line.partition(':')[0].partition(';')[0]
         # The publisher cannot derive an end date from an event duration.
         # Alarm durations do not affect the event's dates.
-        if stack == ['VCALENDAR', 'VEVENT'] and name.upper() == 'DURATION':
-            return False
+        if backup and stack == ['VCALENDAR', 'VEVENT'] and name.upper() == 'DURATION':
+            return None
         if name.upper() in interpreted and name != name.upper():
-            return False
+            return None
         if name in {'BEGIN', 'END'} and line != line.upper():
-            return False
+            return None
         if line.startswith('BEGIN:'):
             component = line[6:]
             if not component or len(stack) >= 8 or (component == 'VCALENDAR' and index):
-                return False
+                return None
             if 'VEVENT' in stack and (stack[-1] != 'VEVENT' or component != 'VALARM'):
-                return False
+                return None
             if component == 'VEVENT':
                 if stack != ['VCALENDAR']:
-                    return False
+                    return None
                 count += 1
             stack.append(component)
         elif line.startswith('END:'):
             if not stack or stack.pop() != line[4:] or (not stack and index != len(lines) - 1):
-                return False
-    return not stack and count > 0 and len(published_events(body)) == count
+                return None
+    return None if stack else count
+
+
+def complete_calendar_feed(body):
+    """A backup must cover every declared occurrence in one complete calendar."""
+    from event_formats import events as published_events
+    count = calendar_size(body, backup=True)
+    return count is not None and count > 0 and len(published_events(body)) == count
 
 
 def calendar_index(url):
