@@ -151,6 +151,22 @@ The December 3 ISNA scan passed a later read-only check; its earlier manual fail
 cannot be diagnosed exactly because that older collector discarded its exception.
 This recovery change does not turn that failed scan into successful coverage.
 
+MCMC events, MCMC Friday times and the ICNA national convention start on the
+existing discovery runner after approval sync, immediately before publication.
+This first attempt runs on primary publications and source releases only. It
+uses the regular public adapters and serializes requests to the same organizer.
+The publisher accepts only bounded public facts from its own workflow output,
+for the same main commit, event, run, original attempt and Eastern date. The
+first read must be at most five minutes old. Approval is checked again before
+using the data. A missing expected transfer holds both hosts for this run so
+an access stop cannot be lost. A complete empty result
+can remove an old listing. A changed timetable or denied read stays a failure.
+A timeout leaves the role for the publisher on a different runner. Its direct
+GET omits the already spent immediate retry. The existing late retry is bounded.
+Failures keep still-valid listings with the original expiry. The 04:05 pass
+can reuse the verified 03:30 results under the existing receipt checks and
+does not start another early read. There is no new schedule, job or artifact.
+
 For publication, the due gate permits only the season's 03:30 and 04:05 candidates and rejects starts
 outside 03:30–04:34 Eastern. A candidate skips publication only after original
 native automatic completion, complete required coverage and matching served bytes.

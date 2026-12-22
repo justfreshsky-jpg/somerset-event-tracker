@@ -61,6 +61,7 @@ jobs:
   discover:
     outputs:
       build: ${{ steps.build.outputs.build }}
+      first_reads: ${{ steps.first.outputs.first_reads }}
     needs: due
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.due.outputs.refresh == 'true' || needs.due.outputs.discovery == 'true')
     runs-on: ubuntu-latest
@@ -84,6 +85,15 @@ jobs:
           SCHEDULE_EXPRESSION: ${{ needs.due.outputs.schedule }}
           WORKSPACE_AUTOMATIC: ${{ needs.due.outputs.automatic }}
           PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
+      - id: first
+        name: Check three public sources on the discovery runner
+        if: needs.due.outputs.refresh == 'true' && github.run_attempt == '1' && (github.event_name == 'push' || startsWith(needs.due.outputs.schedule, '30 '))
+        timeout-minutes: 2
+        continue-on-error: true
+        run: python3 first_reads.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SCHEDULE_EXPRESSION: ${{ needs.due.outputs.schedule }}
       - id: build
         name: Give this publication a distinct Pages build identity
         if: needs.due.outputs.refresh == 'true'
@@ -165,6 +175,8 @@ jobs:
         timeout-minutes: 15
         run: python3 refresh.py
         env:
+          FIRST_READS: ${{ needs.discover.outputs.first_reads }}
+          SCHEDULE_EXPRESSION: ${{ needs.due.outputs.schedule }}
           GITHUB_TOKEN: ${{ github.token }}
       - name: Install local translation runtime (no paid API)
         timeout-minutes: 2

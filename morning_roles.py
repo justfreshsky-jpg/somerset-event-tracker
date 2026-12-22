@@ -41,6 +41,7 @@ def verified_earlier(source, checked, env):
 def proven_roles(catalog, status, sources, now, env):
     """The caller supplies the hash-checked live catalog and its trusted status."""
     from mosque_affiliations import source_state
+    from first_reads import verified
     try:
         previous = entry(status['latest_deployment'])
         today = now.astimezone(EASTERN).date().isoformat()
@@ -58,15 +59,24 @@ def proven_roles(catalog, status, sources, now, env):
     for source in sources:
         key = source['id']
         row = by_id.get(key)
-        if (not row or key == SOURCE['id'] or source_state(key, now) != 'approved'
+        if not row or key == SOURCE['id']:
+            continue
+        stamp = checked
+        if 'first_check' in row:
+            if not verified(row, checked, {k: proof[k] for k in ('run_id', 'commit', 'event')}):
+                continue
+            stamp = row['last_success']
+            if instant(stamp) < instant(previous['started_at']) or not in_cycle(proof, stamp, now, env):
+                continue
+        if (source_state(key, now) != 'approved'
                 or row['status'] != 'ok' or 'morning_check' in row
-                or row.get('last_attempt') != checked or row.get('last_success') != checked
+                or row.get('last_attempt') != stamp or row.get('last_success') != stamp
                 or any(row.get(k) != source.get(k) for k in ('name','url','state','tz','role','coverage_group'))):
             continue
         events = [e for e in catalog['events'] if e['source_id'] == key]
         if len(events) != row.get('event_count') or any(
-                e.get('checked') != checked or e.get('verified_at') != checked or instant(e['expires_at']) <= now
+                e.get('checked') != stamp or e.get('verified_at') != stamp or instant(e['expires_at']) <= now
                 for e in events):
             continue
-        result[key] = checked, proof, events
+        result[key] = stamp, proof, events
     return result

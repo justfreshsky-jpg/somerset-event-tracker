@@ -20,7 +20,11 @@ def effective_coverage(sources, checked, env=None):
     for index, source in enumerate(sources):
         key = (source.get('role', 'events'), source.get('coverage_group') or source.get('id') or str(index))
         fresh = source.get('snapshot_at' if source.get('id') == 'daily-discovery' else 'last_success') == checked
-        if 'morning_check' in source:
+        if 'first_check' in source:
+            from first_reads import allowed, identity, verified
+            fresh = (allowed(env or {}) and 'morning_check' not in source
+                     and verified(source, checked, identity(env)))
+        elif 'morning_check' in source:
             from morning_roles import verified_earlier
             fresh = verified_earlier(source, checked, env)
         groups[key] = groups.get(key, False) or (source['status'] == 'ok' and fresh)
