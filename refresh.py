@@ -260,7 +260,7 @@ def remember_cancellation(markers, event, source, now):
         raise ValueError('Cancellation history capacity requires review')
 
 
-def build_catalog(sources, fetcher, catalogs, now, *, earlier=None):
+def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None):
     checked = now.astimezone(timezone.utc).isoformat()
     cancellations = retained_cancellations(catalogs, now)
     previous = {}
@@ -289,6 +289,12 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None):
             if earlier and source['id'] in earlier:
                 verified, proof, rows = earlier[source['id']]
                 record.update(morning_check=proof, last_attempt=verified)
+            elif initial and source['id'] in initial:
+                verified, proof, rows = initial[source['id']]
+                record.update(last_attempt=verified)
+                if rows is None:
+                    raise ValueError('First read unavailable')
+                record['first_check'] = proof
             else:
                 rows = fetcher(source["id"], now)
             if not isinstance(rows, list):
@@ -539,6 +545,8 @@ def publish_catalog():
     sources = publication_sources(SOURCES, now)
     roster = approved_roster(MOSQUES, now)
     read_page = shared_mosque_reader(roster, read_public)
+    from first_reads import receive
+    initial = receive(now, os.environ)
     page_coverage = review(now, read_page)
 
     prior_report = previous[-1].get('discovery') if previous else None
@@ -557,9 +565,9 @@ def publish_catalog():
     from morning_roles import proven_roles
     baseline = previous[-1] if previous else {}
     earlier = proven_roles(baseline, baseline.pop('_deployment_status', {}), sources, now, os.environ)
-    pending = [s for s in sources if s['id'] not in earlier]
+    pending = [s for s in sources if s['id'] not in earlier and s['id'] not in initial]
     reader = collect_direct(pending, now, approved_fetch, recovery_cutoff)
-    catalog = build_catalog(sources, reader, previous, now, earlier=earlier)
+    catalog = build_catalog(sources, reader, previous, now, earlier=earlier, initial=initial)
     if earlier:
         print(f'Same-morning verified roles: {len(earlier)}. Current checks: {len(pending)}.')
     from cloud_discovery import REPORT

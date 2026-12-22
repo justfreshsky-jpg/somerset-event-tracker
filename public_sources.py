@@ -68,11 +68,15 @@ _recovery_deadline = ContextVar('recovery_deadline', default=None)
 
 
 _stops = None
+_single_attempt = False
+_first_timeouts = set()
 
 
 @contextmanager
-def publication_access():
-    global _stops
+def publication_access(*, single_attempt=False):
+    global _stops, _single_attempt
+    _single_attempt = single_attempt
+    _first_timeouts.clear()
     _robots.clear()
     _stops = {}
     try:
@@ -80,6 +84,26 @@ def publication_access():
     finally:
         _robots.clear()
         _stops = None
+        _single_attempt = False
+        _first_timeouts.clear()
+
+
+def read_limits():
+    """Transfer only public access stops and already spent transport attempts."""
+    return {'stops': dict(_stops or {}), 'timeouts': sorted(_first_timeouts)}
+
+
+def apply_read_limits(limits):
+    if _stops is not None:
+        _stops.update(limits['stops'])
+        _first_timeouts.update(limits['timeouts'])
+
+
+def hold_origins(urls):
+    """An unavailable handoff may have contained an origin-wide denial."""
+    if _stops is not None:
+        for url in urls:
+            _stops['https://' + urlsplit(url).netloc] = (None, url)
 
 
 def guarded_get(url, get, **kwargs):
@@ -91,6 +115,8 @@ def guarded_get(url, get, **kwargs):
         stop = _stops.get(target)
         if stop:
             code, denied = stop
+            if code is None:
+                raise ValueError('First read access status unavailable')
             raise HTTPError(denied, code, 'Source access unavailable', {}, None)
     try:
         return get(url, **kwargs)
@@ -196,7 +222,9 @@ def _read(url, binary=False):
         except OSError as error:
             # Retry an idempotent read once; access, TLS identity and content
             # failures never qualify. Every attempt keeps the same safety limits.
-            if deadline is not None or attempt or not _temporary_transport(error):
+            if _single_attempt and _temporary_transport(error):
+                _first_timeouts.add(url)
+            if _single_attempt or url in _first_timeouts or deadline is not None or attempt or not _temporary_transport(error):
                 raise
             time.sleep(1)
 
