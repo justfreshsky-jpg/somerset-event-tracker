@@ -15,6 +15,11 @@ on:
   repository_dispatch:
     types: [freshsky-clock]
   workflow_dispatch:
+    inputs:
+      primary_directory_only:
+        description: Collect primary directory profiles only, without publishing
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -30,6 +35,8 @@ concurrency:
   queue: max
 jobs:
   directory-discover:
+    env:
+      PRIMARY_DIRECTORY_ONLY: ${{ inputs.primary_directory_only || false }}
     needs: due
     # One bounded directory pass on the existing clock; no additional timer.
     # Keep expansion independent so an unavailable directory cannot stop known events.
@@ -105,6 +112,8 @@ jobs:
             const {createBuild} = require('./tools/deploy-pages.cjs');
             await createBuild({github, core, context, attempt: process.env.GITHUB_RUN_ATTEMPT});
   due:
+    env:
+      PRIMARY_DIRECTORY_ONLY: ${{ inputs.primary_directory_only || false }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:

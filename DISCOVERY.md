@@ -313,3 +313,16 @@ cards supply events. The known registration-only format stays outside this
 adapter. Allow one bounded late pass for transient reads under the existing
 access policy. Failed checks retain their original dates. Diagnostics are
 limited to fixed error categories.
+
+### Directory availability
+
+Prayers Connect supplies the primary inventory. If the optional East Coast Muslim
+policy or index cannot be read, leave that provider alone for this pass. Continue
+with primary profiles and approved independent website lookups. Omit secondary
+place and social evidence. Report 1/2 directory inputs and preserve the separate
+profile counts. No intake establishes an approval.
+
+An authorized manual workflow dispatch with primary_directory_only set to true
+skips the optional provider entirely and collects primary profiles. It leaves
+event discovery, publication, scheduled proof and timers alone. The output is
+manual. Check its digest, coverage and downstream review separately.

@@ -99,6 +99,10 @@ def push_ready(env, now):
 
 def main():
     env = dict(os.environ)
+    if env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and env.get('PRIMARY_DIRECTORY_ONLY') == 'true':
+        with open(env['GITHUB_OUTPUT'], 'a') as output:
+            output.write('refresh=false\ndiscovery=false\ndirectory=true\nautomatic=false\n')
+        return
     refresh = push_ready(env, datetime.now(timezone.utc))
     schedule, workspace, approval_floor = prepare(env, datetime.now(timezone.utc))
     env['SCHEDULE_EXPRESSION'] = schedule
