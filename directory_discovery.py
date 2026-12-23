@@ -23,6 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -262,10 +263,14 @@ def east_coast_index(raw, now, social=None, *, read_accounts=True):
         if info.file_size > MAX_BYTES or info.compress_size == 0 or info.file_size / info.compress_size > 100:
             raise ValueError('Invalid directory archive')
         data = json.loads(archive.read(info))
-    if data.get('type') != 'FeatureCollection' or not 0 < len(data.get('features', [])) <= MAX_ROWS:
+    if (not isinstance(data, dict) or data.get('type') != 'FeatureCollection'
+            or not isinstance(data.get('features'), list) or not 0 < len(data['features']) <= MAX_ROWS):
         raise ValueError('Unexpected directory download')
     rows = []
     for feature in data['features']:
+        if (not isinstance(feature, dict) or not isinstance(feature.get('properties'), dict)
+                or not isinstance(feature['properties'].get('url'), str)):
+            raise ValueError('Invalid directory feature')
         value = feature['properties']
         url = d.canonical_url(value['url'])
         if urlsplit(url).hostname != 'eastcoastmuslim.com' or state_code(value.get('state')) == '':
@@ -409,7 +414,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
         try:
             raw = directory_input(source, 'index', deadline, lambda: fetch(source['url']))
             rows = parser(raw, now, east_accounts, read_accounts=bool(social_readers)) if parser is east_coast_index else parser(raw, now)
-        except (ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile) as error:
+        except (ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile, RuntimeError, EOFError, zlib.error) as error:
             if parser is east_coast_index:
                 east_accounts.clear()
                 break

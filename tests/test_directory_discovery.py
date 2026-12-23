@@ -63,6 +63,18 @@ def identity(event='schedule'):
 
 
 class DirectoryTests(unittest.TestCase):
+    def test_malformed_optional_archive_preserves_primary(self):
+        for raw in (b'[]',b'null',b'{"type":"FeatureCollection","features":[{"properties":null}]}'):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data,'w') as archive_file:
+                archive_file.writestr('masjids.geojson',raw)
+            pages = {q.SITEMAP:sitemap([URL]),q.DOWNLOAD:data.getvalue(),URL:html()}
+            result = q.collect(0,NOW,pages.__getitem__)
+            env, run = identity()
+            current,_ = q.manifest({},result,run,env,NOW)
+            self.assertEqual(current['scheduled']['2026-12-03']['coverage'],dict(required=2,successful=1))
+            self.assertEqual(len(current['batch']['candidates']),1)
+
     def test_denied_supplement_never_stops_primary_or_retries_the_denial(self):
         from urllib.error import HTTPError
         denied = 'https://eastcoastmuslim.com/robots.txt'
