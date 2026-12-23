@@ -175,6 +175,15 @@ share a rotating 384-link daily reserve after the primary pass. Hard limits
 on total candidates, batch bytes and the publication job still apply. Up to
 24 host groups can run in parallel. Read one page per group at a time.
 
+A successful calendar read can be supplemented by its site's advertised
+news feed. Rotate eligible links from complete published calendar responses,
+feeds and declared sitemap details through the same reserve. A removed
+calendar can still be replaced only by a calendar index from a sitemap.
+These links are leads only. Publication requires a fresh official read.
+On mixed pages a separate visible article needs its own explicit date and
+matching street address. Overlap with structured titles or dates, uncertain
+status or competing announcements holds the extra entry.
+
 The national discovery reader can look 90 days ahead, including today.
 Existing expiry limits, cancellations and access checks still apply. It
 can resolve a unique local calendar venue reference and fill in a missing
