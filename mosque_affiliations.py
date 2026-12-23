@@ -43,6 +43,13 @@ def organizer_profile(event, now=None):
         return None
     source_id = event.get('source_id')
     host = (urlsplit(event.get('source_url', '')).hostname or '').removeprefix('www.')
+    if source_id == 'daily-discovery':
+        from public_programs import profile as chapter
+        reviewed = chapter(event.get('source_url'))
+        if (reviewed and approved(reviewed,now) and event.get('kind','local')=='local'
+                and all(event.get(field,reviewed['identity_url'])==reviewed['identity_url']
+                        for field in ('url','evidence_url','identity_url'))):
+            return reviewed
     for profile in ORGANIZERS:
         if not approved(profile, now):
             continue

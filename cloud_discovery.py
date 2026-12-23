@@ -171,6 +171,11 @@ def read(url, limit=None, *, verification=False):
                 raw = checked_body(response, limit)
                 if len(raw) > limit:
                     raise ValueError('Public response too large')
+                if urlsplit(url).path.lower().endswith('.png'):
+                    from flyer_image import document
+                    if response.headers.get_content_type() != 'image/png':
+                        raise OSError('Unreadable announcement page')
+                    return document(raw)
                 if raw.startswith(b'%PDF-') or urlsplit(url).path.lower().endswith('.pdf'):
                     from flyer_pdf import document
                     if not urlsplit(url).path.lower().endswith('.pdf') or response.headers.get_content_type() != 'application/pdf':
@@ -259,7 +264,7 @@ def _cached_page(url):
             target = checked_redirect(url, redirect.target)
             # A document must be the exact flyer linked by the current
             # organizer page. A redirect chain cannot assert that link.
-            if any(urlsplit(u).path.lower().endswith('.pdf') for u in (url, target)):
+            if any(urlsplit(u).path.lower().endswith(('.pdf','.png')) for u in (url, target)):
                 raise ValueError('Unexpected organizer redirect')
             url = target
     raise ValueError('Too many organizer redirects')
@@ -532,9 +537,16 @@ def named_organizer(event, profile):
 
 def event_objects(body, profile=None):
     from event_formats import events, independent_cards, normalize_location, text_events
-    result = events(body)
+    if profile and profile.get('_chapter'):
+        from public_programs import program_events
+        result = program_events(body,profile)
+        if not result:
+            return []
+    else:
+        result = events(body)
     if result:
-        result.extend(independent_cards(body, profile, result))
+        if not (profile and profile.get('_chapter')):
+            result.extend(independent_cards(body, profile, result))
     else:
         result = text_events(body, profile)
     # The same checks apply at collection and fresh verification. A mirrored
@@ -969,6 +981,22 @@ def linked_identity(profile, home, body, fetch):
     return organizer_named(profile, plain(readable_document(fetch(links[0]), links[0])))
 
 
+def recent_site(profile, url, body, now):
+    """Fresh private grant for this exact public site, never an event venue."""
+    if (not profile.get('_directory_profile') or url != profile.get('identity_url')
+            or url not in profile.get('source_urls',[]) or d.shared_host(profile['official_host'])
+            or not re.fullmatch('[a-f0-9]{64}',profile.get('evidence_revision',''))):
+        return False
+    try:
+        age = now - d.instant(profile['reviewed_at'])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return bool(timedelta(0)<=age<timedelta(days=7)
+                and re.search(r'\b(?:masjid|mosque|islamic cent(?:er|re))\b',body,re.I)
+                and re.search(r'\b(?:friday prayers?|prayer times|iqamah?)\b',body,re.I)
+                and not re.search(r'\b(?:for sale|permanently closed|no longer|relocated|parked domain)\b',body,re.I))
+
+
 def verify(item, now, fetch=read_page):
     item = normalize_candidate(item)
     # Previously cached leads may outlive a source policy change.
@@ -1007,7 +1035,7 @@ def verify(item, now, fetch=read_page):
         source_body = plain(identity)
         if item['source_url'] != item['identity_url']:
             source_body += ' ' + plain(readable_document(fetch(item['source_url']), item['source_url']))
-        if not organizer_named(profile, source_body):
+        if not organizer_named(profile, source_body) and not recent_site(profile,item['identity_url'],plain(identity),now):
             # The approved calendar may be an ICS feed with no visible name.
             home = profile.get('identity_url')
             if not home or not same_organizer_url(item['source_url'], home):
@@ -1016,7 +1044,7 @@ def verify(item, now, fetch=read_page):
             if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
                     or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
-    if urlsplit(post_url).path.lower().endswith('.pdf'):
+    if urlsplit(post_url).path.lower().endswith(('.pdf','.png')):
         from cloud_collect import event_links
         if owner or item['source_url'] != item['identity_url']:
             raise ValueError('Official website does not link to announcement')
@@ -1537,6 +1565,16 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         extra = list(supplemental_pages(now, observations))
         REPORT['supplemental_pages'] = len(extra)
         observations.extend(extra)
+    # Optional public leads never change the signed batch, the required-site
+    # count or the primary deferrals. Qualify every resulting row as usual.
+    optional = []
+    if (REPORT.get('native_coverage') and os.environ.get('GITHUB_TOKEN') and
+            os.environ.get('GITHUB_EVENT_NAME') in {'repository_dispatch','workflow_dispatch','schedule','push'}):
+        from public_programs import optional_leads
+        extra, stats = optional_leads(now,successful_seeds(observations),read_page)
+        seen = {item['url'] for item,_ in observations}
+        optional = [(item,now) for item in extra if item['url'] not in seen]
+        REPORT['public_search'] = stats
     remembered = state.calendars(now) if REPORT.get('native_coverage') else []
     if remembered:
         recheck = list(calendar_revisits(observations, remembered, now, deferrals.sources))
@@ -1566,6 +1604,12 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         clean.extend(candidates)
         invalid += rejected
         initial_unavailable.update(unavailable)
+    if optional:
+        checked = site_map(optional,lambda pair:site_key(pair[0]),lambda pair:expand_observation(pair,now))
+        for candidates,_,_ in checked:
+            clean.extend(candidates)
+        REPORT['public_search'].update(pages=len(optional),candidates=sum(len(r[0]) for r in checked),
+                                       unavailable=sum(bool(r[2]) for r in checked))
     social_rows, social_counts = social_scan.collect(now, read_social, event_records, skipped=SKIPPED_MOSQUE_SOURCES)
     for row in social_rows:
         try:

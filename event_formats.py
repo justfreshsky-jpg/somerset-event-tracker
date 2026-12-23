@@ -289,6 +289,19 @@ def text_events(body, profile):
     on_site = all(' ' + norm(v) + ' ' in identity for v in address)
     # Site-wide navigation and legal/footer dates do not describe a program.
     clean = re.sub(r'<(nav|footer|aside)\b[^>]*>.*?</\1>', '', clean, flags=re.S | re.I)
+    if 'blockquote' in clean.lower() and not re.search(
+            r'\b(?:cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b',text(clean),re.I):
+        # Only text the organizer has actually embedded. No script, frame,
+        # platform request or social account identity inference.
+        for attrs,caption in re.findall(r'<blockquote\b([^>]{1,1500})>\s*<p>([^<>]{10,500})</p>\s*</blockquote>',clean,re.I)[:16]:
+            if (not re.search(r'(?:data-instgrm-permalink="https://www\.instagram\.com/p/[\w-]+/?"|'
+                              r'data-href="https://www\.facebook\.com/[\w.-]+/posts/\d+/?"(?:\s|$))',attrs,re.I)
+                    or re.search(r'hidden|display\s*:\s*none|inert',attrs,re.I)):
+                continue
+            fields = [v.strip() for v in html.unescape(caption).split('|')]
+            if len(fields)==3 and announcement_day(fields[1]) and fields[2][:1].isdigit():
+                title, day, venue = map(html.escape,fields)
+                clean += f'<article><h3>{title}</h3><p>{day}</p><p>Location: {venue}</p></article>'
     if '<img' in clean.lower() and not re.search(
             r'\b(?:cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b', text(clean), re.I):
         flyers = FlyerText()

@@ -65,7 +65,7 @@ jobs:
     needs: due
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.due.outputs.refresh == 'true' || needs.due.outputs.discovery == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 185
     permissions:
       contents: write
       actions: read
@@ -138,6 +138,9 @@ jobs:
           python3 -m pip install --disable-pip-version-check --no-deps
           --only-binary=:all: --require-hashes -r flyer-requirements.txt
           --target "$RUNNER_TEMP/flyer-reader"
+      - name: Validate pinned offline PNG reader
+        if: github.event_name == 'pull_request'
+        run: sh tools/prepare-ocr.sh
       - run: python3 -m unittest discover -s tests -v
         env:
           EVENT_PDF_LIB: ${{ github.event_name == 'pull_request' && format('{0}/flyer-reader', runner.temp) || '' }}
@@ -183,6 +186,11 @@ jobs:
       - name: Collect verified public event facts
         timeout-minutes: 15
         run: |
+          if timeout 20s env -u GITHUB_TOKEN sh tools/prepare-ocr.sh; then
+            export EVENT_OCRAD="$RUNNER_TEMP/ocr/usr/bin/ocrad"
+          else
+            echo "::warning::Optional local PNG reader unavailable."
+          fi
           timeout 20s env -u GITHUB_TOKEN python3 -m pip install --disable-pip-version-check --no-deps --retries 1 --timeout 5 --only-binary=:all: --require-hashes -r flyer-requirements.txt --target "$EVENT_PDF_LIB" || echo "::warning::Optional text flyer reader unavailable."
           python3 refresh.py
         env:

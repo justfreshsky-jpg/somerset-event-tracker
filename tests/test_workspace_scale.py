@@ -80,7 +80,7 @@ class WorkspaceScaleTests(unittest.TestCase):
     def test_late_discovery_preserves_publication_window(self):
         env={'SCHEDULE_EXPRESSION':'0 05 * * *'}
         self.assertEqual(collector.runtime_budget(datetime(2027,3,14,7,0,tzinfo=timezone.utc),env),1185)
-        self.assertEqual(collector.runtime_budget(datetime(2026,12,4,7,0,tzinfo=timezone.utc),env),3600)
+        self.assertEqual(collector.runtime_budget(datetime(2026,12,4,7,0,tzinfo=timezone.utc),env),4785)
         self.assertEqual(collector.runtime_budget(datetime(2026,12,4,8,25,tzinfo=timezone.utc),env),0)
 
     def test_conditional_recovery_can_replace_partial_original_but_not_healthy_or_manual(self):
