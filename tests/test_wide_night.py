@@ -8,6 +8,12 @@ from test_overnight_programs import HEADER
 import mosque_affiliations as ma
 
 
+def hidden(body):
+    return ['<!--'+body+'-->', '<template>'+body+'</template>'] + [
+        '<div '+attrs+'>'+body+'</div>' for attrs in (
+            'hidden', 'inert', 'aria-hidden="true"', 'style="display:none"', 'style="visibility: hidden"')]
+
+
 class WideNight(unittest.TestCase):
     def test_clock(self):
         for day, hour, minutes in [(14,5,139),(15,4,180)]:
@@ -73,7 +79,7 @@ class WideNight(unittest.TestCase):
             candidates=cd.structured_candidates(dict(source_url=HOME,url=path),fetch)
             self.assertEqual(len(candidates),1)
             self.assertEqual(cd.verify(candidates[0],NOW,fetch)[0]['url'],path)
-            for bad in [HEADER+' Example Center',page+' Cancelled']:
+            for bad in [HEADER+' Example Center',page+' Cancelled', page+' Members only', *[HEADER+' Example Center '+v for v in hidden(page)]]:
                 with self.assertRaises(ValueError):
                     cd.verify(candidates[0],NOW,lambda u:bad if u==HOME else card(lines))
         for invalid in [lines+['Postponed'],['contact@example.org',*lines[1:]]]:
@@ -85,6 +91,8 @@ class WideNight(unittest.TestCase):
                       'class="fb-post" data-href="https://www.facebook.com/example/posts/124"']:
             page='<blockquote '+attrs+'><p>'+caption+'</p></blockquote>'
             self.assertEqual([e['name'] for e in cd.event_objects(page, PROFILE)],['Family Night'])
+            for fragment in hidden(page):
+                self.assertEqual(cd.event_objects(fragment, PROFILE), [])
             for bad in ['12 Main','Family Night','2026','https://www.']:
                 self.assertEqual(cd.event_objects(page.replace(bad,'unconfirmed'),PROFILE),[])
             self.assertEqual(cd.event_objects('Cancelled '+page,PROFILE),[])
@@ -103,6 +111,8 @@ class WideNight(unittest.TestCase):
                 return [e for item in rows for e in cd.verify(item,now,lambda u:body)]
             events=read(doc)
             self.assertEqual([(r['title'],r['start'],r['url']) for r in events],[('Family Workshop','2026-12-05',url)])
+            for fragment in hidden(doc):
+                self.assertFalse(read(HEADER+fragment))
             for bad in ['NJ 08817','Dec 5','data-city-slug','Single-day seminar','ev-addr']:
                 self.assertFalse(read(doc.replace(bad,'unknown')))
             self.assertIsNone(cd.reviewed_identity(dict(source_url=url+'/other'),now))

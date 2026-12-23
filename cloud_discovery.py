@@ -1050,8 +1050,12 @@ def verify(item, now, fetch=read_page):
             raise ValueError('Official website does not link to announcement')
         # Check the current parent even on retries. A static flyer can remain
         # online after its organizer cancels, postpones or withdraws the link.
+        from event_formats import restricted, visible_markup, text
+        parent = visible_markup(identity)
+        if restricted(text(parent)):
+            raise ValueError('Restricted audience on flyer page')
         announcements = set()
-        event_links(identity, item['source_url'], optional=announcements)
+        event_links(parent, item['source_url'], optional=announcements)
         if d.canonical_url(post_url) not in announcements:
             raise ValueError('Official website does not link to announcement')
         if re.search(r'\b(cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b',

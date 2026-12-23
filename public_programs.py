@@ -59,10 +59,12 @@ def search_leads(raw, seeds):
 
 def program_events(body, organizer):
     """Join one visible US chapter card to one dated course link on the same page."""
-    from event_formats import text, restricted
+    from event_formats import text, restricted, visible_markup
     if not organizer or not organizer.get('_chapter') or 'AlMaghrib' not in body:
         return []
-    clean = re.sub(r'<!--.*?-->|<(script|style|template|noscript)\b[^>]*>.*?</\1>', '', body, flags=re.S|re.I)
+    clean = visible_markup(body)
+    if 'AlMaghrib' not in clean:
+        return []
     schedule = {}
     for tag in re.findall(r'<a\b[^>]{1,1800}>',clean,re.I):
         attrs = dict(re.findall(r' ([a-z-]+)="([^"]*)"',tag))
