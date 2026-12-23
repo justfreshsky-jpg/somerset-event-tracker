@@ -531,9 +531,12 @@ def named_organizer(event, profile):
 
 
 def event_objects(body, profile=None):
-    from event_formats import events, normalize_location, text_events
+    from event_formats import events, independent_cards, normalize_location, text_events
     result = events(body)
-    if not result: result = text_events(body, profile)
+    if result:
+        result.extend(independent_cards(body, profile, result))
+    else:
+        result = text_events(body, profile)
     # The same checks apply at collection and fresh verification. A mirrored
     # social announcement stays attributed to the approved website.
     from event_formats import restricted

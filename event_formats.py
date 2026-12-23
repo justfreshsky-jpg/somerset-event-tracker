@@ -331,6 +331,105 @@ def text_events(body, profile):
     return result
 
 
+class SeparateArticles(HTMLParser):
+    """Collect only simple, visible, self-contained sibling announcements."""
+    VOID = set('area base br col embed hr img input link meta param source track wbr'.split())
+    IGNORE = set('script style noscript template aside nav footer blockquote iframe head svg'.split())
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.cards = []
+        self.card = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        blocked = (tag in self.IGNORE or 'hidden' in attrs or 'inert' in attrs
+                   or 'itemscope' in attrs or 'itemprop' in attrs
+                   or (attrs.get('aria-hidden') or '').lower() == 'true'
+                   or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', attrs.get('style') or '', re.I))
+        parent_blocked = self.stack and self.stack[-1][1]
+        if tag == 'article':
+            blocked = blocked or parent_blocked or self.card is not None
+            self.card = None if blocked or len(self.cards) >= 40 else []
+        elif self.card is not None:
+            if blocked or tag in ('img','section','li','form'):
+                self.card = None
+            else:
+                self.card.append('<'+tag+'>')
+        if tag not in self.VOID:
+            self.stack.append((tag, bool(blocked or parent_blocked)))
+
+    def handle_data(self, data):
+        if self.card is not None:
+            self.card.append(html.escape(data))
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack[-1][0] != tag:
+            self.card = None
+            return
+        self.stack.pop()
+        if self.card is not None:
+            if tag == 'article':
+                self.cards.append(''.join(self.card))
+                self.card = None
+            else:
+                self.card.append('</'+tag+'>')
+
+
+def independent_cards(body, profile, structured):
+    """A calendar's structured entries must never be reinterpreted as new events."""
+    if not profile or not profile.get('_directory_profile') or '<article' not in body.lower():
+        return []
+    if not all(isinstance(profile.get(field), str) and profile[field] for field in ('address','city','state')):
+        return []
+    if 'BEGIN:VCALENDAR' in body[:1000] or re.search(
+            r'\b(?:cancelled|canceled|postponed|rescheduled|relocated|moved|tentative)\b', text(body), re.I):
+        return []
+    def local_day(value):
+        stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        if stamp.tzinfo:
+            offset = stamp.utcoffset()
+            stamp = stamp.astimezone(ZoneInfo(profile['tz']))
+            if offset and offset != stamp.utcoffset():
+                raise ValueError('Structured event timezone conflicts')
+        elif len(value) != 10:
+            raise ValueError('Missing calendar timezone')
+        return stamp.date()
+
+    names, spans = [], []
+    def key(name):
+        return re.sub(r'[\W_]+', '', name.casefold())
+    for event in structured:
+        if (not isinstance(event.get('name'), str) or not key(event['name'])
+                or str(event.get('eventStatus','EventScheduled')).split('/')[-1] != 'EventScheduled'):
+            return []
+        try:
+            start = local_day(event['startDate'])
+            end = local_day(event.get('endDate',event['startDate']))
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+            return []
+        if end < start:
+            return []
+        spans.append((start.isoformat(),end.isoformat()))
+        names.append(key(event['name']))
+    parser = SeparateArticles()
+    parser.feed(body)
+    candidates = []
+    for card in parser.cards:
+        headings = list(re.finditer(r'<h[1-6]>', card))
+        if (len(headings) != 1 or text(card[:headings[0].start()]) or restricted(text(card))
+                or not re.search(r'\b(?:venue|location|address)\s*:',text(card),re.I)):
+            continue
+        for event in text_events(card, profile):
+            name = key(event['name'])
+            if (any(name in other or other in name for other in names)
+                    or any(lo <= event['startDate'] <= hi for lo,hi in spans)):
+                continue
+            candidates.append(event)
+    return [e for e in candidates if sum(key(other['name']) == key(e['name']) for other in candidates) == 1]
+
+
 def announcement_day(section):
     """Require one complete, visible date with an unambiguous year."""
     months = (r'January|February|March|April|May|June|July|August|September|October|November|December|'

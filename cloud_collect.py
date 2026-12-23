@@ -307,8 +307,8 @@ def event_links(body, source, *, feeds=None, optional=None):
     return sorted(result, key=result.get)[:40]
 
 
-def calendar_sitemap_links(body, source):
-    """Only calendar indexes in one organizer-published sitemap, never nested crawls."""
+def calendar_sitemap_links(body, source, *, details=False):
+    """Keep removal recovery index-only. Optional scans can also use event details."""
     import xml.etree.ElementTree as ET
     if re.search(r'<!DOCTYPE|<!ENTITY', body, re.I): raise ValueError('Unreadable source')
     try: root = ET.fromstring(body)
@@ -320,9 +320,31 @@ def calendar_sitemap_links(body, source):
         if not loc: continue
         try: url = d.canonical_url(loc)
         except ValueError: continue
-        if urlsplit(url).hostname == urlsplit(source).hostname and re.fullmatch(r'/(?:upcoming-events|all-events|events-calendar|calendar|events)/?',urlsplit(url).path) and not urlsplit(url).query:
+        if urlsplit(url).hostname != urlsplit(source).hostname or urlsplit(url).query:
+            continue
+        if re.fullmatch(r'/(?:upcoming-events|all-events|events-calendar|calendar|events)/?', urlsplit(url).path):
             urls.append(url)
-    return sorted(set(urls),key=lambda u:('upcoming-events' not in u,len(u)))
+        elif details and detail_link(url) and public_post(url):
+            urls.append(url)
+    return sorted(set(urls),key=lambda u:(detail_link(u), 'upcoming-events' not in u, len(u), u))
+
+
+def public_post(url, *, feed=False):
+    """Keep action paths, private endpoints and documents out of feed expansion."""
+    parts = urlsplit(url)
+    if parts.query and not (feed and parts.query in {'feed=rss2','feed=rss','feed=atom'}):
+        return False
+    return (re.fullmatch(r'/[\w./-]{0,360}', parts.path, re.ASCII)
+            and not re.search(r'/(?:\.{1,2}|login|logout|wp-admin|wp-login\.php|delete|unsubscribe|account|'
+                              r'sign-in|sign-out|private|admin|members-only)(?:/|$)', parts.path, re.I)
+            and not re.search(r'\.(?:png|pdf|jpe?g|zip|ics|gif|svg|mp4|webp)$', parts.path, re.I)
+            and (feed or not parts.path.lower().endswith('.xml')))
+
+
+def program_post(url):
+    return bool(re.search(r'(?<![a-z])(?:events?|programs?|lectures?|workshops?|announcements?|conferences?|'
+                          r'festivals?|iftar|halaqah?|retreats?|bazaar|fundraisers?|camps?)(?![a-z])',
+                          urlsplit(url).path, re.I))
 
 
 def announcement_urls(parser, source, get, sitemaps):
@@ -332,6 +354,8 @@ def announcement_urls(parser, source, get, sitemaps):
         try:
             url = d.canonical_url(urljoin(source, href))
             if urlsplit(url).hostname != urlsplit(source).hostname or not same_organizer_url(source, url):
+                continue
+            if not public_post(url, feed=True):
                 continue
             body, actual = get(url)
             if re.search(r'<!DOCTYPE|<!ENTITY',body,re.I):
@@ -353,19 +377,17 @@ def announcement_urls(parser, source, get, sitemaps):
                         page = d.canonical_url(urljoin(actual,path))
                     except ValueError:
                         continue
-                    if (urlsplit(page).hostname == urlsplit(source).hostname and not urlsplit(page).query
-                            and page != source and same_organizer_url(source,page)
-                            and not re.search(r'\.(?:png|pdf|jpe?g|zip|xml|ics)$',urlsplit(page).path,re.I)):
+                    if (urlsplit(page).hostname == urlsplit(source).hostname and public_post(page)
+                            and page not in (source, url, actual) and same_organizer_url(source, page)):
                         links.append(page)
-            return sorted(dict.fromkeys(links),key=lambda page: not re.search(
-                r'event|program|lecture|workshop|conference|announcement|festival',urlsplit(page).path,re.I))[:2]
+            return sorted(dict.fromkeys(links), key=lambda page: not program_post(page))[:40]
         except (ValueError, OSError, ET.ParseError, http.client.HTTPException):
             return []
     if sitemaps:
         try:
             body, _ = get(sitemaps[0])
-            return [url for url in calendar_sitemap_links(body,source)
-                    if url != source and same_organizer_url(source,url)][:2]
+            return [url for url in calendar_sitemap_links(body,source, details=True)
+                    if url != source and same_organizer_url(source,url)][:40]
         except (ValueError, OSError, http.client.HTTPException):
             return []
     return []
@@ -436,6 +458,13 @@ def report_limits(output, gaps):
         if match and match[1].decode() in unresolved and int(match[2]) == int(match[3]) + 1:
             print(line.decode('ascii'))
             unresolved.remove(match[1].decode())
+
+
+def rotate_details(rows):
+    if not rows:
+        return []
+    start = datetime.now(EASTERN).date().toordinal() % len(rows)
+    return (rows[start:] + rows[:start])[:EXTRA_PER_SITE]
 
 
 def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
@@ -592,15 +621,18 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                 raise
             link_budget -= 1
         else:
-            return [{'source_url': actual, 'url': u} for u in [actual] + urls[:2]]
+            rows = [{'source_url': actual, 'url': u} for u in urls if u != actual]
+            if defer is not None and len(rows) > 2:
+                defer(lambda: rotate_details([r for r in rows[2:] if public_post(r['url'])]))
+            return [{'source_url': actual, 'url': actual}] + rows[:2]
     # Structured events on the seed count as a URL lead; only the publisher verifies facts.
     candidates = [actual]
     final = actual
+    failed = set()
     if links:
         def priority(u):
             return 0 if calendar_index(u) and not calendar_feed(u) else 1 if calendar_feed(u) else 2
         alternatives = sorted((u for u in links if d.canonical_url(u) != d.canonical_url(actual)), key=priority)
-        failed = set()
         # Try up to four already published official links. Old menu entries can
         # be removed together; keep the same global deadline and access checks.
         # Denials, timeouts and policy failures never advance to another link.
@@ -657,17 +689,17 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                     alternatives.extend(u for u in calendar_sitemap_links(sitemap, actual) if d.canonical_url(u) not in failed and d.canonical_url(u) != d.canonical_url(actual))
                 if index + 1 >= min(link_budget, len(alternatives)): raise
         candidates = [u for u in candidates if d.canonical_url(u) not in failed]
-    if (not links and not apis and 'BEGIN:VCALENDAR' not in body[:1000]
-            and (parser.feeds or sitemap_urls)):
-        def optional():
-            if time.monotonic() + 15 >= deadline:
-                return []
-            return [{'source_url': actual, 'url': url}
-                    for url in announcement_urls(parser, actual, get, sitemap_urls)]
-        if defer is None:
-            candidates.extend(item['url'] for item in optional())
-        else:
-            defer(optional)
+    # A public news feed can coexist with a calendar. Read it only after
+    # mandatory scans, never as a fallback for a denied page.
+    standalone = not links and not apis
+    can_expand = ('BEGIN:VCALENDAR' not in body[:1000] and
+                  (parser.feeds or (standalone and sitemap_urls)))
+    def feed_links():
+        if not can_expand or time.monotonic() + 15 >= deadline:
+            return []
+        return announcement_urls(parser, actual, get, sitemap_urls if standalone else [])
+    if standalone and defer is None:
+        candidates.extend(feed_links()[:2])
     # Optional documents never displace an existing primary calendar read.
     optional_links = {u for u in optional_links if u in direct or not urlsplit(u).path.lower().endswith('.pdf')}
     optional_links.difference_update(candidates)
@@ -680,15 +712,25 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     urls.sort(key=lambda u: (0 if d.canonical_url(u) == d.canonical_url(actual) else
                              1 if u == final else 5 if u in optional_links else 2 if calendar_feed(u) else 3 if detail_link(u) else 4))
     rows = [{'source_url': actual, 'url': u} for u in urls if same_organizer_url(actual, u)]
-    if defer is not None and (links or optional_links):
-        # Optional detail links share the existing global budget.
-        extra = [item for item in rows[3:] if (detail_link(item['url']) or calendar_feed(item['url'])
-                 or calendar_index(item['url']) or item['url'] in optional_links)]
-        if extra:
-            # Rotate deeper details too, not just the hosts sharing the
-            # optional budget. No extra requests in the primary scan.
-            start = (datetime.now(EASTERN).date().toordinal()) % len(extra)
-            defer(lambda: (extra[start:] + extra[:start])[:EXTRA_PER_SITE])
+    if defer is not None and (can_expand or links or optional_links):
+        def additional():
+            # One callback per seed. Combine news and deeper pages before
+            # rotation so neither can displace the other permanently.
+            extra = [item for item in rows[3:] if (detail_link(item['url']) or calendar_feed(item['url'])
+                     or calendar_index(item['url']) or item['url'] in optional_links)]
+            seen = set(unique)
+            primary = []
+            for link in feed_links():
+                if link in seen or link in failed:
+                    continue
+                seen.add(link)
+                item = {'source_url': actual, 'url': link}
+                if standalone and len(primary) + len(rows) < 3:
+                    primary.append(item)
+                elif program_post(link) or detail_link(link):
+                    extra.append(item)
+            return primary + rotate_details(extra)
+        defer(additional)
     return rows[:3]
 
 
@@ -777,7 +819,9 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
     # Only use spare time for optional feeds after the full primary pass.
     def expand(pair):
         url, (rows, gap) = pair
-        if not gap and url in deferred:
+        # A recovery with all three slots already filled has no room for
+        # additional links. Avoid any optional requests in that case.
+        if not gap and url in deferred and (include_extra or len(rows) < 3):
             try:
                 extra = deferred[url]()
                 rows.extend(item for item in extra if item not in rows)
