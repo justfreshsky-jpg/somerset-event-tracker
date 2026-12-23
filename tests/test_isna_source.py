@@ -81,3 +81,13 @@ class IsnaTests(unittest.TestCase):
                 outage = build_catalog([source],fetch(''),[old,current],now+timedelta(hours=2))
                 self.assertEqual(outage['sources'][0]['status'],'error')
                 self.assertEqual(outage['events'],[])
+
+                unaffected = card.replace('education-forum','another-forum').replace('Education Forum','Other forum')
+                baseline = build_catalog([source],fetch(card+','+unaffected),[],now)
+                broken = unaffected.replace('Date: Jan 15, 2027','Date: TBD')
+                partial = build_catalog([source],fetch(broken+','+notice),[baseline],now+timedelta(hours=1))
+                self.assertEqual(partial['sources'][0]['status'],'error')
+                later = build_catalog([source],fetch(''),[baseline,partial],now+timedelta(hours=2))
+                for snapshot in (partial,later):
+                    self.assertEqual([(r['title'],r['checked']) for r in snapshot['events']],
+                                     [('Other forum',now.isoformat())])

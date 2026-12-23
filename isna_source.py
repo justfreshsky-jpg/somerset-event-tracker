@@ -63,9 +63,16 @@ def literal_cards(value):
     return cards
 
 
+class IncompleteDirectory(ValueError):
+    """Confirmed holds survive unrelated date or venue validation failures."""
+    def __init__(self, error, held):
+        super().__init__(str(error))
+        self.held_urls = frozenset(URL + '/' + path for path in held)
+
+
 def parse_isna(bundle, now):
     from event_formats import restricted
-    from public_sources import cancelled, event, plain
+    from public_sources import cancelled, plain
     match = re.search(r'UpcomingEventsList:\[(.*?)\]\},[A-Za-z_$]', bundle, re.S)
     if not match or bundle.count('UpcomingEventsList:[') != 1:
         raise ValueError('ISNA event directory changed')
@@ -77,11 +84,23 @@ def parse_isna(bundle, now):
         notice = plain(' '.join([title, *lines]))
         if cancelled(notice) or restricted(notice):
             held.add(path)
+    try:
+        return active_cards(cards, held, now)
+    except ValueError as error:
+        if held:
+            raise IncompleteDirectory(error, held) from error
+        raise
+
+
+def active_cards(cards, held, now):
+    from public_sources import event, plain
     rows = []
     zones = {'IN': 'America/Indiana/Indianapolis', 'CA': 'America/Los_Angeles', 'GA': 'America/New_York'}
     for path, title, lines in cards:
         if path in held:
             continue
+        if len(plain(title)) > 160:
+            raise ValueError('ISNA event fields are not literal facts')
         dates = [line for line in lines if line.startswith('Date:')]
         if len(dates) != 1:
             raise ValueError('ISNA full date missing')
