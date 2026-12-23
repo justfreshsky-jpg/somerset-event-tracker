@@ -117,7 +117,24 @@ def events(body):
             for key in ('@graph','itemListElement','item','subEvent','mainEntity','event','events'):
                 visit(value.get(key))
     for script in JSON_LD.findall(body):
-        try: visit(json.loads(script))
+        try:
+            root = json.loads(script)
+            # A Place is often defined once in the same JSON-LD graph. Never
+            # dereference a remote ID or pick between duplicate definitions.
+            graph = root.get('@graph') if isinstance(root, dict) else None
+            if isinstance(graph, list):
+                places = {}
+                for node in graph:
+                    key = node.get('@id') if isinstance(node, dict) else None
+                    if isinstance(key, str) and key.startswith('#') and len(key) > 1:
+                        places[key] = node if key not in places else None
+                for node in graph:
+                    loc = node.get('location') if isinstance(node, dict) else None
+                    if isinstance(loc, dict) and set(loc) == {'@id'} and isinstance(loc['@id'], str):
+                        place = places.get(loc['@id'])
+                        if place and place.get('@type') == 'Place':
+                            node['location'] = {k: place[k] for k in ('name','address','geo','@type') if k in place}
+            visit(root)
         except (ValueError, TypeError): continue
     parser = Microdata(); parser.feed(body); found.extend(parser.events)
     # Equivalent representations must not count as conflicting separate events.
@@ -184,6 +201,19 @@ def _at_venue(event, profile):
             if region:
                 address['addressRegion'] = region
             street = address_key(profile['address'].split(',')[0])
+            # An exact approved street and ZIP can complete missing city/state.
+            # Never replace an explicitly different locality, ZIP or country.
+            zipcode = re.search(r'\b(\d{5})\b', profile['address'].partition(',')[2])
+            postal = str(address.get('postalCode', '')).strip()
+            same_street = (street[:1].isdigit() and len(street) >= 5
+                           and address_key(str(address.get('streetAddress', ''))) == street)
+            if same_street and postal and zipcode:
+                if not re.fullmatch(zipcode[1] + r'(?:-\d{4})?', postal):
+                    return {**event, 'location': {}}
+                if (address.get('addressLocality', profile['city']) == profile['city']
+                        and address.get('addressRegion', profile['state']) == profile['state']):
+                    address.setdefault('addressLocality', profile['city'])
+                    region = address.setdefault('addressRegion', profile['state'])
             if ('addressCountry' not in address and street[:1].isdigit()
                     and address_key(str(address.get('streetAddress', ''))) == street
                     and address.get('addressLocality') == profile['city'] and region == profile['state']):
@@ -217,6 +247,24 @@ def _at_venue(event, profile):
     return {**event,'location':{**place,'address':{'streetAddress':street,'addressLocality':profile['city'],'addressRegion':profile['state'],'addressCountry':'US'}}}
 
 
+class FlyerText(HTMLParser):
+    """Read only accessible event captions. No image download or OCR."""
+    def __init__(self):
+        super().__init__()
+        self.cards = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != 'img' or len(self.cards) >= 32:
+            return
+        caption = dict(attrs).get('alt') or ''
+        if not 10 < len(caption) <= 500:
+            return
+        fields = [v.strip() for v in re.split(r'\s*[|•\n]\s*', caption)]
+        if len(fields) == 3 and announcement_day(fields[1]):
+            title, day, venue = map(html.escape, fields)
+            self.cards.append(f'<article><h3>{title}</h3><p>{day}</p><p>Location: {venue}</p></article>')
+
+
 def text_events(body, profile):
     """Explicit dated heading sections at the verified mosque, never footer dates."""
     if not profile or not profile.get('_directory_profile'): return []
@@ -225,25 +273,42 @@ def text_events(body, profile):
     street = profile['address'].split(',')[0]
     identity = ' ' + norm(text(clean)) + ' '
     address = (street, profile['city'], profile['state'])
-    if not street[:1].isdigit() or not all(' ' + norm(v) + ' ' in identity for v in address):
+    if not street[:1].isdigit():
         return []
+    on_site = all(' ' + norm(v) + ' ' in identity for v in address)
     # Site-wide navigation and legal/footer dates do not describe a program.
     clean = re.sub(r'<(nav|footer|aside)\b[^>]*>.*?</\1>', '', clean, flags=re.S | re.I)
+    if '<img' in clean.lower() and not re.search(
+            r'\b(?:cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b', text(clean), re.I):
+        flyers = FlyerText()
+        flyers.feed(clean)
+        clean += ''.join(flyers.cards)
     headings = list(re.finditer(r'<h([1-6])\b[^>]*>(.*?)</h\1>', clean, re.S | re.I))
     result = []
     for index, heading in enumerate(headings):
         title = text(heading[2])
+        if re.search(r'@|https?://|\d{3}[-. ()]*\d{3}', title, re.I):
+            continue
         if not 5 <= len(title) <= 160 or not re.search(
-                r'\b(program|conference|workshop|lecture|family night|iftar|fundraiser|festival|gathering|'
+                r'\b(programs?|conference|workshops?|lectures?|family night|iftar|fundraiser|festival|gathering|'
+                r'study circle|qur[’\x27]?an class|arabic class|food drive|community breakfast|youth retreat|'
                 r'halaqa[h]?|seminar|youth night|open house|community dinner|eid celebration)\b', title, re.I):
             continue
         end = headings[index + 1].start() if index + 1 < len(headings) else len(clean)
         section = text(re.split(r'</(?:article|section|li)\s*>', clean[heading.end():end], 1, flags=re.I)[0])
         if len(section) > 4000 or re.search(
                 r'\b(cancelled|canceled|postponed|rescheduled|moved|offsite|every|weekly|monthly|'
-                r'deadline|register by|save the date|online only)\b', title + ' ' + section, re.I):
+                r'deadline|register by|save the date|online|virtual|zoom|not at|formerly|relocated|tentative)\b', title + ' ' + section, re.I):
             continue
-        if not re.search(r'\b(?:(?:at|in) the (?:masjid|mosque)|the (?:masjid|mosque) will be holding)\b', section, re.I):
+        labels = re.findall(r'\b(?:location|venue|address)\s*:\s*', section, re.I)
+        if labels:
+            # Only a complete trailing address in this very card can stand
+            # alone. Navigation, site footers and neighboring dates cannot.
+            place = re.split(r'\b(?:location|venue|address)\s*:\s*', section, flags=re.I)[-1]
+            if len(labels) != 1 or not place[:1].isdigit() or not isinstance(
+                    _at_venue({'location': place}, profile)['location'], dict):
+                continue
+        elif not (on_site and re.search(r'\b(?:(?:at|in) the (?:masjid|mosque)|the (?:masjid|mosque) will be holding)\b', section, re.I)):
             continue
         day = announcement_day(title + ' ' + section)
         if not day:
@@ -258,10 +323,14 @@ def announcement_day(section):
     """Require one complete, visible date with an unambiguous year."""
     months = (r'January|February|March|April|May|June|July|August|September|October|November|December|'
               r'Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec')
-    starts = list(re.finditer(r'\b(' + months + r')\.?\s+(\d{1,2})\b', section, re.I))
+    starts = list(re.finditer(r'\b(' + months + r')\.?\s+(\d{1,2})(st|nd|rd|th)?\b', section, re.I))
     if len(starts) != 1 or re.search(r'\d{1,4}[-/]\d{1,2}[-/]\d{1,4}', section):
         return None
     start = starts[0]
+    number = int(start[2])
+    ordinal = 'th' if 11 <= number <= 13 else {1:'st', 2:'nd', 3:'rd'}.get(number % 10, 'th')
+    if start[3] and start[3].lower() != ordinal:
+        return None
     year = re.match(r',?\s+(20\d{2})\b(?!\s*(?:[-–—]|to\b)\s*\d)', section[start.end():], re.I)
     if not year:
         return None

@@ -131,7 +131,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 discovery.py --validate
+      - name: Prepare bounded text flyer reader
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        run: >-
+          python3 -m pip install --disable-pip-version-check --no-deps
+          --only-binary=:all: --require-hashes -r flyer-requirements.txt
+          --target "$RUNNER_TEMP/flyer-reader"
       - run: python3 -m unittest discover -s tests -v
+        env:
+          EVENT_PDF_LIB: ${{ github.event_name == 'pull_request' && format('{0}/flyer-reader', runner.temp) || '' }}
       - run: node --test tests/*.cjs
       - run: node --check site/app.js && node --check site/filters.js && node --check site/i18n.js && node --check site/location.js
   publish:
@@ -173,8 +182,11 @@ jobs:
           restore-keys: event-translations-v2-
       - name: Collect verified public event facts
         timeout-minutes: 15
-        run: python3 refresh.py
+        run: |
+          timeout 20s env -u GITHUB_TOKEN python3 -m pip install --disable-pip-version-check --no-deps --retries 1 --timeout 5 --only-binary=:all: --require-hashes -r flyer-requirements.txt --target "$EVENT_PDF_LIB" || echo "::warning::Optional text flyer reader unavailable."
+          python3 refresh.py
         env:
+          EVENT_PDF_LIB: ${{ runner.temp }}/flyer-reader
           FIRST_READS: ${{ needs.discover.outputs.first_reads }}
           SCHEDULE_EXPRESSION: ${{ needs.due.outputs.schedule }}
           GITHUB_TOKEN: ${{ github.token }}

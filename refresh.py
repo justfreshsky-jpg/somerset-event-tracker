@@ -508,7 +508,16 @@ def coverage(catalog, previous):
     if 'state_directory' in catalog:
         mosque_ids = {m['id'] for m in REGISTRY['mosques']}
         mosques = {e['organizer_id'] for e in catalog['events'] if e.get('organizer_id') in mosque_ids}
+        def dates(snapshot):
+            return {(program(e), e['start']) for e in snapshot['events'] if e['kind'] != 'jummah'}
+        zone = ZoneInfo('America/New_York')
+        today = stamp(catalog['generated_at']).astimezone(zone).date()
+        fresh = {e['organizer_id'] for e in catalog['events']
+                 if e['kind'] != 'jummah' and e.get('organizer_id') in mosque_ids
+                 and stamp(e['checked']).astimezone(zone).date() == today}
         catalog['coverage']['nationwide'] = {
+            'mosques_with_fresh_events': len(fresh),
+            'new_dated_events_since_previous_build': len(dates(catalog) - dates(newest)) if newest else None,
             'dated_listings': len(catalog['events']),
             'distinct_programs': len(programs),
             'new_programs_since_previous_build': catalog['coverage']['new_programs_since_previous_build'],

@@ -26,7 +26,8 @@ from workspace_clock import automatic, AUTOMATIC_EVENTS
 EASTERN = ZoneInfo('America/New_York')
 MAX_SEEDS, MAX_CANDIDATES, MAX_BYTES = 8000, 24000, 16_000_000
 # Extra detail pages share a small global budget after all primary leads.
-EXTRA_DETAILS = 256
+EXTRA_DETAILS = 384
+EXTRA_PER_SITE = 4
 BUDGET_SECONDS = 3600 if normalize_schedule(os.environ.get('SCHEDULE_EXPRESSION')) in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'} else 180
 MCMC_FEED = 'https://mcmcnj.org/wp-json/mcmc/v1/events'
 RECOVERY_SLOTS = {'5 8 * * *', '5 9 * * *'}
@@ -135,8 +136,28 @@ class Links(HTMLParser):
         self.calendar_apis = []
         self.calendars = set()
         self.feeds = []
+        self.embedded = set()
+        self.labels = set()
+        self.anchor = None
+
+    def handle_data(self, data):
+        if self.anchor and re.fullmatch(
+                r'(?:(?:our|all|upcoming|community|mosque|view all) )?'
+                r'(?:events?|programs?|calendar|event calendar|workshops?|classes|halaqas?)',
+                ' '.join(data.split()), re.I):
+            self.labels.add(self.anchor)
+
+    def handle_endtag(self, tag):
+        if tag == 'a':
+            self.anchor = None
+
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == 'a':
+            self.anchor = values.get('href')
+        if tag == 'iframe' and values.get('src'):
+            self.urls.append(values['src'])
+            self.embedded.add(values['src'])
         if (tag == 'link' and 'alternate' in (values.get('rel') or '').lower().split()
                 and (values.get('type') or '').lower().split(';')[0] in ('application/atom+xml','application/rss+xml')
                 and values.get('href')):
@@ -225,7 +246,7 @@ def detail_link(url):
                           urlsplit(url).path, re.I))
 
 
-def event_links(body, source, *, feeds=None):
+def event_links(body, source, *, feeds=None, optional=None):
     parser = Links()
     parser.feed(body)
     result = {}
@@ -238,7 +259,23 @@ def event_links(body, source, *, feeds=None):
                 linked = 'https:' + linked[len('http:'):]
             url = d.canonical_url(linked)
             parts = urlsplit(url)
-            if not same_organizer_url(source, url) or re.search(r'\.(?:pdf|png|jpe?g|gif|zip)$', parts.path, re.I):
+            if not same_organizer_url(source, url) or re.search(r'\.(?:png|jpe?g|gif|zip|webp|svg|mp4)$', parts.path, re.I):
+                continue
+            if re.search(r'/(?:login|logout|wp-admin|delete|unsubscribe|account|sign-in|sign-out)(?:/|$)', parts.path, re.I):
+                continue
+            pdf = parts.path.lower().endswith('.pdf')
+            if pdf and (parts.query or not re.search(
+                    r'(?<![a-z])(?:events?|programs?|workshop|lecture|flyer|halaqah?|iftar|seminar|festival)(?![a-z])',
+                    parts.path.rsplit('/', 1)[-1], re.I)):
+                continue
+            if pdf or (path in parser.embedded and path not in parser.calendars and not calendar_feed(url)):
+                if not pdf and not re.search(r'event|calendar|program|workshop|lecture|halaqah?', parts.path, re.I):
+                    continue
+                if optional is not None:
+                    if len(optional) < 40:
+                        optional.add(url)
+                else:
+                    result.setdefault(url, 4)
                 continue
             # An archived video title can contain "program" or "event".
             # Do not spend a required calendar read on the media player.
@@ -255,6 +292,12 @@ def event_links(body, source, *, feeds=None):
             elif re.search(r'event|calendar|program|announcement|conference|convention|'
                            r'/(?:workshops?|lectures?|classes|halaqas?)(?:[?]|/)', parts.path + '?' + parts.query, re.I):
                 result[url] = 3
+            elif path in parser.labels and not parts.query and re.fullmatch(r'/[a-zA-Z0-9_/-]{1,150}',parts.path):
+                if optional is not None:
+                    if len(optional) < 40:
+                        optional.add(url)
+                else:
+                    result.setdefault(url, 4)
         except ValueError:
             continue
     # Rank before truncation so a long menu cannot hide its own index.
@@ -393,7 +436,7 @@ def report_limits(output, gaps):
 
 
 def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
-    """Homepage plus up to four official links, robots on every redirect."""
+    """Review official leads with robots checks on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport, guarded_get
     rules = {}
@@ -525,7 +568,8 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     if not readable_page(body) and 'BEGIN:VCALENDAR' not in body[:1000]:
         raise ValueError('Unreadable source')
     feeds = set()
-    links = [u for u in event_links(body, actual, feeds=feeds) if same_organizer_url(actual, u)]
+    optional_links = set()
+    links = [u for u in event_links(body, actual, feeds=feeds, optional=optional_links) if same_organizer_url(actual, u)]
     # Some calendar plugins emit a blank iCalendar download despite a working
     # published API. Prefer that API only when there is no linked HTML index.
     parser = Links()
@@ -563,8 +607,9 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                     raise ValueError('Unreadable source')
                 # A calendar can itself be the approved seed. Keep its other
                 # announcements even when the first detail page has no links.
-                siblings = [u for u in alternatives if u != second and (detail_link(u) or calendar_feed(u))]
-                candidates = [final] + event_links(page, final) + siblings + candidates
+                siblings = [u for u in alternatives if u != second and
+                            (detail_link(u) or calendar_feed(u) or calendar_index(u))]
+                candidates = [final] + event_links(page, final, optional=optional_links) + siblings + candidates
                 break
             except PageTooLarge as error:
                 # Only a readable seed can nominate a fallback. Reserve one
@@ -617,22 +662,25 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
             candidates.extend(item['url'] for item in optional())
         else:
             defer(optional)
+    # Optional documents never displace an existing primary calendar read.
+    candidates.extend(sorted(optional_links, key=lambda u: (u.endswith('.pdf'), u)))
     # Canonical aliases must not consume multiple lead slots.
     unique = {}
     for u in candidates: unique.setdefault(d.canonical_url(u), u)
     urls = list(unique.values())
     # Reserve the reviewed seed and verified alternate before adding detail leads.
     urls.sort(key=lambda u: (0 if d.canonical_url(u) == d.canonical_url(actual) else
-                             1 if u == final else 2 if calendar_feed(u) else 3 if detail_link(u) else 4))
+                             1 if u == final else 5 if u in optional_links else 2 if calendar_feed(u) else 3 if detail_link(u) else 4))
     rows = [{'source_url': actual, 'url': u} for u in urls if same_organizer_url(actual, u)]
-    if defer is not None and links:
+    if defer is not None and (links or optional_links):
         # Optional detail links share the existing global budget.
-        extra = [item for item in rows[3:] if detail_link(item['url']) or calendar_feed(item['url'])]
+        extra = [item for item in rows[3:] if (detail_link(item['url']) or calendar_feed(item['url'])
+                 or calendar_index(item['url']) or item['url'] in optional_links)]
         if extra:
             # Rotate deeper details too, not just the hosts sharing the
             # optional budget. No extra requests in the primary scan.
-            start = (datetime.now(EASTERN).date().toordinal() * 2) % len(extra)
-            defer(lambda: (extra[start:] + extra[:start])[:2])
+            start = (datetime.now(EASTERN).date().toordinal()) % len(extra)
+            defer(lambda: (extra[start:] + extra[:start])[:EXTRA_PER_SITE])
     return rows[:3]
 
 
@@ -760,10 +808,10 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
     if include_extra and spare > 0 and scan_fn is scan:
         # Rotate optional leads daily so a full budget cannot permanently
         # favor the same hosts. The first three rounds stay unchanged.
-        groups = [rows[3:5] for rows, gap in results if not gap and len(rows) > 3]
+        groups = [rows[3:3 + EXTRA_PER_SITE] for rows, gap in results if not gap and len(rows) > 3]
         start = (datetime.now(EASTERN).date().toordinal() * spare) % max(len(groups), 1)
         groups = groups[start:] + groups[:start]
-        extra = [group[i] for i in range(2) for group in groups if len(group) > i]
+        extra = [group[i] for i in range(EXTRA_PER_SITE) for group in groups if len(group) > i]
         # Reserve for escaped JSON as well as the two URLs on a recovery row.
         batch = dict(version=2, events=[], candidates=candidates, gaps=gaps)
         size = len(json.dumps(batch, separators=(',', ':')).encode()) + 1
