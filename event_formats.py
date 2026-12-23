@@ -386,6 +386,14 @@ def independent_cards(body, profile, structured):
     if 'BEGIN:VCALENDAR' in body[:1000] or re.search(
             r'\b(?:cancelled|canceled|postponed|rescheduled|relocated|moved|tentative)\b', text(body), re.I):
         return []
+    def local_day(value):
+        stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        if stamp.tzinfo:
+            stamp = stamp.astimezone(ZoneInfo(profile['tz']))
+        elif len(value) != 10:
+            raise ValueError('Missing calendar timezone')
+        return stamp.date()
+
     names, spans = [], []
     def key(name):
         return re.sub(r'[\W_]+', '', name.casefold())
@@ -394,9 +402,9 @@ def independent_cards(body, profile, structured):
                 or str(event.get('eventStatus','EventScheduled')).split('/')[-1] != 'EventScheduled'):
             return []
         try:
-            start = datetime.fromisoformat(event['startDate'].replace('Z','+00:00')).date()
-            end = datetime.fromisoformat(event.get('endDate',event['startDate']).replace('Z','+00:00')).date()
-        except (KeyError, TypeError, ValueError, AttributeError):
+            start = local_day(event['startDate'])
+            end = local_day(event.get('endDate',event['startDate']))
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             return []
         if end < start:
             return []

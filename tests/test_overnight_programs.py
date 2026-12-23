@@ -119,6 +119,13 @@ class MorePrograms(unittest.TestCase):
             self.assertFalse(any(e['start']=='2026-12-08' for e in checked(body)))
         self.assertEqual(checked(listing()+card+'<div>All programs postponed</div>'),[])
 
+    def test_mixed_page_overlap_uses_the_same_local_day_as_publication(self):
+        card='<article><h2>Youth Workshop</h2><p>Dec 8, 2026</p><p>Venue: 12 Main Street, Edison, NJ 08817</p></article>'
+        for start in ('2026-12-09T01:00:00Z', '2026-12-09T11:30:00+09:00'):
+            entries=checked(listing(startDate=start)+card)
+            self.assertEqual([(e['title'],e['start']) for e in entries],[('Community Dinner','2026-12-08')])
+        self.assertEqual(len(checked(listing(startDate='2026-12-09T07:00:00Z')+card)),2)
+
     def test_independent_announcement_beside_structured_calendar(self):
         card='<article><h2>Youth Workshop</h2><p>Dec 8, 2026</p><p>Venue: 12 Main Street, Edison, NJ 08817</p></article>'
         self.assertEqual({r['title'] for r in checked(listing()+card)}, {'Community Dinner','Youth Workshop'})
