@@ -389,7 +389,10 @@ def independent_cards(body, profile, structured):
     def local_day(value):
         stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if stamp.tzinfo:
+            offset = stamp.utcoffset()
             stamp = stamp.astimezone(ZoneInfo(profile['tz']))
+            if offset and offset != stamp.utcoffset():
+                raise ValueError('Structured event timezone conflicts')
         elif len(value) != 10:
             raise ValueError('Missing calendar timezone')
         return stamp.date()
