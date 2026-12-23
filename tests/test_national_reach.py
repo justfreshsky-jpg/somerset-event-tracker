@@ -106,8 +106,13 @@ class Reach(unittest.TestCase):
                             'END:VEVENT','END:VCALENDAR'])
         self.assertEqual([e['url'] for e in checked(calendar)],[TICKET])
         self.assertFalse(checked(calendar.replace('Example Center','Other Center')))
-        self.assertFalse(cloud.event_objects(calendar.replace('SUMMARY:', 'CLASS:PRIVATE\nSUMMARY:')))
+        for flag in ('CLASS:PRIVATE','class:PRIVATE','cLaSs:confidential','CLASS:PUBLIC\nclass:PRIVATE'):
+            self.assertFalse(cloud.event_objects(calendar.replace('SUMMARY:', flag+'\nSUMMARY:'),PROFILE))
         with patch.object(cloud,'reviewed_identity',return_value=PROFILE):
             lead=cloud.structured_candidates(dict(source_url=HOME,url=PAGE),lambda u:listing())[0]
             with self.assertRaises(cloud.VerifiedCancellation):
                 cloud.verify(lead,NOW,lambda u:listing(eventStatus='https://schema.org/EventCancelled') if u==PAGE else PROFILE['name'])
+
+    def test_visible_restrictions_override_metadata(self):
+        for notice in ('Students only', 'Members-only', 'Private event', 'By invitation only'):
+            self.assertFalse(checked(listing() + '<p>'+notice+'</p>'))

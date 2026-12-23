@@ -67,6 +67,7 @@ def calendar_events(body):
             current = None
         elif current is not None and not alarm and ':' in line:
             key, value = line.split(':', 1); fields = key.split(';'); params = dict(f.split('=', 1) for f in fields[1:] if '=' in f)
+            fields[0] = fields[0].strip().upper()
             if fields[0] not in CALENDAR_FIELDS: continue
             if fields[0] in current: current['_duplicate'] = True
             current[fields[0]] = (value, params)
@@ -86,7 +87,7 @@ def calendar_events(body):
             first = stamp('DTSTART'); last = stamp('DTEND') if 'DTEND' in row else first
             if len(last) == 10 and 'DTEND' in row: last = (datetime.fromisoformat(last)-timedelta(days=1)).date().isoformat()
         except (ValueError, KeyError): continue
-        if scalar('CLASS').upper() not in ('','PUBLIC'): continue
+        if 'CLASS' in row and scalar('CLASS').upper() != 'PUBLIC': continue
         # Use the display name only, never publish or store organizer contacts.
         author = row.get('ORGANIZER', ('', {}))[1].get('CN','').strip('"')
         status = scalar('STATUS')

@@ -1060,6 +1060,9 @@ def verify(item, now, fetch=read_page):
                 or re.search(r'(?im)^METHOD:CANCEL\s*$', body)):
             raise ValueError('Conflicting structured event evidence')
         evidence = plain(re.sub(r'(?ms)^BEGIN:VEVENT\r?$.*?^END:VEVENT\r?$', '', body))
+    from event_formats import restricted
+    if restricted(evidence) or restricted(item['title']):
+        raise ValueError('Restricted announcement')
     # Visible cancellation wording must not be overridden by stale JSON-LD.
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
