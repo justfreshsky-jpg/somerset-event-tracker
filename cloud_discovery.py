@@ -170,6 +170,11 @@ def read(url, limit=None, *, verification=False):
                 raw = checked_body(response, limit)
                 if len(raw) > limit:
                     raise ValueError('Public response too large')
+                if raw.startswith(b'%PDF-') or urlsplit(url).path.lower().endswith('.pdf'):
+                    from flyer_pdf import document
+                    if not urlsplit(url).path.lower().endswith('.pdf') or response.headers.get_content_type() != 'application/pdf':
+                        raise OSError('Unreadable announcement page')
+                    return document(raw)
                 return decode_public(raw, response.headers)
         except OSError as error:
             if attempt or not _temporary_transport(error):
@@ -250,7 +255,12 @@ def _cached_page(url):
         try:
             return guarded_get(url, read)
         except OrganizerRedirect as redirect:
-            url = checked_redirect(url, redirect.target)
+            target = checked_redirect(url, redirect.target)
+            # A document must be the exact flyer linked by the current
+            # organizer page. A redirect chain cannot assert that link.
+            if any(urlsplit(u).path.lower().endswith('.pdf') for u in (url, target)):
+                raise ValueError('Unexpected organizer redirect')
+            url = target
     raise ValueError('Too many organizer redirects')
 
 
@@ -380,6 +390,16 @@ def recover_size_limits(batch, coverage, now):
     return recover_collection(previous, retry[:8], scan_fn=scan, budget=35)
 
 
+def source_counts(batch, coverage):
+    """The paired receipt alone cannot distinguish overdue identities from failed sites."""
+    total, passed = coverage['required'], coverage['successful']
+    failed = len(batch['gaps'])
+    expected = total // 2 if total % 2 == 0 else None
+    successful = (expected - failed if expected is not None and failed <= expected
+                  and total - passed == failed else None)
+    return dict(expected=expected, successful=successful, failed=failed)
+
+
 def native_intake(now, fetch=read, env=None):
     """Automatic publishers ignore manual batches; manual reads bind to this exact run."""
     from health_status import entry, instant, REPOSITORY
@@ -468,6 +488,7 @@ def native_intake(now, fetch=read, env=None):
     FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in batch['gaps'] if isinstance(gap, str))
     SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['native_coverage'] = coverage
+    REPORT['source_scans'] = source_counts(batch, coverage)
     REPORT['native_mosque_skips'] = len(skipped)
     return observations, started, gaps
 
@@ -921,6 +942,19 @@ def verify(item, now, fetch=read_page):
             if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
                     or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
+    if urlsplit(post_url).path.lower().endswith('.pdf'):
+        from cloud_collect import event_links
+        if owner or item['source_url'] != item['identity_url']:
+            raise ValueError('Official website does not link to announcement')
+        # Check the current parent even on retries. A static flyer can remain
+        # online after its organizer cancels, postpones or withdraws the link.
+        announcements = set()
+        event_links(identity, item['source_url'], optional=announcements)
+        if d.canonical_url(post_url) not in announcements:
+            raise ValueError('Official website does not link to announcement')
+        if re.search(r'\b(cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b',
+                     html.unescape(identity), re.I):
+            raise ValueError('Possible cancellation or reschedule needs review')
     item['organizer'] = profile['name']
     official_post = bool(social.parts(post_url)[0])
     if official_post:
@@ -1069,6 +1103,7 @@ class DailyDeferrals:
         self.day = now.astimezone(ZoneInfo('America/New_York')).date()
         self.lock = Lock()
         self.failed = set()
+        self.breakdown = Counter()
         self.issues = {}
         self.previous = set()
         self.profiles = {}
@@ -1111,6 +1146,17 @@ class DailyDeferrals:
         if error is None and not self.previous:
             return False
         pair = page_pair(item)
+        if error is not None:
+            from cloud_collect import source_gap
+            cause = source_gap(error, pair[0]).partition(':')[0]
+            if isinstance(error, HTTPError) and error.code == 429:
+                cause = 'rate_limited'
+            if str(error) == 'Unreadable announcement page':
+                cause = 'unreadable_source'
+            elif str(error) == 'Local flyer reader unavailable':
+                cause = 'reader_unavailable'
+            with self.lock:
+                self.breakdown[cause] += 1
         if error is not None and not website_outage(error):
             # Fixed categories only. Never emit an exception, path or URL.
             reason = 'transport_unclassified' if isinstance(error, OSError) else 'verification_error'
@@ -1141,6 +1187,7 @@ class DailyDeferrals:
         DEFERRED_PAGES.update(pairs)
         REPORT['deferred_page_keys'] = sorted(self.key(pair) for pair in pairs)
         REPORT['deferred_pages'] = len(pairs)
+        REPORT['read_failures_this_build'] = dict(sorted(self.breakdown.items()))
 
 
 def expand_observation(observation, now=None, social_scan=None, deferrals=None):
@@ -1308,6 +1355,51 @@ def calendar_resolved(url, prior, resolved, dates=None):
     return not index_failed and not (keys & deferred)
 
 
+def site_map(values, host, work):
+    """Serialize each site's reads and preserve input order across workers."""
+    groups = {}
+    result = []
+    for item in values:
+        groups.setdefault(host(item), []).append((len(result), item))
+        result.append(None)
+
+    def run(group):
+        for index, item in group:
+            result[index] = work(item)
+
+    with ThreadPoolExecutor(max_workers=24) as pool:
+        list(pool.map(run, sorted(groups.values(), key=len, reverse=True)))
+    return result
+
+
+def site_key(item):
+    try:
+        return (urlsplit(item['source_url']).hostname or '').removeprefix('www.')
+    except (TypeError, KeyError, ValueError, AttributeError):
+        return ''
+
+
+def calendar_revisits(observations, remembered, now, active_seeds):
+    """A hint never grants permission. Require an active approval and today's seed."""
+    from discovery_state import calendar_hint
+    current = active_seeds - SKIPPED_MOSQUE_SOURCES
+    seen = {item['url'] for item, _ in observations if 'url' in item}
+    visited = set()
+    for entry in sorted(remembered, key=lambda row: row[2], reverse=True):
+        try:
+            source, url, _ = calendar_hint(*entry)
+            item = dict(source_url=source, url=url)
+            if source not in current or url in seen or source in visited or not reviewed_identity(item, now):
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
+        yield item, now
+        visited.add(source)
+        seen.add(url)
+        if len(visited) >= 64:
+            break
+
+
 def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     import discovery_state as state
     from mosque_affiliations import evidence, organizer_profile
@@ -1349,12 +1441,17 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         extra = list(supplemental_pages(now, observations))
         REPORT['supplemental_pages'] = len(extra)
         observations.extend(extra)
-    with ThreadPoolExecutor(max_workers=24) as pool:
-        expanded = list(pool.map(lambda observation: expand_observation(observation, now, social_scan, deferrals), observations))
+    remembered = state.calendars(now) if REPORT.get('native_coverage') else []
+    if remembered:
+        recheck = list(calendar_revisits(observations, remembered, now, deferrals.sources))
+        observations.extend(recheck)
+        REPORT['calendar_revisits'] = len(recheck)
+    expanded = site_map(observations, lambda pair: site_key(pair[0]),
+                        lambda pair: expand_observation(pair, now, social_scan, deferrals))
     # Count readable pages separately from actual event leads and successful
     # verifications. These are aggregates, never organizer or reader data.
     pages = Counter()
-    # map preserves input order even when organizer responses complete out of order.
+    # Grouping by website keeps reports in the original observation order.
     for (item, _), (candidates, rejected, unavailable) in zip(observations, expanded):
         if set(item) == {'source_url', 'url'}:
             if unavailable:
@@ -1407,8 +1504,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
                 with deferrals.lock:
                     individual_outages.add(occurrence(item))
             return [], failure_reason(error)
-    with ThreadPoolExecutor(max_workers=24) as pool:
-        results = list(pool.map(check, (entry['candidate'] for entry in pending)))
+    results = site_map((entry['candidate'] for entry in pending), site_key, check)
     rows = [row for batch, _ in results for row in batch]
     CANCELLED_EVENTS.extend(entry['candidate'] for entry, (_, reason) in zip(pending, results)
                             if reason == 'verified_cancellation')
@@ -1448,7 +1544,18 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
             attempted.append(entry)
             outcomes.append(reason)
     remaining = state.record(attempted, outcomes, now) + deferred
-    state.save(remaining)
+    hints = {(s, u): stamp for s, u, stamp in remembered}
+    for row in rows:
+        try:
+            source, url, checked = state.calendar_hint(*page_pair(row), now.isoformat())
+            hints[source, url] = checked
+        except (ValueError, TypeError, KeyError):
+            continue
+    if hints:
+        state.save(remaining, calendars=sorted(((s, u, stamp) for (s, u), stamp in hints.items()),
+                                              key=lambda hint: hint[2], reverse=True))
+    else:
+        state.save(remaining)
     REPORT['deferred_candidates'] = len(deferred)
     reasons = Counter(reason for _, reason in results if reason != 'accepted')
     if pages['unavailable']:

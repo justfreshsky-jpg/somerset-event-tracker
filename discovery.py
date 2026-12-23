@@ -161,7 +161,7 @@ def eligible(item, now):
     if not verified <= now < expiry:
         return False
     today = now.astimezone(ZoneInfo(item['tz'])).date()
-    horizon = today + timedelta(days=365 if item['kind'] == 'national' else 59)
+    horizon = today + timedelta(days=365 if item['kind'] == 'national' else 89)
     return (item['status'] not in {'cancelled', 'postponed'}
             and iso_day(item['end']) >= today and iso_day(item['start']) <= horizon
             and ('validUntil' not in item or iso_day(item['validUntil']) >= today))

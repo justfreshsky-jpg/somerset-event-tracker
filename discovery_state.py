@@ -64,7 +64,7 @@ def load(path=STATE_PATH):
         if path.stat().st_size > MAX_BYTES:
             return []
         data = json.loads(path.read_text())
-        if (not isinstance(data, dict) or set(data) != {'version', 'pending'}
+        if (not isinstance(data, dict) or set(data) - {'version', 'pending', 'calendars'}
                 or data['version'] != 1 or not isinstance(data['pending'], list)
                 or len(data['pending']) > MAX_PENDING):
             return []
@@ -122,12 +122,49 @@ def record(entries, reasons, now):
             for item, reason in zip(entries, reasons) if reason in RETRY_REASONS]
 
 
-def save(entries, path=STATE_PATH):
+def calendar_hint(source, url, seen):
+    """Only public same-site calendar locations, never bodies or event claims."""
+    from cloud_collect import calendar_feed, calendar_index
+    from source_policy import same_organizer_url, skip_social
+    from urllib.parse import urlsplit
+    source, url = d.canonical_url(source), d.canonical_url(url)
+    if (source == url or not same_organizer_url(source, url) or skip_social(url)
+            or urlsplit(url).query not in ('', 'ical=1')
+            or not (calendar_feed(url) or calendar_index(url)
+                    or urlsplit(url).path.rstrip('/').rsplit('/', 1)[-1].lower() in {
+                        'community-calendar', 'community-events', 'masjid-calendar', 'calendar-of-events'})):
+        raise ValueError('Unsupported calendar link')
+    return source, url, d.instant(seen).isoformat()
+
+
+def calendars(now, path=STATE_PATH):
+    try:
+        path = Path(path)
+        if path.stat().st_size > MAX_BYTES:
+            return []
+        data = json.loads(path.read_text())
+        if not isinstance(data, dict) or data.get('version') != 1:
+            return []
+        hints = data.get('calendars', [])
+        if not isinstance(hints, list) or len(hints) > 2000:
+            return []
+        return [calendar_hint(*item) for item in hints
+                if isinstance(item, list) and len(item) == 3 and all(isinstance(s, str) for s in item)
+                and now - timedelta(days=7) < d.instant(item[2]) <= now]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def save(entries, path=STATE_PATH, *, calendars=()):
     # Validation here also prevents accidentally caching an exception or raw page.
     if len(entries) > MAX_PENDING:
         raise ValueError('Retry state capacity exceeded; no records dropped')
     payload = {'version': 1, 'pending': [entry(item) for item in entries]}
+    if calendars:
+        payload['calendars'] = [calendar_hint(*row) for row in calendars[:2000]]
     raw = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
+    if len(raw.encode()) > MAX_BYTES and payload.pop('calendars', None):
+        raw = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
     if len(raw.encode()) > MAX_BYTES:
         raise ValueError('Retry state exceeded size limit')
     path = Path(path)

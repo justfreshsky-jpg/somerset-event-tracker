@@ -110,7 +110,7 @@ class Announcements(unittest.TestCase):
             opener.return_value.open.side_effect = read
             result = collector.validate_result(collector.collect([HOME]))
         urls = [row['url'] for row in result['batch']['candidates']]
-        self.assertEqual(len(urls), 5)
+        self.assertEqual(len(urls), 7)
         self.assertIn(INDEX, urls)
         self.assertIn(HOME, urls)
         self.assertTrue(all(url.startswith(HOME) for url in urls))

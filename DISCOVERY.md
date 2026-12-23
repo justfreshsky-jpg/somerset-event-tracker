@@ -170,9 +170,27 @@ An attempted site can be unreadable. Keep individual failures in the receipt,
 retain existing expiry rules, and rebuild tomorrow's seed list from all current
 approvals. After the primary pass, an advertised RSS/Atom feed or a declared
 sitemap can supply additional same-organizer URLs within the existing time and
-three-primary-candidate limit. Up to two more announcement links per source
-share the existing 256-link daily reserve after the primary pass. The publisher
-checks each lead before accepting event facts.
+three-primary-candidate limit. Up to four additional announcements per source
+share a rotating 384-link daily reserve after the primary pass. Hard limits
+on total candidates, batch bytes and the publication job still apply. Up to
+24 host groups can run in parallel. Read one page per group at a time.
+
+The national discovery reader can look 90 days ahead, including today.
+Existing expiry limits, cancellations and access checks still apply. It
+can resolve a unique local calendar venue reference and fill in a missing
+city or state from the exact approved street and ZIP. Conflicts stay out.
+Only current approved sources with a successful scan may revisit previously
+productive same-organizer calendar links. Cache these links for under seven
+days, revisit at most one per source and 64 total, and verify facts anew.
+
+Look for same-site calendar embeds, event navigation labels, accessible
+image captions and single-page text PDF flyers linked directly by the
+approved source. Recheck the current parent for withdrawal or cancellation. The PDF reader is optional,
+pinned by hash, and runs locally with two concurrent readers at most. It
+accepts a single title, complete date and labeled postal address. No image
+recognition or outside processing. Unreadable documents grant no verification.
+Count fresh contributing mosques separately from retained dates and Friday
+times. Report read failures by category without paths or response text.
 
 ### Counting national coverage
 
