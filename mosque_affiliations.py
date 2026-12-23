@@ -76,7 +76,7 @@ def approved(profile, now=None):
         reviewed = reviewed.replace(tzinfo=timezone.utc) if reviewed.tzinfo is None else reviewed.astimezone(timezone.utc)
         expiry = datetime.fromisoformat(profile['expires_at'].replace('Z', '+00:00'))
         return (profile['approval_state'] == 'approved' and not profile.get('_approval_hold') and expiry.tzinfo is not None
-                and reviewed <= now < expiry <= reviewed + timedelta(days=90))
+                and reviewed <= now < expiry <= reviewed + timedelta(days=180 if profile.get('_directory_profile') else 90))
     except (KeyError, TypeError, ValueError):
         return False
 

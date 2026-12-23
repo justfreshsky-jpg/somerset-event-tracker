@@ -634,3 +634,23 @@ or a change of identity. Retry only eligible transient gaps within the existing
 time budget. Preserve access controls. When the same program link covers
 several dates, a decision for one established date does not cancel the rest.
 A confirmed cancellation or ambiguous reschedule still takes priority.
+
+### Public program discovery
+
+The existing overnight collector follows public program links from approved
+organizers, including campus, school, youth and community calendars. It can
+recognize public service days, camps, retreats, bazaars and fundraisers.
+Directory prayer sites are leads only. A listing alone grants neither event
+eligibility nor a Friday timetable. New signed-off directory records may have
+a lifetime of up to 180 days. The reader honors each original expiry, including
+shorter existing grants. The fixed registry and seven-day event limit are unchanged.
+
+A dated event on an approved site can link to a supported ticket page when
+the organizer matches. The site remains the evidence. The reader also handles
+structured offers and public iCalendar display names. It never copies a calendar
+contact. For eligible social announcements mirrored on an organizer website,
+the website itself must publish the event facts. No social or ticket platform
+scraping is enabled. Private calendars and restricted notices are held.
+
+The two email links on Events open a visitor's own email app to suggest public
+links for review. They cannot grant organizer access, publish events or read mail.

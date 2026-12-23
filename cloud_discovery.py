@@ -84,7 +84,8 @@ def confirmed_cancellation(body, item, *, official_post=False, events=None):
     matches = []
     for event in events:
         try:
-            if clean_url(event.get('url', '')) != item['evidence_url']:
+            target = item['url'] if registration_link(item['url']) else item['evidence_url']
+            if clean_url(event.get('url', '')) != target:
                 continue
             if folded(str(event.get('name', ''))) != folded(item['title']):
                 return False
@@ -498,11 +499,73 @@ def batches(body, now):
     return [item for item, _ in observations], last
 
 
+# These are visitor links only. Neither a platform listing nor a social
+# account independently identifies a congregation or approves an event.
+REGISTRATION_PATHS = {
+    'eventbrite.com': r'/e/(?:[a-zA-Z0-9_-]+-)?[0-9]{5,24}',
+    'ticketleap.com': r'/tickets/[\w-]+/[\w-]+',
+    'tickettailor.com': r'/events/[\w-]+/[0-9]+',
+    'launchgood.com': r'/v4/campaign/[\w-]+',
+    'zeffy.com': r'/en(?:-US)?/ticketing/[\w-]+',
+    'events.humanitix.com': r'/[\w-]+',
+    'givebutter.com': r'/events/[\w-]+',
+    'eventnoire.com': r'/e/[\w-]+',
+    'ummahx.org': r'/events?/[\w-]+',
+    'ummahapp.io': r'/events?/[\w-]+',
+}
+
+
+def registration_link(link):
+    parts = urlsplit(link)
+    pattern = REGISTRATION_PATHS.get(parts.netloc.removeprefix('www.'))
+    return bool(pattern and parts.scheme == 'https' and not parts.query and not parts.fragment
+                and re.fullmatch(pattern, parts.path, re.ASCII))
+
+
+def named_organizer(event, profile):
+    author = event.get('organizer')
+    if isinstance(author, dict):
+        author = author.get('name')
+    return bool(profile and isinstance(author, str) and folded(author)
+                and folded(author) == folded(profile['name']))
+
+
 def event_objects(body, profile=None):
     from event_formats import events, normalize_location, text_events
     result = events(body)
     if not result: result = text_events(body, profile)
-    if profile: result = [normalize_location(e, profile) for e in result]
+    # The same checks apply at collection and fresh verification. A mirrored
+    # social announcement stays attributed to the approved website.
+    from event_formats import restricted
+    from organizer_exclusions import excluded
+    accepted = []
+    for event in result:
+        if excluded(event) or restricted(plain(str(event.get('name','')) + ' ' + str(event.get('description','')))):
+            continue
+        offer = event.get('offers')
+        if not event.get('url') and isinstance(offer, dict) and named_organizer(event, profile):
+            try:
+                ticket = clean_url(offer.get('url'))
+                if registration_link(ticket):
+                    event = {**event, 'url': ticket}
+            except (ValueError, TypeError, AttributeError):
+                pass
+        link = event.get('url')
+        if isinstance(link, str) and link.startswith('https://'):
+            try:
+                target = clean_url(link)
+            except ValueError:
+                continue
+            if registration_link(target) or skip_social(target):
+                if not named_organizer(event, profile):
+                    continue
+                if skip_social(target):
+                    if not re.fullmatch(r'https://(?:www\.)?(?:instagram\.com/(?:p|reel)/[\w-]+|'
+                                        r'facebook\.com/[\w.]+/posts/[\w-]+)', target, re.ASCII):
+                        continue
+                    event = {**event, 'url': None}
+        accepted.append(normalize_location(event, profile) if profile else event)
+    result = accepted
     return [{**e, 'eventStatus': e.get('eventStatus', 'https://schema.org/EventScheduled')} for e in result]
 
 
@@ -566,7 +629,10 @@ def event_records(source, identity, url, body, profile):
             if not isinstance(event.get('name'), str) or not isinstance(event.get('url') or url, str):
                 continue
             detail = clean_url(urljoin(url, event.get('url') or url))
-            if not same_organizer_url(url, detail): continue
+            if not same_organizer_url(url, detail) and not (
+                    same_organizer_url(source, url) and registration_link(detail)
+                    and named_organizer(event, profile)):
+                continue
             title = plain(str(event.get('name', '')))
             start = event_date(event['startDate']); end = event_date(event.get('endDate') or event['startDate'])
             if not start.tzinfo or not end.tzinfo:
@@ -618,7 +684,9 @@ def normalize_candidate(item):
         d.text(item[key], 300 if key == 'time' else 160, empty=key in {'city', 'state', 'venue', 'time_quote'})
     if d.iso_day(item['end']) < d.iso_day(item['start']):
         raise ValueError('Invalid event date range')
-    if item['url'] != item['evidence_url'] and len({urlsplit(item[k]).hostname.removeprefix('www.') for k in ('url', 'evidence_url', 'source_url')}) != 1:
+    if item['url'] != item['evidence_url'] and not (
+            same_organizer_url(item['source_url'], item['evidence_url'])
+            and (same_organizer_url(item['source_url'], item['url']) or registration_link(item['url']))):
         raise ValueError('Event link must be its evidence')
     return item
 
@@ -634,6 +702,8 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
         except (TypeError, ValueError, AttributeError):
             if folded(str(event.get('name', ''))) == folded(item['title']):
                 raise ValueError('Conflicting structured event evidence')
+            continue
+        if registration_link(item['url']) and not named_organizer(event, {'name': item['organizer']}):
             continue
         if item['url'] != item['evidence_url'] and event_url != item['url']:
             continue
@@ -764,7 +834,7 @@ def organizer_named(profile, body):
     text = ' ' + normalize(body) + ' '
     names = [profile['name'], *profile.get('aliases', [])]
     if profile.get('_directory_profile'):
-        from website_leads import identity_names, street
+        from website_leads import identity_names, street, postal_spelling
         import unicodedata
         folded_body = ''.join(c for c in unicodedata.normalize('NFKD', body)
                               if not unicodedata.combining(c))
@@ -783,6 +853,7 @@ def organizer_named(profile, body):
                 # Spelling equivalences are confined to this already-approved
                 # host and independently printed complete postal address.
                 def spelling(value):
+                    value = postal_spelling(value)
                     value = re.sub(r'\b(?:noor|nour)\b', 'nur', value)
                     value = re.sub(r'\b(?:tawheed|tauheed)\b', 'tawhid', value)
                     value = re.sub(r'\b(?:rahmaan|rehman)\b', 'rahman', value)

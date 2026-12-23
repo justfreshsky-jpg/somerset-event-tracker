@@ -58,7 +58,7 @@ def validate(values, existing, now):
         else:
             hosts.add(host)
         reviewed, expires = d.instant(value['reviewed_at']), d.instant(value['expires_at'])
-        if not reviewed <= now or not reviewed < expires <= reviewed + timedelta(days=90):
+        if not reviewed <= now or not reviewed < expires <= reviewed + timedelta(days=180):
             raise ValueError('Invalid new organizer approval dates')
         if not isinstance(value['evidence_revision'], str) or not re.fullmatch(r'[0-9a-f]{64}', value['evidence_revision']):
             raise ValueError('New organizer evidence revision missing')

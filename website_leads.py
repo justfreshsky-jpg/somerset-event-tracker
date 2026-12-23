@@ -57,6 +57,13 @@ def identity_names(value):
     return result
 
 
+def postal_spelling(value):
+    """Token variants for exact street comparisons only."""
+    value = re.sub(r'\b(?:farooq|farouk|farouq|faruk)\b', 'faruq', value)
+    value = re.sub(r'\b(?:siddique|siddik)\b', 'siddiq', value)
+    return re.sub(r'\braheem\b', 'rahim', value)
+
+
 def street(value):
     tokens = words((value or '').split(',')[0]).split()
     if len(tokens) < 2 or not re.fullmatch(r'\d+[a-z]?(?:-\d+)?', tokens[0]):
@@ -383,7 +390,11 @@ def website_leads(candidates, places):
                     if address and other and address != other:
                         continue
                     exact_street = bool(address and address == other)
-                    same_name = bool(aliases & identity_names(place['name']))
+                    place_names = identity_names(place['name'])
+                    same_name = bool(aliases & place_names)
+                    if exact_street and not same_name and len(address.split()) >= 3:
+                        same_name = bool({postal_spelling(n) for n in aliases if len(n.split()) >= 2}
+                                         & {postal_spelling(n) for n in place_names})
                     # Pins can be on opposite edges of a campus. Beyond 120m
                     # require BOTH independent signals, never proximity alone.
                     if not (exact_street and same_name or metres <= 120 and (same_name or exact_street)):
