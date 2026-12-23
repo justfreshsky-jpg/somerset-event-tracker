@@ -778,7 +778,7 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn('max_workers=24', source)
         self.assertIn('timeout=8', source)
         discovery = workflow.split('  discover:', 1)[1].split('  due:', 1)[0]
-        self.assertIn('timeout-minutes: 65', discovery)
+        self.assertIn('timeout-minutes: 185', discovery)
 
 
 if __name__ == '__main__':

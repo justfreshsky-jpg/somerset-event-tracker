@@ -40,12 +40,14 @@ def target(day):
 
 
 def runtime_budget(now, env):
+    if env.get('GITHUB_EVENT_NAME')=='workflow_dispatch':
+        return 1800
     # Never let a late discovery consume publication's window.
     if normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in {'0 4 * * *', '0 5 * * *', '0 6 * * *', '0 7 * * *'}:
         return 180
     local = now.astimezone(EASTERN)
     stop = local.replace(hour=3, minute=20, second=0, microsecond=0).astimezone(timezone.utc)
-    return max(0, min(3600, int((stop-now).total_seconds())-15))
+    return max(0, min(10800, int((stop-now).total_seconds())-15))
 
 
 def scheduled_day(now, schedule):
@@ -157,6 +159,9 @@ class Links(HTMLParser):
         if tag == 'a':
             self.anchor = values.get('href')
             self.anchors.add(self.anchor)
+        if tag == 'img' and values.get('src') and not any(k in values for k in ('hidden','aria-hidden')):
+            if values['src'].lower().endswith('.png'):
+                self.urls.append(values['src'])
         if tag == 'iframe' and values.get('src'):
             self.urls.append(values['src'])
             self.embedded.add(values['src'])
@@ -261,9 +266,16 @@ def event_links(body, source, *, feeds=None, optional=None):
                 linked = 'https:' + linked[len('http:'):]
             url = d.canonical_url(linked)
             parts = urlsplit(url)
-            if not same_organizer_url(source, url) or re.search(r'\.(?:png|jpe?g|gif|zip|webp|svg|mp4)$', parts.path, re.I):
+            if not same_organizer_url(source, url) or re.search(r'\.(?:jpe?g|gif|zip|webp|svg|mp4)$', parts.path, re.I):
                 continue
             if re.search(r'/(?:login|logout|wp-admin|delete|unsubscribe|account|sign-in|sign-out)(?:/|$)', parts.path, re.I):
+                continue
+            if parts.path.lower().endswith('.png'):
+                if (optional is not None and len(optional)<40 and not parts.query
+                        and re.fullmatch(r'/[\w/-]+\.png',parts.path,re.ASCII|re.I)
+                        and re.search(r'(?<![a-z])(?:event|flyer|workshop|iftar|seminar|festival|lecture|halaqah?)(?![a-z])',
+                                      parts.path.rsplit('/',1)[-1],re.I)):
+                    optional.add(url)
                 continue
             pdf = parts.path.lower().endswith('.pdf')
             if pdf and (parts.query or not re.search(
@@ -701,7 +713,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     if standalone and defer is None:
         candidates.extend(feed_links()[:2])
     # Optional documents never displace an existing primary calendar read.
-    optional_links = {u for u in optional_links if u in direct or not urlsplit(u).path.lower().endswith('.pdf')}
+    optional_links = {u for u in optional_links if u in direct or not urlsplit(u).path.lower().endswith(('.pdf','.png'))}
     optional_links.difference_update(candidates)
     candidates.extend(sorted(optional_links, key=lambda u: (u.lower().endswith('.pdf'), u)))
     # Canonical aliases must not consume multiple lead slots.

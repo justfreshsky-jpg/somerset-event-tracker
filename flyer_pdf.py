@@ -33,6 +33,11 @@ def document(raw):
         raise OSError('Local flyer reader unavailable') from None
     except (OSError, UnicodeError, subprocess.SubprocessError):
         raise OSError('Local flyer reader unavailable') from None
+    return card(lines)
+
+
+def card(lines):
+    failure = "Unreadable announcement page"
     # The complete document must describe one explicit card. Do not infer a
     # date from a footer, mix programs, or export contact lines as titles.
     if (len(lines) != 3 or not 5 <= len(lines[0]) <= 120

@@ -1,7 +1,9 @@
 # Deterministic event and source discovery
 
-The existing Workspace clock dispatches GitHub discovery at 02:00 America/New_York. On
-spring-forward day its intended start is 03:00. Native run provenance and the real cloud schedule require
+The existing Workspace clock dispatches GitHub discovery at 00:00 America/New_York.
+Midnight exists on both daylight-saving transitions. Allow up to three hours,
+ending before 03:20 Eastern. The ordinary publication and conditional recovery
+remain at 03:30 and 04:05. Manual discovery has a 30-minute ceiling. Native run provenance and the real cloud schedule require
 separate deployment verification; a fixture or manual preview is not evidence.
 Keep a single active discovery owner and preserve the existing public-only intake.
 No private Workspace context or private planner content enters research.
@@ -21,7 +23,7 @@ the live loader uses only the native version 2 batch:
 
 At most 24,000 URL candidates and 8,000 fixed-reason gaps are accepted. The bounded
 collector uses approved official seeds and same-host event index links.
-Social media is outside the collection scope. Image-only announcements remain gaps; no directory bulk
+No social platform requests or private sign-ins. No directory bulk
 extraction or private sign-in is attempted. It cannot classify a mosque or
 synthesize dates. The publisher checks same-host public HTTPS,
 reviewed identity and structured Event JSON-LD. Date/time, venue, country, scheduled
@@ -94,7 +96,9 @@ event evidence. Mirrors provide availability, not
 independent identity confirmation. Unknown or conflicting organizers stay pending.
 The public registry is only a dated approval export; detailed review evidence is
 kept privately. Approval must be current and explicitly marked approved. Review
-identity/source changes when observed, target monthly rechecks and 90-day validity.
+identity/source changes when observed. The national reviewer targets weekly
+checks. The 30-day backstop for stale review receipts is separate. Approved
+exports keep their original expiry until a successful review.
 No new event row requires a separate owner prompt once its evidence passes policy.
 
 ## Source additions and corrections
@@ -104,7 +108,7 @@ No new event row requires a separate owner prompt once its evidence passes polic
 2. Check actual official identity, explicit dates, timezone, venue, status, reuse
    permissions and source-role equivalence. Search snippets alone are insufficient.
 3. Add bounded adapters or approved structured candidates. Unreadable social posts,
-   image-only schedules and conflicting affiliations remain gaps, not invented facts.
+   unsupported image-only schedules and missing eligibility remain gaps.
 4. Run README checks, review the public-only diff and publish through a normal PR.
 5. Verify the deployment separately and later record original automatic receipts.
 
@@ -196,8 +200,7 @@ Look for same-site calendar embeds, event navigation labels, accessible
 image captions and single-page text PDF flyers linked directly by the
 approved source. Recheck the current parent for withdrawal or cancellation. The PDF reader is optional,
 pinned by hash, and runs locally with two concurrent readers at most. It
-accepts a single title, complete date and labeled postal address. No image
-recognition or outside processing. Unreadable documents grant no verification.
+accepts a single title, complete date and labeled postal address. Unreadable documents grant no verification.
 Count fresh contributing mosques separately from retained dates and Friday
 times. Report read failures by category without paths or response text.
 
@@ -276,3 +279,23 @@ calendars, an independently unreadable occurrence on an approved, scanned
 site can be deferred only by source, page, date, title and detail URL. Count
 these separately. Never let it grant a skip to other entries on the calendar
 or mark the whole calendar deferred. Do not advance verification or expiry.
+
+
+### Public web and educational programs
+
+One fixed US events news query to the GDELT DOC service supplies up to 16
+official detail links. Only unique current source hosts qualify. No user,
+location, search history or private organizer inputs enter the query.
+AlMaghrib chapter links are restricted to the reviewed US list and the
+current chapter index. Match the dated menu entry and the same chapter's
+visible title, day, course link, program type and US postal venue. Leave
+unconfirmed times unspecified. Optional reads never add successful required
+roles. Search results and third-party ticket sites cannot grant authority.
+
+Use only public post captions actually reproduced in organizer HTML. Do
+not request Facebook or Instagram pages, execute embeds or use logins.
+An optional local GNU Ocrad process reads small, directly advertised PNG
+flyers. No neural model, external upload or retained images. Use only the
+three-line card format and recheck the parent link, status and approved
+venue. Other images still require accessible text. The disposable runner
+extracts the pinned Ubuntu package without installing a service.

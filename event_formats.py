@@ -276,10 +276,58 @@ def restricted(value):
                           re.sub(r'[-–—\s]+', ' ', value), re.I))
 
 
+class VisibleMarkup(HTMLParser):
+    """Preserve original tags for strict card matching. Drop inert subtrees and comments."""
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.skip = []
+        self.output = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.append(tag)
+            return
+        attr = dict(attrs)
+        if (tag in {'script','style','noscript','template','iframe','textarea','svg'}
+                or 'hidden' in attr or 'inert' in attr
+                or (attr.get('aria-hidden') or '').strip().lower() == 'true'
+                or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', attr.get('style') or '', re.I)):
+            if tag not in SeparateArticles.VOID:
+                self.skip.append(tag)
+            self.output.append(' ')
+        else:
+            self.output.append(self.get_starttag_text())
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.pop()
+        else:
+            self.output.append('</'+tag+'>')
+
+    def handle_data(self, value):
+        if not self.skip:
+            self.output.append(value)
+
+    def handle_entityref(self, name):
+        self.handle_data('&'+name+';')
+
+    def handle_charref(self, name):
+        self.handle_data('&#'+name+';')
+
+
+def visible_markup(body):
+    parser = VisibleMarkup()
+    parser.feed(body)
+    parser.close()
+    return ''.join(parser.output)
+
+
 def text_events(body, profile):
     """Explicit dated heading sections at the verified mosque, never footer dates."""
     if not profile or not profile.get('_directory_profile'): return []
-    clean = re.sub(r'<(script|style|template)\b[^>]*>.*?</\1>', '', body, flags=re.S|re.I)
+    clean = visible_markup(body)
     norm = lambda s: ' '.join(re.findall(r'\w+', s.casefold()))
     street = profile['address'].split(',')[0]
     identity = ' ' + norm(text(clean)) + ' '
@@ -289,6 +337,19 @@ def text_events(body, profile):
     on_site = all(' ' + norm(v) + ' ' in identity for v in address)
     # Site-wide navigation and legal/footer dates do not describe a program.
     clean = re.sub(r'<(nav|footer|aside)\b[^>]*>.*?</\1>', '', clean, flags=re.S | re.I)
+    if 'blockquote' in clean.lower() and not re.search(
+            r'\b(?:cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b',text(clean),re.I):
+        # Only text the organizer has actually embedded. No script, frame,
+        # platform request or social account identity inference.
+        for attrs,caption in re.findall(r'<blockquote\b([^>]{1,1500})>\s*<p>([^<>]{10,500})</p>\s*</blockquote>',clean,re.I)[:16]:
+            if (not re.search(r'(?:data-instgrm-permalink="https://www\.instagram\.com/p/[\w-]+/?"|'
+                              r'data-href="https://www\.facebook\.com/[\w.-]+/posts/\d+/?"(?:\s|$))',attrs,re.I)
+                    or re.search(r'hidden|display\s*:\s*none|inert',attrs,re.I)):
+                continue
+            fields = [v.strip() for v in html.unescape(caption).split('|')]
+            if len(fields)==3 and announcement_day(fields[1]) and fields[2][:1].isdigit():
+                title, day, venue = map(html.escape,fields)
+                clean += f'<article><h3>{title}</h3><p>{day}</p><p>Location: {venue}</p></article>'
     if '<img' in clean.lower() and not re.search(
             r'\b(?:cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b', text(clean), re.I):
         flyers = FlyerText()
