@@ -23,6 +23,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from zoneinfo import ZoneInfo
 
 import discovery as d
@@ -262,10 +263,14 @@ def east_coast_index(raw, now, social=None, *, read_accounts=True):
         if info.file_size > MAX_BYTES or info.compress_size == 0 or info.file_size / info.compress_size > 100:
             raise ValueError('Invalid directory archive')
         data = json.loads(archive.read(info))
-    if data.get('type') != 'FeatureCollection' or not 0 < len(data.get('features', [])) <= MAX_ROWS:
+    if (not isinstance(data, dict) or data.get('type') != 'FeatureCollection'
+            or not isinstance(data.get('features'), list) or not 0 < len(data['features']) <= MAX_ROWS):
         raise ValueError('Unexpected directory download')
     rows = []
     for feature in data['features']:
+        if (not isinstance(feature, dict) or not isinstance(feature.get('properties'), dict)
+                or not isinstance(feature['properties'].get('url'), str)):
+            raise ValueError('Invalid directory feature')
         value = feature['properties']
         url = d.canonical_url(value['url'])
         if urlsplit(url).hostname != 'eastcoastmuslim.com' or state_code(value.get('state')) == '':
@@ -309,9 +314,9 @@ def directory_input(source, stage, deadline, read):
             time.sleep(delay)
 
 
-def reader(deadline):
+def reader(deadline, *, primary_only=False):
     from cloud_discovery import public_host
-    policies = {}
+    policies, stopped = {}, set()
     locks, last = {}, {}
     opener = build_opener(RejectRedirect())
     def fetch(url, *, policy=False):
@@ -321,6 +326,8 @@ def reader(deadline):
             raise ValueError('Unexpected directory host')
         public_host(url)
         origin = 'https://' + host
+        if origin in stopped:
+            raise DirectoryInputError('Secondary directory policy unavailable')
         if not policy:
             if origin not in policies:
                 policies[origin] = robots_policy(fetch(origin + '/robots.txt', policy=True).decode('utf-8'), origin + '/robots.txt')
@@ -359,13 +366,18 @@ def reader(deadline):
                     raise ValueError('Directory response too large')
         return bytes(raw)
     # Populate policy serially, before the bounded profile worker pool.
-    for source in SOURCES:
+    for source in (SOURCES[:1] if primary_only else SOURCES):
         origin = 'https://' + urlsplit(source['url']).hostname
         url = origin + '/robots.txt'
-        raw = directory_input(source, 'policy', deadline, lambda: fetch(url, policy=True))
         try:
+            raw = directory_input(source, 'policy', deadline, lambda: fetch(url, policy=True))
             policies[origin] = robots_policy(raw.decode('utf-8'), url)
-        except ValueError:
+        except ValueError as error:
+            if source['id'] == 'east-coast-muslim':
+                stopped.add(origin)
+                continue
+            if isinstance(error, DirectoryInputError):
+                raise
             raise DirectoryInputError(f"{source['id']} policy unreadable") from None
     return fetch
 
@@ -386,21 +398,28 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False, primary_only=False):
     from website_leads import website_leads, place_matches
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
     deadline = time.monotonic() + budget
-    fetch = fetch or reader(deadline)
+    fetch = fetch or reader(deadline, primary_only=primary_only)
     if not source_policy.SOCIAL_READS:
         social_readers = None
     # Also check source attribution and repeated records when social reads are off.
     indexes, east_accounts = [], {}
     for source, parser in zip(SOURCES, [prayers_index, east_coast_index]):
-        raw = directory_input(source, 'index', deadline, lambda: fetch(source['url']))
+        if primary_only and parser is east_coast_index:
+            break
         try:
+            raw = directory_input(source, 'index', deadline, lambda: fetch(source['url']))
             rows = parser(raw, now, east_accounts, read_accounts=bool(social_readers)) if parser is east_coast_index else parser(raw, now)
-        except (ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile):
+        except (ValueError, KeyError, TypeError, ET.ParseError, zipfile.BadZipFile, RuntimeError, EOFError, zlib.error) as error:
+            if parser is east_coast_index:
+                east_accounts.clear()
+                break
+            if isinstance(error, DirectoryInputError):
+                raise
             raise DirectoryInputError(f"{source['id']} index invalid_content") from None
         indexes.append((dict(source, count=len(rows), sha256=hashlib.sha256(raw).hexdigest()), rows))
     rows = sorted((r for _, values in indexes for r in values), key=lambda r:
@@ -441,7 +460,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
     # East Coast IDs identify their own directory rows. Only targeted lookup
     # providers bind a lead to a specific Prayers Connect candidate ID.
     places = [{k: v for k, v in place.items() if k != 'candidate_id'}
-              for place in indexes[1][1] if east_accounts.get(place['directory_url']) is not None]
+              for place in (indexes[1][1] if len(indexes) == 2 else []) if east_accounts.get(place['directory_url']) is not None]
     source_status = {}
     interrupted_map = None
     missing_sites = any(not r['official_url'] for r in batch)
@@ -489,15 +508,16 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             pass
     leads = website_leads(batch, places)
-    matches = place_matches(batch, places, east_accounts)
+    matches = place_matches(batch, places, east_accounts) if len(indexes) == 2 else {}
     social_counts, social_leads = {}, {}
-    if social_readers and accounts:
+    if social_readers and accounts and len(indexes) == 2:
         from website_leads import social_references, social_websites
         references = {key: (url, east_accounts[url]) for key, url in social_references(batch, indexes[1][1]).items()
                       if east_accounts.get(url) is not None}
         social_counts = social_websites(batch, accounts, leads, now, min(deadline-30, time.monotonic()+480),
                                         *social_readers, references=references, social_leads=social_leads)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
+            'primary_only': len(indexes) == 1, 'full_recheck': primary_only,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
             'social_counts': social_counts, 'social_leads': social_leads, 'website_leads': leads,
@@ -532,6 +552,12 @@ def encoded(value):
 def inventory_files(result, now):
     if not 0 < len(result['rows']) <= MAX_ROWS or len(result['batch']) > BATCH_SIZE:
         raise ValueError('Directory capacity exceeded')
+    primary_only = result.get('primary_only') is True
+    sources = SOURCES[:1] if primary_only else SOURCES
+    if primary_only and (result.get('social_leads') or result.get('place_matches') or
+                         any(urlsplit(r['directory_url']).hostname != 'prayersconnect.com'
+                             for r in result['rows'] + result['batch'])):
+        raise ValueError('Unverified secondary directory evidence')
     shards, grouped, files = [], {}, {}
     for value in result['rows']:
         value = validate_candidate(value)
@@ -541,7 +567,7 @@ def inventory_files(result, now):
     for state, values in sorted(grouped.items()):
         for offset in range(0, len(values), 100):
             path = f'directories/us-{state}-{offset // 100}.json'
-            body = encoded({'version': 1, 'candidates': values[offset:offset+100], 'attribution': SOURCES})
+            body = encoded({'version': 1, 'candidates': values[offset:offset+100], 'attribution': sources})
             if len(body.encode()) > 100_000:
                 raise ValueError('Directory shard capacity exceeded')
             files[path] = body
@@ -551,13 +577,17 @@ def inventory_files(result, now):
                 or type(source['count']) is not int or not 0 < source['count'] <= MAX_ROWS
                 or not re.fullmatch(r'[0-9a-f]{64}', source['sha256'])):
             raise ValueError('Invalid directory source evidence')
-    if len(result['sources']) != len(SOURCES):
+    if len(result['sources']) != len(sources):
         raise ValueError('Missing directory source evidence')
     inventory = {'checked_at': stamp(now), 'sources': result['sources'], 'shards': shards}
     candidates = [validate_candidate(v) for v in result['batch']]
     if any(d.instant(v['checked_at']) > now for v in candidates):
         raise ValueError('Future directory profile observation')
     batch = {'checked_at': stamp(now), 'candidates': candidates}
+    if primary_only:
+        batch['directory_mode'] = 'primary-only'
+        if result.get('full_recheck') is True:
+            batch['full_recheck'] = True
     if result.get('website_leads'):
         batch['website_leads'] = result['website_leads']
     if result.get('place_matches'):
@@ -625,7 +655,7 @@ def manifest(previous, result, run, env, now):
     payload = encoded({'inventory': inventory, 'batch': batch})
     digest = hashlib.sha256(payload.encode()).hexdigest()
     verified = dict(env, VERIFY_RESULT='success', PUBLISH_RESULT='success', PUBLISH_RECEIPT=digest,
-                    PUBLISH_COVERAGE='2/2' if usable else '0/2')
+                    PUBLISH_COVERAGE=f"{len(inventory['sources'])}/2" if usable else '0/2')
     current = merge_status({}, run, verified, now)['latest_deployment']
     from cloud_collect import eligible_day
     day = eligible_day(d.instant(run['created_at']), env) or d.instant(run['created_at']).astimezone(EASTERN).date().isoformat()
@@ -697,7 +727,9 @@ def main():
         primary, extra = permitted_indexes()
         try:
             result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=primary,
-                             public_indexes=True, extra_sources=extra)
+                             public_indexes=True, extra_sources=extra,
+                             primary_only=os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+                             and os.environ.get('PRIMARY_DIRECTORY_ONLY') == 'true')
         except DirectoryInputError as error:
             # Return only a fixed classification, never a provider body or URL.
             result = {'input_failure': str(error)}
@@ -733,6 +765,8 @@ def main():
                 print('Directory input unavailable:', result['input_failure'])
                 result = None
             else:
+                if result.get('primary_only'):
+                    print('Primary profiles only. Optional directory not used.')
                 print('Directory profile coverage:', result['profile_checks']['successful'],
                       'of', result['profile_checks']['required'])
         except (subprocess.SubprocessError, OSError, ValueError) as error:

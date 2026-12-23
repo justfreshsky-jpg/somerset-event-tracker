@@ -63,6 +63,63 @@ def identity(event='schedule'):
 
 
 class DirectoryTests(unittest.TestCase):
+    def test_malformed_optional_archive_preserves_primary(self):
+        for raw in (b'[]',b'null',b'{"type":"FeatureCollection","features":[{"properties":null}]}'):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data,'w') as archive_file:
+                archive_file.writestr('masjids.geojson',raw)
+            pages = {q.SITEMAP:sitemap([URL]),q.DOWNLOAD:data.getvalue(),URL:html()}
+            result = q.collect(0,NOW,pages.__getitem__)
+            env, run = identity()
+            current,_ = q.manifest({},result,run,env,NOW)
+            self.assertEqual(current['scheduled']['2026-12-03']['coverage'],dict(required=2,successful=1))
+            self.assertEqual(len(current['batch']['candidates']),1)
+
+    def test_denied_supplement_never_stops_primary_or_retries_the_denial(self):
+        from urllib.error import HTTPError
+        denied = 'https://eastcoastmuslim.com/robots.txt'
+        for blocked in (denied, q.DOWNLOAD):
+            calls = Counter()
+            def opened(request, **kwargs):
+                url = request.full_url
+                calls[url] += 1
+                if url == blocked:
+                    raise HTTPError(url,403,'no',{},None)
+                if url.endswith('/robots.txt'):
+                    return io.BytesIO(b'User-agent: *\\nAllow: /')
+                return io.BytesIO({q.SITEMAP:sitemap([URL]),URL:html()}[url])
+            with patch('cloud_discovery.public_host'), patch.object(q,'build_opener') as opener, patch.object(q.time,'sleep'):
+                opener.return_value.open.side_effect = opened
+                result = q.collect(0,NOW)
+            self.assertEqual(calls[blocked],1)
+            self.assertEqual(calls[q.DOWNLOAD],int(blocked==q.DOWNLOAD))
+            self.assertEqual(calls[URL],1)
+            env, run = identity()
+            current, files = q.manifest({},result,run,env,NOW)
+            self.assertEqual(current['scheduled']['2026-12-03']['coverage'],dict(required=2,successful=1))
+            self.assertEqual(current['batch']['directory_mode'],'primary-only')
+            self.assertNotIn('full_recheck',current['batch'])
+            self.assertEqual(len(current['inventory']['sources']),1)
+            self.assertEqual(current['profile_checks'],dict(required=1,successful=1))
+            self.assertNotIn('place_matches',current['batch'])
+            self.assertNotIn('eastcoastmuslim.com',''.join(files.values()))
+
+    def test_owner_primary_scan_is_manual_and_skips_optional_index_and_publication(self):
+        import refresh_due,tempfile,os
+        pages = {q.SITEMAP:sitemap([URL]),URL:html()}
+        result = q.collect(0,NOW,pages.__getitem__,primary_only=True)
+        env, run = identity('workflow_dispatch')
+        current,_ = q.manifest({},result,run,env,NOW)
+        self.assertFalse(current['scheduled'])
+        self.assertEqual(current['batch']['directory_mode'],'primary-only')
+        self.assertIs(current['batch']['full_recheck'],True)
+        self.assertEqual(current['latest_manual']['coverage'],dict(required=2,successful=1))
+        with tempfile.NamedTemporaryFile() as f, patch.dict(os.environ,dict(env,GITHUB_OUTPUT=f.name,PRIMARY_DIRECTORY_ONLY='true')):
+            refresh_due.main()
+            output=dict(line.split('=',1) for line in f.read().decode().splitlines())
+            self.assertEqual([output[k] for k in ['refresh','discovery','automatic']],['false']*3)
+            self.assertEqual(output['directory'],'true')
+
     def test_website_optional_place_pairing_does_not_export_provider_metadata(self):
         for site in (None, 'https://example.org/'):
             pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(website=None), URL: html(website=site)}
