@@ -255,7 +255,12 @@ def _cached_page(url):
         try:
             return guarded_get(url, read)
         except OrganizerRedirect as redirect:
-            url = checked_redirect(url, redirect.target)
+            target = checked_redirect(url, redirect.target)
+            # A document must be the exact flyer linked by the current
+            # organizer page. A redirect chain cannot assert that link.
+            if any(urlsplit(u).path.lower().endswith('.pdf') for u in (url, target)):
+                raise ValueError('Unexpected organizer redirect')
+            url = target
     raise ValueError('Too many organizer redirects')
 
 

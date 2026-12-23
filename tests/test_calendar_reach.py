@@ -132,6 +132,19 @@ class DocumentTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 read(change)
 
+    def test_pdf_redirects_cannot_bypass_parent_status(self):
+        pdf = HOME+'youth-event.pdf'
+        page = HOME+'events/youth'
+        self.addCleanup(cloud.read_page.cache_clear)
+        for src, dest in [(page,pdf), (pdf,page), (pdf,HOME+'old-event.pdf')]:
+            cloud.read_page.cache_clear()
+            with patch.object(cloud,'read_robots') as policy, patch.object(
+                    cloud,'read', side_effect=[cloud.OrganizerRedirect(dest), 'unexpected']) as fetch:
+                policy.return_value.can_fetch.return_value = True
+                with self.assertRaisesRegex(ValueError, 'Unexpected organizer redirect'):
+                    cloud.read_page(src)
+                fetch.assert_called_once_with(src)
+
     def test_public_pdf_without_reader_is_unavailable_not_empty(self):
         from unittest.mock import MagicMock
         import os
