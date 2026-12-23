@@ -116,3 +116,9 @@ class Reach(unittest.TestCase):
     def test_visible_restrictions_override_metadata(self):
         for notice in ('Students only', 'Members-only', 'Private event', 'By invitation only'):
             self.assertFalse(checked(listing() + '<p>'+notice+'</p>'))
+
+    def test_distinct_private_article_not_combined_with_public_notice(self):
+        for card in ('Private event','<h2>Arabic lessons</h2>Students only'):
+            self.assertEqual(len(checked(listing()+'<article>'+card+'</article>')),1)
+        for card in ('<h2>Community Dinner</h2>Students only','Invitation only'):
+            self.assertFalse(checked(listing()+'<article>'+card+'</article>'))

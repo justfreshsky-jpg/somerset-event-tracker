@@ -1061,7 +1061,25 @@ def verify(item, now, fetch=read_page):
             raise ValueError('Conflicting structured event evidence')
         evidence = plain(re.sub(r'(?ms)^BEGIN:VEVENT\r?$.*?^END:VEVENT\r?$', '', body))
     from event_formats import restricted
-    if restricted(evidence) or restricted(item['title']):
+    audience = evidence
+    if scoped is not None and restricted(evidence) and '<article' in body.lower():
+        # A separate, explicitly titled card cannot restrict this occurrence.
+        # Keep ambiguous notices and all notices attached to this title/link.
+        def own_notice(match):
+            card = match.group()
+            heading = re.search(r'<h[1-6]\b[^>]*>(.*?)</h[1-6]>', card, re.I | re.S)
+            if (folded(item['title']) in folded(plain(card)) or item['url'] in card
+                    or card.lower().count('<article') != 1):
+                return card
+            if folded(plain(card)) == 'private event':
+                return ''
+            if heading and plain(heading[1]) and not restricted(plain(heading[1])):
+                other = folded(plain(heading[1]))
+                if other and other not in folded(item['title']):
+                    return ''
+            return card
+        audience = plain(re.sub(r'<article\b[^>]*>.*?</article>', own_notice, body, flags=re.I | re.S))
+    if restricted(audience) or restricted(item['title']):
         raise ValueError('Restricted announcement')
     # Visible cancellation wording must not be overridden by stale JSON-LD.
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
