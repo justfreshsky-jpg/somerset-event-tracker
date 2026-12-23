@@ -1065,17 +1065,18 @@ def verify(item, now, fetch=read_page):
     if scoped is not None and restricted(evidence) and '<article' in body.lower():
         # A separate, explicitly titled card cannot restrict this occurrence.
         # Keep ambiguous notices and all notices attached to this title/link.
+        other_titles = {folded(e['name']) for e in events if isinstance(e.get('name'), str)
+                        and e.get('startDate') and e.get('location') and e.get('url')
+                        and e['url'] != item['url'] and folded(e['name']) != folded(item['title'])}
         def own_notice(match):
             card = match.group()
             heading = re.search(r'<h[1-6]\b[^>]*>(.*?)</h[1-6]>', card, re.I | re.S)
             if (folded(item['title']) in folded(plain(card)) or item['url'] in card
                     or card.lower().count('<article') != 1):
                 return card
-            if folded(plain(card)) == 'private event':
-                return ''
             if heading and plain(heading[1]) and not restricted(plain(heading[1])):
                 other = folded(plain(heading[1]))
-                if other and other not in folded(item['title']):
+                if other in other_titles and other not in folded(item['title']):
                     return ''
             return card
         audience = plain(re.sub(r'<article\b[^>]*>.*?</article>', own_notice, body, flags=re.I | re.S))

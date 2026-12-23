@@ -118,7 +118,9 @@ class Reach(unittest.TestCase):
             self.assertFalse(checked(listing() + '<p>'+notice+'</p>'))
 
     def test_distinct_private_article_not_combined_with_public_notice(self):
-        for card in ('Private event','<h2>Arabic lessons</h2>Students only'):
-            self.assertEqual(len(checked(listing()+'<article>'+card+'</article>')),1)
-        for card in ('<h2>Community Dinner</h2>Students only','Invitation only'):
-            self.assertFalse(checked(listing()+'<article>'+card+'</article>'))
+        other = listing('https://example.org/lessons',name='Arabic lessons',startDate='2026-12-06')
+        card = '<article><h2>Arabic lessons</h2>Students only</article>'
+        self.assertEqual([e['title'] for e in checked(listing()+other+card)],['Community Dinner'])
+        for notice in ('<h2>Community Dinner</h2>Students only','Invitation only','Private event',
+                       '<h2>Admission</h2>Students only','<h2>Arabic lessons</h2>Students only'):
+            self.assertFalse(checked(listing()+'<article>'+notice+'</article>'))
