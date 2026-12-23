@@ -73,6 +73,10 @@ class CalendarReach(unittest.TestCase):
         links = ('<iframe src="/community-calendar"></iframe><a href="/gather">Upcoming Events</a>'
                  '<iframe src="https://other.org/events"></iframe><a href="/files/lecture.pdf">Lecture</a>'
                  '<a href="/uploads/annual-report.pdf">Report</a><img src="/a.jpg">')
+        primary = '<a href="/events">Calendar</a><iframe src="/events"></iframe>'
+        optional = set()
+        self.assertEqual(collector.event_links(primary, HOME, optional=optional), [HOME+'events'])
+        self.assertFalse(optional)
         unsafe = '<a href="/logout">Events</a><iframe src="/delete/events"></iframe>'
         self.assertEqual(collector.event_links(unsafe, HOME), [])
         self.assertEqual(set(collector.event_links(links, HOME)), {PAGE, HOME+'gather', HOME+'files/lecture.pdf'})
@@ -103,7 +107,8 @@ class DocumentTests(unittest.TestCase):
             self.skipTest('Optional local PDF reader is absent')
         from unittest.mock import MagicMock
         path = HOME+'event/family-event.pdf'
-        def read(lines):
+        parent = 'Example Center <a href="/event/family-event.pdf">Family Night</a>'
+        def read(lines, announcement=parent):
             cloud.read.cache_clear()
             response = MagicMock()
             response.read.return_value = pdf_fixture(lines)
@@ -114,12 +119,15 @@ class DocumentTests(unittest.TestCase):
                 opener.return_value.open.return_value = response
                 doc = cloud.read(path)
             with patch.object(cloud, 'reviewed_identity', return_value=PROFILE):
-                fetch = lambda u: 'Example Center' if u == HOME else doc
+                fetch = lambda u: announcement if u == HOME else doc
                 return [r for item in cloud.structured_candidates(dict(source_url=HOME,url=path),fetch)
                         for r in cloud.verify(item, NOW, fetch)]
         self.addCleanup(cloud.read.cache_clear)
         lines = ['Family Night', 'December 5, 2026', 'Location: 12 Main Street, Edison, NJ 08817']
         self.assertEqual([r['url'] for r in read(lines)], [path])
+        for bad in [parent.replace('Family Night', 'Cancelled'), 'Postponed ' + parent, 'Example Center']:
+            with self.assertRaises(ValueError):
+                read(lines, bad)
         for change in [lines + ['Postponed'], lines+['Other event January 3, 2027'], [], ['private@example.org'] + lines]:
             with self.assertRaises(OSError):
                 read(change)
@@ -136,8 +144,19 @@ class DocumentTests(unittest.TestCase):
         with patch.dict(os.environ, {'EVENT_PDF_LIB':''}), patch.object(cloud,'public_host'), \
                 patch.object(cloud,'build_opener') as opener:
             opener.return_value.open.return_value = mock
-            with self.assertRaises(OSError):
+            with self.assertRaises(OSError) as failure:
                 cloud.read(HOME + 'workshop.pdf')
+            self.assertFalse(cloud.website_outage(failure.exception))
+
+    def test_reader_timeout_and_missing_install_are_not_organizer_outages(self):
+        import flyer_pdf
+        import os
+        from subprocess import TimeoutExpired, CalledProcessError
+        with patch.dict(os.environ, {'EVENT_PDF_LIB':'/fixture'}):
+            for error in [TimeoutExpired('reader',4), CalledProcessError(1,'reader')]:
+                with patch.object(flyer_pdf.subprocess,'run',side_effect=error), self.assertRaises(OSError) as failure:
+                    flyer_pdf.document(b'%PDF-1.4')
+                self.assertFalse(cloud.website_outage(failure.exception))
 
 
 class DiscoveryQuality(unittest.TestCase):

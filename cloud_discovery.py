@@ -937,6 +937,19 @@ def verify(item, now, fetch=read_page):
             if not (organizer_named(profile, plain(homepage)) or approved_home_title(profile, home, homepage)
                     or linked_identity(profile, home, homepage, fetch)):
                 raise ValueError('Organizer identity not found')
+    if urlsplit(post_url).path.lower().endswith('.pdf'):
+        from cloud_collect import event_links
+        if owner or item['source_url'] != item['identity_url']:
+            raise ValueError('Official website does not link to announcement')
+        # Check the current parent even on retries. A static flyer can remain
+        # online after its organizer cancels, postpones or withdraws the link.
+        announcements = set()
+        event_links(identity, item['source_url'], optional=announcements)
+        if d.canonical_url(post_url) not in announcements:
+            raise ValueError('Official website does not link to announcement')
+        if re.search(r'\b(cancelled|canceled|postponed|rescheduled|moved|relocated|tentative)\b',
+                     html.unescape(identity), re.I):
+            raise ValueError('Possible cancellation or reschedule needs review')
     item['organizer'] = profile['name']
     official_post = bool(social.parts(post_url)[0])
     if official_post:
@@ -1135,6 +1148,8 @@ class DailyDeferrals:
                 cause = 'rate_limited'
             if str(error) == 'Unreadable announcement page':
                 cause = 'unreadable_source'
+            elif str(error) == 'Local flyer reader unavailable':
+                cause = 'reader_unavailable'
             with self.lock:
                 self.breakdown[cause] += 1
         if error is not None and not website_outage(error):

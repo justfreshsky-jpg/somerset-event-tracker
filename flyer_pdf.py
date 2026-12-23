@@ -16,7 +16,9 @@ def document(raw):
     """An unsupported file is an unavailable source, never an empty calendar."""
     library = os.environ.get('EVENT_PDF_LIB')
     failure = 'Unreadable announcement page'
-    if not library or not raw.startswith(b'%PDF-') or len(raw) > 2_000_000:
+    if not library:
+        raise OSError('Local flyer reader unavailable')
+    if not raw.startswith(b'%PDF-') or len(raw) > 2_000_000:
         raise OSError(failure)
     try:
         with _PDF_SLOTS, tempfile.TemporaryDirectory() as folder:
@@ -25,8 +27,12 @@ def document(raw):
                 input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 timeout=4, cwd=folder, env={'LC_ALL': 'C'}, check=True)
         lines = [line.strip() for line in result.stdout.decode('utf-8').splitlines() if line.strip()]
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 65:
+            raise OSError(failure) from None
+        raise OSError('Local flyer reader unavailable') from None
     except (OSError, UnicodeError, subprocess.SubprocessError):
-        raise OSError(failure) from None
+        raise OSError('Local flyer reader unavailable') from None
     # The complete document must describe one explicit card. Do not infer a
     # date from a footer, mix programs, or export contact lines as titles.
     if (len(lines) != 3 or not 5 <= len(lines[0]) <= 120
@@ -46,12 +52,16 @@ if __name__ == '__main__':
         resource.setrlimit(resource.RLIMIT_AS, (384 << 20, 384 << 20))
     sys.path.insert(0, sys.argv[1])
     from pypdf import PdfReader
-    reader = PdfReader(io.BytesIO(sys.stdin.buffer.read(2_000_001)), strict=True)
-    if reader.is_encrypted or len(reader.pages) != 1:
-        sys.exit(1)
-    page = reader.pages[0]
-    if '/Annots' in page or '/XObject' in page.get('/Resources', {}):
-        sys.exit(1)
-    text = page.extract_text()
+    from pypdf.errors import PdfReadError
+    try:
+        reader = PdfReader(io.BytesIO(sys.stdin.buffer.read(2_000_001)), strict=True)
+        if reader.is_encrypted or len(reader.pages) != 1:
+            sys.exit(65)
+        page = reader.pages[0]
+        if '/Annots' in page or '/XObject' in page.get('/Resources', {}):
+            sys.exit(65)
+        text = page.extract_text()
+    except PdfReadError:
+        sys.exit(65)
     if 0 < len(text) <= 1500:
         sys.stdout.buffer.write(text.encode('utf-8'))

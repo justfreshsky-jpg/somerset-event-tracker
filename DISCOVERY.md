@@ -184,7 +184,8 @@ productive same-organizer calendar links. Cache these links for under seven
 days, revisit at most one per source and 64 total, and verify facts anew.
 
 Look for same-site calendar embeds, event navigation labels, accessible
-image captions and single-page text PDF flyers. The PDF reader is optional,
+image captions and single-page text PDF flyers linked directly by the
+approved source. Recheck the current parent for withdrawal or cancellation. The PDF reader is optional,
 pinned by hash, and runs locally with two concurrent readers at most. It
 accepts a single title, complete date and labeled postal address. No image
 recognition or outside processing. Unreadable documents grant no verification.

@@ -137,6 +137,7 @@ class Links(HTMLParser):
         self.calendars = set()
         self.feeds = []
         self.embedded = set()
+        self.anchors = set()
         self.labels = set()
         self.anchor = None
 
@@ -155,6 +156,7 @@ class Links(HTMLParser):
         values = dict(attrs)
         if tag == 'a':
             self.anchor = values.get('href')
+            self.anchors.add(self.anchor)
         if tag == 'iframe' and values.get('src'):
             self.urls.append(values['src'])
             self.embedded.add(values['src'])
@@ -268,7 +270,8 @@ def event_links(body, source, *, feeds=None, optional=None):
                     r'(?<![a-z])(?:events?|programs?|workshop|lecture|flyer|halaqah?|iftar|seminar|festival)(?![a-z])',
                     parts.path.rsplit('/', 1)[-1], re.I)):
                 continue
-            if pdf or (path in parser.embedded and path not in parser.calendars and not calendar_feed(url)):
+            if pdf or (path in parser.embedded and path not in parser.anchors
+                       and path not in parser.calendars and not calendar_feed(url)):
                 if not pdf and not re.search(r'event|calendar|program|workshop|lecture|halaqah?', parts.path, re.I):
                     continue
                 if optional is not None:
@@ -570,6 +573,9 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     feeds = set()
     optional_links = set()
     links = [u for u in event_links(body, actual, feeds=feeds, optional=optional_links) if same_organizer_url(actual, u)]
+    # The verifier can confirm a flyer against the reviewed seed, not an
+    # arbitrary second parent. Keep only directly advertised documents.
+    direct = optional_links.copy()
     # Some calendar plugins emit a blank iCalendar download despite a working
     # published API. Prefer that API only when there is no linked HTML index.
     parser = Links()
@@ -663,7 +669,9 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
         else:
             defer(optional)
     # Optional documents never displace an existing primary calendar read.
-    candidates.extend(sorted(optional_links, key=lambda u: (u.endswith('.pdf'), u)))
+    optional_links = {u for u in optional_links if u in direct or not urlsplit(u).path.lower().endswith('.pdf')}
+    optional_links.difference_update(candidates)
+    candidates.extend(sorted(optional_links, key=lambda u: (u.lower().endswith('.pdf'), u)))
     # Canonical aliases must not consume multiple lead slots.
     unique = {}
     for u in candidates: unique.setdefault(d.canonical_url(u), u)
