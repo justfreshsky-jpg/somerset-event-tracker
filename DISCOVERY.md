@@ -299,3 +299,17 @@ flyers. No neural model, external upload or retained images. Use only the
 three-line card format and recheck the parent link, status and approved
 venue. Other images still require accessible text. The disposable runner
 extracts the pinned Ubuntu package without installing a service.
+
+### Rechecking rotated events
+
+When rotation omits an unexpired listing, use the same approved site's current
+scan before revisiting its original link. Give each host up to four slots in
+expiry order. Spare slots may cover up to four additional pages per host.
+Keep the shared 32-page ceiling, deferrals, cancellations and expiry unchanged.
+
+ISNA's public script tag and literal directory may use different quote styles.
+Require one same-origin build asset. Never execute it. Only literal details
+cards supply events. The known registration-only format stays outside this
+adapter. Allow one bounded late pass for transient reads under the existing
+access policy. Failed checks retain their original dates. Diagnostics are
+limited to fixed error categories.

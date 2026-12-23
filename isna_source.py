@@ -3,33 +3,90 @@
 No JavaScript execution: accept only the site's literal event-card fields.
 """
 import re
+from html.parser import HTMLParser
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 URL = 'https://isna.net/upcoming-events'
 
 
+class AssetLinks(HTMLParser):
+    """A single same-site script element, never a data attribute or template."""
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.hidden = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {'template','noscript','textarea','iframe'}:
+            self.hidden.append(tag)
+        elif tag == 'script' and not self.hidden:
+            sources = [v for k,v in attrs if k == 'src']
+            if len(sources) == 1 and re.fullmatch(r'/assets/index-[A-Za-z0-9_-]+\.js',sources[0] or ''):
+                self.links.append(sources[0])
+
+    def handle_endtag(self, tag):
+        if self.hidden and tag == self.hidden[-1]:
+            self.hidden.pop()
+
+
+# Different minifier versions quote strings differently. No escapes, expressions,
+# external button destinations or arbitrary JavaScript are accepted.
+_LITERAL = r'(?:"[^"\\\r\n]*"|`[^`\\\r\n]*`|\'[^\'\\\r\n]*\')'
+_CARD = re.compile(
+    rf'\{{buttons:({_LITERAL}),buttonsUrl:({_LITERAL}),image:{_LITERAL},alt:({_LITERAL}),'
+    rf'list:\[({_LITERAL}(?:,{_LITERAL})*)\]\}}')
+
+
+def literal_cards(value):
+    cards = []
+    offset = total = 0
+    while offset < len(value):
+        total += 1
+        card = _CARD.match(value, offset)
+        if not card or total > 60 or '${' in card[0]:
+            raise ValueError('ISNA event cards changed')
+        action, path, title = [v[1:-1] for v in card.groups()[:3]]
+        if action == 'More Details':
+            if not re.fullmatch(r'[a-z0-9-]+', path):
+                raise ValueError('ISNA event fields are not literal facts')
+            cards.append((path,title,[v[1:-1] for v in re.findall(_LITERAL,card[4])]))
+        elif action != 'Register Here' or not re.fullmatch(r'https://isna\.tfaforms\.net/(?:forms/view/)?[0-9]+',path):
+            raise ValueError('ISNA event cards changed')
+        offset = card.end()
+        if offset < len(value):
+            if value[offset] != ',':
+                raise ValueError('ISNA event cards changed')
+            offset += 1
+    if not cards:
+        raise ValueError('ISNA event cards changed')
+    return cards
+
+
 def parse_isna(bundle, now):
     from public_sources import event
     match = re.search(r'UpcomingEventsList:\[(.*?)\]\},[A-Za-z_$]', bundle, re.S)
-    if not match:
+    if not match or bundle.count('UpcomingEventsList:[') != 1:
         raise ValueError('ISNA event directory changed')
-    cards = re.findall(r'\{buttons:`More Details`,buttonsUrl:`([^`]+)`,image:`[^`]*`,alt:`([^`]+)`,list:\[([^\]]*)\]\}', match[1])
-    if not cards or len(cards) > 60:
-        raise ValueError('ISNA event cards changed')
+    cards = literal_cards(match[1])
     rows = []
     zones = {'IN': 'America/Indiana/Indianapolis', 'CA': 'America/Los_Angeles', 'GA': 'America/New_York'}
-    for path, title, literals in cards:
-        if not re.fullmatch(r'[a-z0-9-]+', path) or '${' in title + literals:
-            raise ValueError('ISNA event fields are not literal facts')
-        lines = re.findall(r'`([^`]+)`', literals)
-        dates = next((line for line in lines if line.startswith('Date:')), '')
-        date = re.fullmatch(r'Date: ([A-Za-z]+) (\d{1,2})(?:\s*[-–&]\s*(\d{1,2}))?, (\d{4}),?\s*', dates)
+    for path, title, lines in cards:
+        dates = [line for line in lines if line.startswith('Date:')]
+        if len(dates) != 1:
+            raise ValueError('ISNA full date missing')
+        date = re.fullmatch(r'Date: ([A-Za-z]+) (\d{1,2})(?:\s*[-–&]\s*(\d{1,2}))?, (\d{4}),?\s*', dates[0])
         if not date:
             raise ValueError('ISNA full date missing')
         month, day, last, year = date.groups()
-        first = datetime.strptime(f'{month[:3]} {day} {year}', '%b %d %Y').date()
-        end = first.replace(day=int(last or day))
+        try:
+            if month.lower() == 'sept':
+                month = 'Sep'
+            fmt = '%b' if len(month) == 3 else '%B'
+            first = datetime.strptime(f'{month} {day} {year}', fmt+' %d %Y').date()
+            end = first.replace(day=int(last or day))
+        except ValueError as error:
+            raise ValueError('ISNA invalid date') from error
         address = next((line for line in lines if re.search(r', (?:IN|CA|GA) \d{5}', line)), '')
         place = re.search(r'(?:, |\. )([^,.]+), (IN|CA|GA) \d{5}', address)
         if not place or end < first:
@@ -57,7 +114,10 @@ def parse_isna(bundle, now):
 
 def fetch_isna(now, read):
     page = read(URL)
-    assets = re.findall(r'<script\b[^>]*\bsrc="(/assets/index-[A-Za-z0-9_-]+\.js)"', page)
+    parser = AssetLinks()
+    parser.feed(page)
+    parser.close()
+    assets = parser.links
     if len(assets) != 1:
         raise ValueError('ISNA public asset changed')
     return parse_isna(read('https://isna.net' + assets[0]), now)

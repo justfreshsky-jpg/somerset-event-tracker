@@ -93,7 +93,18 @@ class RecoveryTests(unittest.TestCase):
                             dict(source_url='https://example.org/unobserved'),
                             dict(evidence_url=source+'?token=x')]:
                 self.assertEqual(leads([dict(row, **changes)]), [])
-            self.assertEqual(len(leads([dict(row, evidence_url=page+str(i)) for i in range(8)])), 4)
+            # A fifth prior URL must still be checked when the shared reserve is idle.
+            busy = [dict(row, evidence_url=page+str(i)) for i in range(12)]
+            self.assertEqual(len(leads(busy)), 8)
+            peers = []
+            for i in range(1,9):
+                home = f'https://example{i}.org/'
+                observations.append((dict(source_url=home,url=home),self.later))
+                peers.extend(dict(row,source_url=home,evidence_url=home+str(k)) for k in range(4))
+            picked = leads(busy + peers)
+            self.assertEqual(len(picked),32)
+            self.assertEqual(sum(i['source_url']==source for i,_ in picked),4)
+            del observations[1:]
             with patch.object(cloud, 'FAILED_SCAN_KEYS', {hashlib.sha256(source.encode()).hexdigest()[:16]}):
                 # Even a non-mosque gap can have a self-link placeholder.
                 self.assertEqual(leads([row]), [])

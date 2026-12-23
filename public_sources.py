@@ -136,7 +136,7 @@ class InconclusivePolicy(ValueError):
 def collect_direct(sources, now, fetch, cutoff):
     """One late pass for transient gaps. Replay results in catalog order."""
     direct = {item['id'] for item in CENTRAL_MOSQUES} | {
-        'mcmc', 'mcmc-jummah', 'iceb', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website'}
+        'mcmc', 'mcmc-jummah', 'iceb', 'iceb-jummah', 'icna-national', 'icna-georgia', 'mcnj-website', 'isna'}
     results, failures, pending = {}, {}, {}
     for source in sources:
         key = source['id']
