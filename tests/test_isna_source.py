@@ -57,3 +57,27 @@ class IsnaTests(unittest.TestCase):
                 else:
                     with self.assertRaises(type(failure)): get('isna',stamp)
             self.assertEqual(reader.call_count,1+int(retry))
+
+    def test_withdrawn_or_restricted_details_supersede_earlier_cards_and_snapshots(self):
+        from datetime import timedelta
+        from public_sources import SOURCES
+        from refresh import build_catalog
+        source = next(s for s in SOURCES if s['id'] == 'isna')
+        now = datetime(2026,12,23,tzinfo=timezone.utc)
+        card = ('{buttons:"More Details",buttonsUrl:"education-forum",image:"/images/one.webp",'
+                'alt:"Education Forum",list:["Venue: Test Center","Address: 1 Main St. Irvine, CA 92626","Date: Jan 15, 2027"]}')
+        def fetch(cards):
+            return lambda _, stamp: parse_isna('UpcomingEventsList:['+cards+']},next=1',stamp)
+        old = build_catalog([source],fetch(card),[],now)
+        self.assertEqual(len(old['events']),1)
+        for text in ('Status: Cancelled','Postponed','Rescheduled','Members only','Invite-only','Private'):
+            with self.subTest(text=text):
+                notice = card.replace(']}',',"'+text+'"]}')
+                self.assertEqual(fetch(card.replace('Education Forum',text+' - Education Forum'))('',now),[])
+                self.assertEqual(fetch(notice.replace('Date: Jan 15, 2027','TBD'))('',now),[])
+                current = build_catalog([source],fetch(card+','+notice),[old],now+timedelta(hours=1))
+                self.assertEqual(current['sources'][0]['status'],'ok')
+                self.assertEqual(current['events'],[])
+                outage = build_catalog([source],fetch(''),[old,current],now+timedelta(hours=2))
+                self.assertEqual(outage['sources'][0]['status'],'error')
+                self.assertEqual(outage['events'],[])

@@ -64,14 +64,24 @@ def literal_cards(value):
 
 
 def parse_isna(bundle, now):
-    from public_sources import event
+    from event_formats import restricted
+    from public_sources import cancelled, event, plain
     match = re.search(r'UpcomingEventsList:\[(.*?)\]\},[A-Za-z_$]', bundle, re.S)
     if not match or bundle.count('UpcomingEventsList:[') != 1:
         raise ValueError('ISNA event directory changed')
     cards = literal_cards(match[1])
+    # A notice can replace the date or conflict with an older card in the
+    # same directory. Omit that details path from the successful snapshot.
+    held = set()
+    for path, title, lines in cards:
+        notice = plain(' '.join([title, *lines]))
+        if cancelled(notice) or restricted(notice):
+            held.add(path)
     rows = []
     zones = {'IN': 'America/Indiana/Indianapolis', 'CA': 'America/Los_Angeles', 'GA': 'America/New_York'}
     for path, title, lines in cards:
+        if path in held:
+            continue
         dates = [line for line in lines if line.startswith('Date:')]
         if len(dates) != 1:
             raise ValueError('ISNA full date missing')
