@@ -86,6 +86,7 @@ class DirectoryTests(unittest.TestCase):
             current, files = q.manifest({},result,run,env,NOW)
             self.assertEqual(current['scheduled']['2026-12-03']['coverage'],dict(required=2,successful=1))
             self.assertEqual(current['batch']['directory_mode'],'primary-only')
+            self.assertNotIn('full_recheck',current['batch'])
             self.assertEqual(len(current['inventory']['sources']),1)
             self.assertEqual(current['profile_checks'],dict(required=1,successful=1))
             self.assertNotIn('place_matches',current['batch'])
@@ -99,6 +100,7 @@ class DirectoryTests(unittest.TestCase):
         current,_ = q.manifest({},result,run,env,NOW)
         self.assertFalse(current['scheduled'])
         self.assertEqual(current['batch']['directory_mode'],'primary-only')
+        self.assertIs(current['batch']['full_recheck'],True)
         self.assertEqual(current['latest_manual']['coverage'],dict(required=2,successful=1))
         with tempfile.NamedTemporaryFile() as f, patch.dict(os.environ,dict(env,GITHUB_OUTPUT=f.name,PRIMARY_DIRECTORY_ONLY='true')):
             refresh_due.main()

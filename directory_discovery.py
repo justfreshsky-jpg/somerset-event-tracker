@@ -512,7 +512,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
         social_counts = social_websites(batch, accounts, leads, now, min(deadline-30, time.monotonic()+480),
                                         *social_readers, references=references, social_leads=social_leads)
     return {'rows': rows, 'sources': [s for s, _ in indexes], 'batch': batch,
-            'primary_only': len(indexes) == 1,
+            'primary_only': len(indexes) == 1, 'full_recheck': primary_only,
             'profile_checks': {'required': len(selected), 'successful': len(batch) + sum(exclusions.values())},
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
             'social_counts': social_counts, 'social_leads': social_leads, 'website_leads': leads,
@@ -581,6 +581,8 @@ def inventory_files(result, now):
     batch = {'checked_at': stamp(now), 'candidates': candidates}
     if primary_only:
         batch['directory_mode'] = 'primary-only'
+        if result.get('full_recheck') is True:
+            batch['full_recheck'] = True
     if result.get('website_leads'):
         batch['website_leads'] = result['website_leads']
     if result.get('place_matches'):
