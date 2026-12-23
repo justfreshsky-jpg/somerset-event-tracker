@@ -33,6 +33,9 @@ def failure_details(error):
         from cloud_collect import source_gap
         return detail + '; ' + source_gap(error, '').split(':')[0]
     safe_messages = {
+        'ISNA public asset changed', 'ISNA event directory changed', 'ISNA event cards changed',
+        'ISNA event fields are not literal facts', 'ISNA full date missing',
+        'ISNA venue or date range changed', 'ISNA venue name missing', 'ISNA invalid date',
         'MCGP public calendar changed', 'MCGP public event list missing',
         'MCGP event page identity changed', 'MCGP event sitemap changed',
         'MCGP sitemap size needs review', 'MCGP timezone changed',
@@ -276,6 +279,11 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                     continue
                 if key not in previous or stamp(snapshot[revision]) > stamp(previous[key][revision]):
                     previous[key] = snapshot
+                elif key == 'isna' and stamp(snapshot[revision]) == stamp(previous[key][revision]):
+                    # An incomplete directory can remove withdrawn URLs without
+                    # advancing verification. Never resurrect them from a tie.
+                    urls = {row['url'] for row in snapshot['events']}
+                    previous[key]['events'] = [row for row in previous[key]['events'] if row['url'] in urls]
             except (AttributeError, TypeError, ValueError):
                 continue
     result = {"version": 2, "generated_at": checked, "sources": [], "events": []}
@@ -372,7 +380,11 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
             old = previous.get(source["id"])
             if old:
                 try:
-                    events = [item for row in old["events"] if (item := normalize(row, source, old["last_success"]))]
+                    from isna_source import IncompleteDirectory
+                    held = (error.held_urls if source['id'] == 'isna' and isinstance(error, IncompleteDirectory)
+                            else ())
+                    events = [item for row in old["events"] if not held or row['url'] not in held
+                              if (item := normalize(row, source, old["last_success"]))]
                     record["last_success"] = old["last_success"]
                     if source['id'] == discovery.SOURCE['id']:
                         record['snapshot_at'] = old['snapshot_at']

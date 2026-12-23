@@ -1418,6 +1418,8 @@ def missing_evidence_pages(now, observations, prior_events):
     seen = {d.canonical_url(item.get('evidence_url') or item['url']) for item, _ in observations}
     skipped = {urlsplit(url).hostname.removeprefix('www.') for url in SKIPPED_MOSQUE_SOURCES}
     counts = Counter()
+    reserve = []
+    used = 0
     for row in sorted(prior_events, key=lambda r: r.get('expires_at') or ''):
         if row.get('source_id') != d.SOURCE['id'] or excluded(row):
             continue
@@ -1427,7 +1429,7 @@ def missing_evidence_pages(now, observations, prior_events):
             source = d.canonical_url(row['source_url'])
             url = d.canonical_url(row['evidence_url'])
             host = urlsplit(source).hostname.removeprefix('www.')
-            if (source not in current or url in seen or host in skipped or counts[host] >= 4
+            if (source not in current or url in seen or host in skipped or counts[host] >= 8
                     or hashlib.sha256(source.encode()).hexdigest()[:16] in FAILED_SCAN_KEYS
                     or skip_social(source) or skip_social(url) or not same_organizer_url(source, url)):
                 continue
@@ -1438,9 +1440,18 @@ def missing_evidence_pages(now, observations, prior_events):
             continue
         seen.add(url)
         counts[host] += 1
+        # Exhaust the usual four-page allocation first. Only use spare
+        # capacity for extra dates from busy sites, still in expiry order.
+        if counts[host] > 4:
+            if len(reserve) < 32:
+                reserve.append(lead)
+            continue
         yield lead, now
-        if sum(counts.values()) >= 32:
+        used += 1
+        if used >= 32:
             return
+    for lead in reserve[:32-used]:
+        yield lead, now
 
 
 def occurrence(item):
