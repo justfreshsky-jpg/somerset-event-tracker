@@ -604,6 +604,9 @@ Object.assign(Turkish, {
   "Find Muslim events": "Müslüman topluluk etkinliklerini bulun",
   "Near you · Across the U.S. · Daily updates": "Yakınınızda · ABD genelinde · Günlük güncellemeler",
   "Contact": "İletişim",
+  "Submit an event": "Etkinlik önerin",
+  "Register your mosque": "Caminizi kaydettirin",
+  "Email the official public link for review.": "İncelememiz için herkese açık resmi bağlantıyı e-postayla gönderin.",
   "Audience": "Hedef kitle",
   "Check each event’s link for full details and updates.": "Ayrıntılar ve güncellemeler için her etkinliğin bağlantısını kontrol edin.",
   "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "Yerel cami toplulukları, ABD genelindeki ISNA ve ICNA buluşmaları ve çevrim içi programlar. Kapsam genişliyor."
@@ -612,6 +615,9 @@ Object.assign(Arabic, {
   "Find Muslim events": "اعثر على فعاليات المجتمع المسلم",
   "Near you · Across the U.S. · Daily updates": "بالقرب منك · في أنحاء الولايات المتحدة · تحديثات يومية",
   "Contact": "اتصل بنا",
+  "Submit an event": "اقترح فعالية",
+  "Register your mosque": "سجّل مسجدك",
+  "Email the official public link for review.": "أرسل الرابط الرسمي العام بالبريد الإلكتروني للمراجعة.",
   "Audience": "الفئة المستهدفة",
   "Check each event’s link for full details and updates.": "راجع رابط كل فعالية للاطلاع على التفاصيل والتحديثات.",
   "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "مجتمعات المساجد المحلية ولقاءات ISNA وICNA في أنحاء الولايات المتحدة وبرامج عبر الإنترنت. التغطية تتوسع."
@@ -620,6 +626,9 @@ Object.assign(Urdu, {
   "Find Muslim events": "مسلم برادری کی تقریبات تلاش کریں",
   "Near you · Across the U.S. · Daily updates": "آپ کے قریب · امریکہ بھر میں · روزانہ تازہ معلومات",
   "Contact": "رابطہ",
+  "Submit an event": "تقریب تجویز کریں",
+  "Register your mosque": "اپنی مسجد رجسٹر کریں",
+  "Email the official public link for review.": "جائزے کے لیے سرکاری ویب سائٹ کا عوامی لنک ای میل کریں۔",
   "Audience": "شرکاء",
   "Check each event’s link for full details and updates.": "مکمل تفصیلات اور تازہ معلومات کے لیے ہر تقریب کا لنک دیکھیں۔",
   "Local mosque communities, ISNA & ICNA gatherings across the U.S., and online programs. Coverage is growing.": "مقامی مساجد کی برادریاں، امریکہ بھر میں ISNA اور ICNA کے اجتماعات اور آن لائن پروگرام۔ کوریج بڑھ رہی ہے۔"

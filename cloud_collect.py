@@ -143,8 +143,8 @@ class Links(HTMLParser):
 
     def handle_data(self, data):
         if self.anchor and re.fullmatch(
-                r'(?:(?:our|all|upcoming|community|mosque|view all) )?'
-                r'(?:events?|programs?|calendar|event calendar|workshops?|classes|halaqas?)',
+                r'(?:(?:our|all|upcoming|community|mosque|view all|campus|school|student|msa|youth|family|university) )?'
+                r'(?:events?|programs?|calendar|event calendar|workshops?|classes|halaqas?|conferences?|camps?|retreats?|activities|festivals?|fundraisers?)',
                 ' '.join(data.split()), re.I):
             self.labels.add(self.anchor)
 
@@ -267,7 +267,7 @@ def event_links(body, source, *, feeds=None, optional=None):
                 continue
             pdf = parts.path.lower().endswith('.pdf')
             if pdf and (parts.query or not re.search(
-                    r'(?<![a-z])(?:events?|programs?|workshop|lecture|flyer|halaqah?|iftar|seminar|festival)(?![a-z])',
+                    r'(?<![a-z])(?:events?|programs?|workshop|lecture|flyer|halaqah?|iftar|seminar|festival|retreat|conference|bazaar|fundraiser|camp)(?![a-z])',
                     parts.path.rsplit('/', 1)[-1], re.I)):
                 continue
             if pdf or (path in parser.embedded and path not in parser.anchors

@@ -47,7 +47,7 @@ class Microdata(HTMLParser):
 
 
 CALENDAR_FIELDS = {'SUMMARY', 'DTSTART', 'DTEND', 'LOCATION', 'URL', 'DESCRIPTION',
-                   'STATUS', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
+                   'STATUS', 'CLASS', 'ORGANIZER', 'RRULE', 'RDATE', 'EXDATE', 'RECURRENCE-ID'}
 
 
 def calendar_events(body):
@@ -67,6 +67,7 @@ def calendar_events(body):
             current = None
         elif current is not None and not alarm and ':' in line:
             key, value = line.split(':', 1); fields = key.split(';'); params = dict(f.split('=', 1) for f in fields[1:] if '=' in f)
+            fields[0] = fields[0].strip().upper()
             if fields[0] not in CALENDAR_FIELDS: continue
             if fields[0] in current: current['_duplicate'] = True
             current[fields[0]] = (value, params)
@@ -86,13 +87,16 @@ def calendar_events(body):
             first = stamp('DTSTART'); last = stamp('DTEND') if 'DTEND' in row else first
             if len(last) == 10 and 'DTEND' in row: last = (datetime.fromisoformat(last)-timedelta(days=1)).date().isoformat()
         except (ValueError, KeyError): continue
+        if 'CLASS' in row and scalar('CLASS').upper() != 'PUBLIC': continue
+        # Use the display name only, never publish or store organizer contacts.
+        author = row.get('ORGANIZER', ('', {}))[1].get('CN','').strip('"')
         status = scalar('STATUS')
         if status not in ('', 'CONFIRMED', 'CANCELLED'): continue
         location = scalar('LOCATION').strip()
         place = ({'@type': 'VirtualLocation'} if location.casefold() in ('online', 'virtual', 'zoom', 'webinar')
                  else {'@type': 'Place', 'address': location})
         result.append({'@type':'Event','name':scalar('SUMMARY'),'startDate':first,'endDate':last,
-                       'location':place,'url':scalar('URL'),
+                       'location':place,'url':scalar('URL'), 'organizer':author,
                        'description':scalar('DESCRIPTION'),'eventStatus':'https://schema.org/EventCancelled' if status=='CANCELLED' else 'https://schema.org/EventScheduled'})
     return result
 
@@ -265,6 +269,13 @@ class FlyerText(HTMLParser):
             self.cards.append(f'<article><h3>{title}</h3><p>{day}</p><p>Location: {venue}</p></article>')
 
 
+def restricted(value):
+    return bool(re.search(r'\b(?:private|closed to (?:guests|the public)|invitation only|invite only|'
+                          r'(?:members?|students?|staff|parents?|faculty|volunteers?) only|'
+                          r'only for (?:members|students|staff|parents)|invited guests|enrolled students)\b',
+                          re.sub(r'[-–—\s]+', ' ', value), re.I))
+
+
 def text_events(body, profile):
     """Explicit dated heading sections at the verified mosque, never footer dates."""
     if not profile or not profile.get('_directory_profile'): return []
@@ -292,11 +303,12 @@ def text_events(body, profile):
         if not 5 <= len(title) <= 160 or not re.search(
                 r'\b(programs?|conference|workshops?|lectures?|family night|iftar|fundraiser|festival|gathering|'
                 r'study circle|qur[’\x27]?an class|arabic class|food drive|community breakfast|youth retreat|'
-                r'halaqa[h]?|seminar|youth night|open house|community dinner|eid celebration)\b', title, re.I):
+                r'halaqa[h]?|seminar|youth night|open house|community dinner|eid celebration|'
+                r'community service day|charity walk|bazaar|retreat|youth camp|summer camp|food fair|interfaith dinner)\b', title, re.I):
             continue
         end = headings[index + 1].start() if index + 1 < len(headings) else len(clean)
         section = text(re.split(r'</(?:article|section|li)\s*>', clean[heading.end():end], 1, flags=re.I)[0])
-        if len(section) > 4000 or re.search(
+        if len(section) > 4000 or restricted(title + ' ' + section) or re.search(
                 r'\b(cancelled|canceled|postponed|rescheduled|moved|offsite|every|weekly|monthly|'
                 r'deadline|register by|save the date|online|virtual|zoom|not at|formerly|relocated|tentative)\b', title + ' ' + section, re.I):
             continue

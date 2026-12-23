@@ -358,9 +358,9 @@ class DirectoryTests(unittest.TestCase):
         status, files = q.manifest({}, result, run, env, NOW)
         self.assertEqual(status['profile_checks'], {'required': 10, 'successful': 5})
         self.assertEqual(status['profile_exclusions'],
-                         {'school': 1, 'commercial-place': 1, 'jumuah-only': 1, 'non-jami': 1})
+                         {'school': 1, 'commercial-place': 1})
         payload = json.loads(files['directory-payload.json'])
-        self.assertEqual([r['directory_url'] for r in payload['batch']['candidates']], [urls[0]])
+        self.assertEqual([r['directory_url'] for r in payload['batch']['candidates']], [urls[0], urls[3], urls[4]])
 
     def test_state_suffix_prefers_west_virginia_over_virginia(self):
         urls = [URL.replace('new-jersey', state) for state in ['west-virginia', 'virginia', 'new-york']]

@@ -118,3 +118,6 @@ footer .copyright{margin-left:auto;text-align:right}
 
 #radius-control[hidden]{display:none}
 #radius-control{margin-top:12px}
+.suggestions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 24px;margin:24px 0;text-align:center}
+.suggestions a{display:inline-flex;align-items:center;justify-content:center;min-height:52px;max-width:100%;font-weight:700;text-decoration:underline;text-underline-offset:.2em;overflow-wrap:anywhere}
+.suggestions small{width:100%;font-size:1rem}

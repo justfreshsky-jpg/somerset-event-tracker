@@ -28,8 +28,9 @@ class SectionNavigationTests(unittest.TestCase):
                 with self.subTest(page=path.relative_to(root)):
                     html = path.read_text()
                     for token in ('class="site-header"', 'class="site-brand"', 'class="section-links"',
-                                  'id="language"', 'class="site-footer"', 'mailto:info@ummahnear.com'):
+                                  'id="language"', 'class="site-footer"', 'href="mailto:info@ummahnear.com"'):
                         self.assertEqual(html.count(token), 1)
+                    self.assertEqual(html.count('mailto:'), 3 if path.parent == root / 'events' else 1)
                     self.assertLess(html.index('class="site-brand"'), html.index('class="section-links"'))
                     self.assertLess(html.index('</header>'), html.index('<main'))
                     if path.parent != root / 'events':

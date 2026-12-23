@@ -236,9 +236,9 @@ def prayers_profile(raw, url, now, social=None):
             or value.get('hidden') is True):
         raise ValueError('Directory identity mismatch')
     kind = str(value.get('kind', '')).lower()
-    if value.get('hidden') is False and kind in {'school', 'commercial-place', 'jumuah-only', 'non-jami'}:
+    if value.get('hidden') is False and kind in {'school', 'commercial-place'}:
         raise ExcludedProfileKind(kind)
-    if kind not in {'mosque', 'islamic-center', 'islamic_center'}:
+    if kind not in {'mosque', 'islamic-center', 'islamic_center', 'non-jami', 'jumuah-only'}:
         raise ValueError('Unknown directory profile kind')
     tz = value.get('timezone')
     try:
