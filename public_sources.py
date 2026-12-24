@@ -69,13 +69,17 @@ _recovery_deadline = ContextVar('recovery_deadline', default=None)
 
 _stops = None
 _single_attempt = False
+_first_read_deadline = None
 _first_timeouts = set()
 
 
 @contextmanager
 def publication_access(*, single_attempt=False):
-    global _stops, _single_attempt
+    global _stops, _single_attempt, _first_read_deadline
     _single_attempt = single_attempt
+    # Share a single budget across first-read workers, including pagination.
+    # Keep first attempts distinct from the stricter deferred-policy reader.
+    _first_read_deadline = time.monotonic() + 65 if single_attempt else None
     _first_timeouts.clear()
     _robots.clear()
     _stops = {}
@@ -85,6 +89,7 @@ def publication_access(*, single_attempt=False):
         _robots.clear()
         _stops = None
         _single_attempt = False
+        _first_read_deadline = None
         _first_timeouts.clear()
 
 
@@ -204,11 +209,11 @@ def _temporary_transport(error):
 
 def _read(url, binary=False):
     request = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/json"})
-    deadline = _recovery_deadline.get()
+    deadline = _first_read_deadline if _single_attempt else _recovery_deadline.get()
     for attempt in range(2):
         timeout = 15 if deadline is None else min(10, deadline - time.monotonic())
         if timeout <= 0:
-            raise TimeoutError('Deferred source budget exhausted')
+            raise TimeoutError('Source read budget exhausted')
         try:
             with build_opener(RejectRedirect()).open(request, timeout=timeout) as response:
                 result = urlsplit(response.geturl())

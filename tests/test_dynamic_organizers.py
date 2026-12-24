@@ -120,6 +120,18 @@ class DynamicOrganizerTests(unittest.TestCase):
             self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
             self.assertEqual(cloud_collect.identity_roles(NOW)['required'], 26)
 
+    def test_reviewed_replacements_stay_blocked_and_require_both_controls(self):
+        for key in ('directory-a8dea9bdc9827a8fb2b9', 'directory-e6c1cfae342cfd0d1d46'):
+            with self.subTest(key=key), patch.object(m, 'REGISTRY', copy.deepcopy(m.REGISTRY)):
+                saved = a.merge(self.seed, self.snapshot([dict(profile(), id=key)]), self.reviewed, NOW)
+                held = a.merge(saved, self.snapshot([]), self.reviewed, NOW)
+                for snapshot, required in [(saved, 26), (held, 25)]:
+                    a.install_new_profiles(snapshot, NOW, collecting=True)
+                    found = next(p for p in m.REGISTRY['mosques'] if p['id'] == key)
+                    self.assertFalse(m.approved(found, NOW))
+                    self.assertEqual(cloud_collect.identity_roles(NOW)['required'], required)
+                    self.assertNotIn('https://example.org/events', cloud_collect.seeds(NOW))
+
     def test_scope_change_requires_independent_hold_and_keeps_the_record(self):
         saved = a.merge(self.seed, self.snapshot(), self.reviewed, NOW)
         held = a.merge(saved, self.snapshot([]), self.reviewed, NOW)

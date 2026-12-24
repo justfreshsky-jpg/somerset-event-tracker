@@ -14,7 +14,15 @@ import mosque_affiliations as grants
 import public_sources as public
 
 EASTERN = ZoneInfo('America/New_York')
-GROUPS = (('mcmc', 'mcmc-jummah'), ('icna-national',))
+# Read full primary evidence before optional site audits. Group by origin
+# so Friday and event reads share a policy check and all access stops.
+GROUPS = (('mcmc', 'mcmc-jummah'), ('icna-national',), ('iceb', 'iceb-jummah'),
+          ('mcnj-website',), ('icmc-mercer',))
+DETAIL = {
+    'iceb': re.compile(r'https://www\.icebnj\.net/events/[a-zA-Z0-9_-]+/?'),
+    'mcnj-website': re.compile(r'https://mcnjonline\.com/events/[a-z0-9-]+/'),
+    'icmc-mercer': re.compile(r'https://icmcmasjid\.org/(?:[a-zA-Z0-9_-]+/){0,5}[a-zA-Z0-9_-]+/?'),
+}
 ROLES = {k for group in GROUPS for k in group}
 SOURCES = {s['id']: s for s in public.SOURCES if s['id'] in ROLES}
 MAX_BYTES = 48_000
@@ -44,7 +52,8 @@ def verified(source, checked, proof):
     """Check the original first-read time again when writing or consuming a receipt."""
     try:
         return (source['id'] in ROLES and source['status'] == 'ok'
-                and source['first_check'] == proof and source['last_attempt'] == source['last_success']
+                and source['first_check'] == dict(proof, role=source['id'])
+                and source['last_attempt'] == source['last_success']
                 and current(source['last_success'], instant(checked)))
     except (KeyError, ValueError, TypeError):
         return False
@@ -57,7 +66,8 @@ def facts(key, rows, stamp):
         raise ValueError('Incomplete organizer read')
     approved = []
     for row in rows:
-        if row.get('url') != SOURCES[key]['url']:
+        url = row.get('url')
+        if url != SOURCES[key]['url'] and not (isinstance(url, str) and key in DETAIL and DETAIL[key].fullmatch(url)):
             raise ValueError('Organizer link changed')
         event = normalize(row, SOURCES[key], stamp)
         if event is None:
@@ -78,12 +88,14 @@ def collect(now, env):
                 data = grants.read_approved_source(key, now, public.fetch_events)
                 outcome[key] = facts(key, data, stamp)
             except Exception as error:
+                from refresh import failure_details
+                print(key, 'first read unavailable', failure_details(error))
                 # Only a transient transport error gets another runner. A failed
                 # policy, changed document, or revoked grant is never retried.
                 outcome[key] = 'timeout' if public._temporary_transport(error) else 'hold'
         return outcome
 
-    with public.publication_access(single_attempt=True), ThreadPoolExecutor(max_workers=2) as pool:
+    with public.publication_access(single_attempt=True), ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
         results = {k: v for group in pool.map(read_group, GROUPS) for k, v in group.items()}
         limits = public.read_limits()
 
@@ -92,12 +104,14 @@ def collect(now, env):
                           separators=(',', ':'), allow_nan=False).encode()
 
     body = encode()
-    if len(body) > MAX_BYTES:
-        # Never truncate a list or discard a denial to fit a transfer.
-        results['mcmc'] = 'hold'  # the only variable-length calendar
-        body = encode()
-        if len(body) > MAX_BYTES:
+    # Never truncate a list or discard a denial to fit a transfer.
+    while len(body) > MAX_BYTES:
+        calendars = [k for k, rows in results.items() if isinstance(rows, list) and rows]
+        if not calendars:
             raise ValueError('First read transfer too large')
+        largest = max(calendars, key=lambda k: len(json.dumps(results[k])))
+        results[largest] = 'hold'
+        body = encode()
     for key, rows in results.items():
         print(key, 'verified' if isinstance(rows, list) else rows)
     # Native job output, never run input, command text, stored artifact or cache.
@@ -115,7 +129,7 @@ def receive(now, env):
             return {}
         # A lost handoff could conceal a rate limit or robots denial.
         public.hold_origins(s['url'] for s in SOURCES.values())
-        print('First read transfer unavailable. Holding three roles for this publication.')
+        print('First read transfer unavailable. Holding early roles for this publication.')
         return {key: (now.isoformat(), None, None) for key in ROLES}
 
     raw = env.get('FIRST_READS', '')
@@ -141,7 +155,7 @@ def receive(now, env):
                 checked = facts(key, rows, stamp)
                 if checked != rows:
                     return missing()
-                initial[key] = stamp, proof, checked
+                initial[key] = stamp, dict(proof, role=key), checked
         public.apply_read_limits(value['limits'])
         return initial
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError):

@@ -326,7 +326,12 @@ def install_remote(now):
 
 # Opaque scope changes reviewed independently of the producer. An ordinary
 # missing, held or expired grant alone never retires a required source.
-SUSPENDED_DIRECTORY_IDS = frozenset({'directory-694874c0ddeb9a1dd218'})
+SUSPENDED_DIRECTORY_IDS = frozenset({
+    'directory-694874c0ddeb9a1dd218',
+    # Superseded directory keys. Replacement keys never inherit a grant.
+    'directory-a8dea9bdc9827a8fb2b9',
+    'directory-e6c1cfae342cfd0d1d46',
+})
 
 
 def install_new_profiles(saved, now, *, collecting=False):

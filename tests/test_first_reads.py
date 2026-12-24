@@ -197,9 +197,10 @@ class SplitReads(unittest.TestCase):
         forbid.assert_not_called()
         self.assertEqual([e['title'] for e in result['events']],['New session'])
         self.assertEqual({s['id']:s['status'] for s in result['sources']},
-                         {'mcmc':'ok','mcmc-jummah':'error','icna-national':'ok'})
+                         {'mcmc':'ok','mcmc-jummah':'error','icna-national':'ok',
+                          'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error'})
         self.assertEqual(health_receipt.effective_coverage(result['sources'],NOW.isoformat(),ENV),
-                         {'required':3,'successful':2})
+                         {'required':7,'successful':2})
 
     def test_missing_expected_transfer_blocks_hosts_before_page_review(self):
         from mosque_coverage import inspect
@@ -224,3 +225,72 @@ class SplitReads(unittest.TestCase):
     def test_first_attempt_time_survives_hold(self):
         result=self.catalog(self.transfer(ValueError('changed')),self.fail)
         self.assertEqual(result['sources'][0]['last_attempt'],START.isoformat())
+
+    def test_early_direct_roles_use_real_adapters_with_distinct_proofs(self):
+        from test_local_program_sources import card
+        from test_mosque_program_sources import directory, MCNJ_URL, URL
+        home = 'https://www.icebnj.net/'
+        mercer = 'https://icmcmasjid.org/'
+        pages = {
+            home+'events/': card('Family night', 'family-night', 'December 25, 2026'),
+            home: 'First Jummah English Bayan: 12:00 pm Khutbah: 12:25 pm Iqamah: 12:30 pm '
+                  'Second Jummah English Bayan: 1:00 pm Khutbah: 1:25 pm Iqamah: 1:30 pm',
+            MCNJ_URL: directory('25 December, 2026'),
+            URL: '<h1>Community Day</h1><article>Registration required.</article>',
+            mercer: 'Islamic Circle of Mercer County',
+            mercer+'our-events/': 'No events',
+            mercer+'programs/': 'No programs',
+        }
+        with patch.object(ps, 'read_public', side_effect=lambda url, **kw: pages[url]):
+            raw = first.collect(START, ENV)
+        initial = first.receive(NOW, dict(ENV, FIRST_READS=raw))
+        keys = {'iceb', 'iceb-jummah', 'mcnj-website', 'icmc-mercer'}
+        self.assertTrue(keys <= initial.keys())
+        sources = [s for s in ps.SOURCES if s['id'] in keys]
+        result = refresh.build_catalog(sources, self.fail, [], NOW, initial=initial)
+        self.assertEqual({e['url'] for e in result['events']}, {home, home+'events/family-night/', URL})
+        self.assertEqual(health_receipt.effective_coverage(result['sources'], NOW.isoformat(), ENV),
+                         {'successful': 4, 'required': 4})
+        self.assertTrue(all(s['last_success'] == START.isoformat() for s in result['sources']))
+
+    def test_detail_links_cannot_switch_organizers_or_use_open_redirects(self):
+        for key in ('iceb', 'mcnj-website', 'icmc-mercer'):
+            for url in ('https://www.icebnj.net.attacker.example/events/class/',
+                        'https://mcnjonline.com/events/class/?next=https://example.org/',
+                        'https://icmcmasjid.org/../private', 'https://icmcmasjid.org@other.example/'):
+                with self.subTest(key=key, url=url), self.assertRaises(ValueError):
+                    first.facts(key, [dict(ROW, url=url)], START.isoformat())
+
+    def test_iceb_policy_denial_blocks_both_roles_and_preserves_original_expiry(self):
+        calendar = 'https://www.icebnj.net/events/'
+        robots = 'https://www.icebnj.net/robots.txt'
+        def read(url, **kw):
+            if url == robots:
+                raise HTTPError(robots, 403, 'stop', {}, None)
+            raise TIMEOUT
+        with patch.object(ps, '_read', side_effect=read) as network:
+            raw = first.collect(START, ENV)
+            with ps.publication_access():
+                initial = first.receive(NOW, dict(ENV, FIRST_READS=raw))
+                self.assertEqual(set(initial), {'iceb', 'iceb-jummah'})
+                with self.assertRaises(HTTPError):
+                    ps.read_public(calendar)
+            self.assertEqual(sum(c.args[0] == robots for c in network.call_args_list), 1)
+        sources = [first.SOURCES[key] for key in initial]
+        prior = refresh.build_catalog(sources[:1], lambda *_: [dict(ROW, url=calendar)], [], START)
+        result = refresh.build_catalog(sources, self.fail, [prior], NOW, initial=initial)
+        self.assertEqual(result['events'], prior['events'])
+        self.assertEqual(health_receipt.effective_coverage(result['sources'], NOW.isoformat(), ENV)['successful'], 0)
+
+    def test_early_budget_does_not_change_missing_robots_or_allow_extra_network(self):
+        url = 'https://www.icebnj.net/events/'
+        policy = 'https://www.icebnj.net/robots.txt'
+        with patch.object(ps.time, 'monotonic', return_value=100) as clock, ps.publication_access(single_attempt=True):
+            with patch.object(ps, '_read', side_effect=[HTTPError(policy, 404, 'missing', {}, None), 'events']):
+                self.assertEqual(ps.read_public(url), 'events')
+            clock.return_value = 166
+            with patch.object(ps, 'build_opener') as network:
+                with self.assertRaises(TimeoutError):
+                    ps.read_public(url)
+                network.assert_not_called()
+        self.assertIsNone(ps._first_read_deadline)
