@@ -294,3 +294,52 @@ class SplitReads(unittest.TestCase):
                     ps.read_public(url)
                 network.assert_not_called()
         self.assertIsNone(ps._first_read_deadline)
+
+    def test_iceb_roles_and_optional_audit_share_one_robots_timeout_per_pass(self):
+        import time
+        url = 'https://www.icebnj.net/robots.txt'
+        sources = [first.SOURCES[k] for k in ('iceb', 'iceb-jummah')]
+        with patch.object(ps, 'build_opener') as network, patch.object(ps.time, 'sleep'):
+            network.return_value.open.side_effect = TIMEOUT
+            raw = first.collect(START, ENV)
+            with ps.publication_access():
+                initial = first.receive(NOW, dict(ENV, FIRST_READS=raw))
+                self.assertFalse(initial)
+                with self.assertRaises(URLError):
+                    ps.read_public(sources[0]['url'])
+                reader = ps.collect_direct(sources, NOW, ps.fetch_events, time.monotonic()+90)
+                for source in sources:
+                    with self.assertRaises((URLError, TimeoutError)):
+                        reader(source['id'], NOW)
+            urls = [c.args[0].full_url for c in network.return_value.open.call_args_list]
+            self.assertEqual(urls.count(url), 3)
+            self.assertTrue(all(u.endswith('/robots.txt') for u in urls))
+
+    def test_drip_response_is_not_accepted_after_deadline(self):
+        class Stream:
+            length = 0
+            def read1(self, size):
+                clock.return_value = 155
+                return b'late'
+            def read(self, size):
+                return self.read1(size)
+        with patch.object(ps.time, 'monotonic', return_value=100) as clock:
+            with self.assertRaises(TimeoutError):
+                ps.checked_body(Stream(), 1000, deadline=150)
+
+    def test_chunked_response_requires_complete_length_and_respects_ceiling(self):
+        from http.client import IncompleteRead
+        import time
+        class Stream:
+            def __init__(self, length):
+                self.length = length
+                self.chunks = iter([b'abc', b'de', b''])
+            def read1(self, size):
+                value = next(self.chunks)[:size]
+                self.length -= len(value)
+                return value
+        deadline = time.monotonic()+5
+        self.assertEqual(ps.checked_body(Stream(5), 8, deadline=deadline), b'abcde')
+        self.assertEqual(ps.checked_body(Stream(5), 3, deadline=deadline), b'abcd')
+        with self.assertRaises(IncompleteRead):
+            ps.checked_body(Stream(6), 8, deadline=deadline)
