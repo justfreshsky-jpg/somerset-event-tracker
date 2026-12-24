@@ -93,7 +93,7 @@ jobs:
           WORKSPACE_AUTOMATIC: ${{ needs.due.outputs.automatic }}
           PUBLIC_RECOVERY_DUE: ${{ needs.due.outputs.refresh }}
       - id: first
-        name: Check three public sources on the discovery runner
+        name: Check priority organizer calendars before optional page audits
         if: needs.due.outputs.refresh == 'true' && github.run_attempt == '1' && (github.event_name == 'push' || startsWith(needs.due.outputs.schedule, '30 '))
         timeout-minutes: 2
         continue-on-error: true

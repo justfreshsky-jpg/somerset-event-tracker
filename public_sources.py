@@ -69,14 +69,20 @@ _recovery_deadline = ContextVar('recovery_deadline', default=None)
 
 _stops = None
 _single_attempt = False
+_first_read_deadline = None
 _first_timeouts = set()
+_policy_timeouts = set()
 
 
 @contextmanager
 def publication_access(*, single_attempt=False):
-    global _stops, _single_attempt
+    global _stops, _single_attempt, _first_read_deadline
     _single_attempt = single_attempt
+    # Share a single budget across first-read workers, including pagination.
+    # Keep first attempts distinct from the stricter deferred-policy reader.
+    _first_read_deadline = time.monotonic() + 65 if single_attempt else None
     _first_timeouts.clear()
+    _policy_timeouts.clear()
     _robots.clear()
     _stops = {}
     try:
@@ -85,7 +91,9 @@ def publication_access(*, single_attempt=False):
         _robots.clear()
         _stops = None
         _single_attempt = False
+        _first_read_deadline = None
         _first_timeouts.clear()
+        _policy_timeouts.clear()
 
 
 def read_limits():
@@ -204,18 +212,18 @@ def _temporary_transport(error):
 
 def _read(url, binary=False):
     request = Request(url, headers={"User-Agent": AGENT, "Accept": "text/html,application/json"})
-    deadline = _recovery_deadline.get()
+    deadline = _first_read_deadline if _single_attempt else _recovery_deadline.get()
     for attempt in range(2):
         timeout = 15 if deadline is None else min(10, deadline - time.monotonic())
         if timeout <= 0:
-            raise TimeoutError('Deferred source budget exhausted')
+            raise TimeoutError('Source read budget exhausted')
         try:
             with build_opener(RejectRedirect()).open(request, timeout=timeout) as response:
                 result = urlsplit(response.geturl())
                 if result.scheme != "https" or result.hostname != urlsplit(url).hostname:
                     raise ValueError("Organizer destination changed")
                 limit = 3_000_000 if result.hostname in {"uecnj.org", "alfalahcenter.org"} else LIMIT
-                body = checked_body(response, limit)
+                body = checked_body(response, limit, deadline=deadline)
                 if len(body) > limit:
                     raise ValueError("Organizer response exceeded size limit")
                 return body if binary else decode_public(body, response.headers)
@@ -244,7 +252,17 @@ def read_public(url, binary=False):
     if origin not in _robots:
         try:
             policy_url = origin + "/robots.txt"
-            body = guarded_get(policy_url, _read)
+            # Audit pages, calendars and Friday schedules share one policy
+            # outcome per origin per pass. Only the bounded late pass resets it.
+            phase = (origin, _recovery_deadline.get() is not None)
+            if phase in _policy_timeouts:
+                raise TimeoutError('Policy timeout in this pass')
+            try:
+                body = guarded_get(policy_url, _read)
+            except OSError as error:
+                if _stops is not None and _temporary_transport(error):
+                    _policy_timeouts.add(phase)
+                raise
             try:
                 rules = robots_policy(body, policy_url)
             except ValueError as error:

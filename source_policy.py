@@ -2,14 +2,30 @@
 import hashlib
 from http.client import IncompleteRead
 import re
+import time
 from urllib.request import HTTPRedirectHandler
 from urllib.parse import unquote, urlsplit
 from urllib.robotparser import RobotFileParser
 
 
-def checked_body(response, limit):
+def checked_body(response, limit, *, deadline=None):
     """A bounded HTTP read can silently return fewer bytes than Content-Length."""
-    data = response.read(limit + 1)
+    if deadline is None or not callable(getattr(type(response), 'read1', None)):
+        data = response.read(limit + 1)
+    else:
+        # Socket inactivity limits alone cannot stop a slow stream. Check
+        # between bounded reads and never parse a partial result on timeout.
+        buffer = bytearray()
+        while len(buffer) <= limit:
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Source read budget exhausted')
+            chunk = response.read1(min(65536, limit + 1 - len(buffer)))
+            if not chunk:
+                break
+            buffer.extend(chunk)
+        data = bytes(buffer)
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError('Source read budget exhausted')
     remaining = getattr(response, 'length', None)
     if len(data) <= limit and isinstance(remaining, int) and remaining > 0:
         raise IncompleteRead(b'', remaining)
