@@ -654,3 +654,7 @@ scraping is enabled. Private calendars and restricted notices are held.
 
 The two email links on Events open a visitor's own email app to suggest public
 links for review. They cannot grant organizer access, publish events or read mail.
+
+## Optional phone update notice
+
+`site/mobile-releases.json` contains only the latest confirmed generally available US store versions for UmmahNear. Advance each platform separately through a reviewed PR after verifying the corresponding public store listing and availability. Never use a pending build, private beta or limited rollout. Check the served file against the approved bytes after publication. Revert the affected value if distribution stops. The optional advisory is independent of the calendar receipt and carries no links, tracking or user data.
