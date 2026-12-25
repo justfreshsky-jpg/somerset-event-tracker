@@ -601,6 +601,48 @@ class DiscoveryTests(unittest.TestCase):
             c.report_limits(error.diagnostic.encode(),['http_error:'+key])
             log.assert_not_called()
 
+    def test_reviewed_linked_events_page_has_one_bounded_exception(self):
+        from unittest.mock import MagicMock
+        root = 'https://www.masjidattawheedchicag.org/'
+        events = root + 'events'
+        def html(size):
+            prefix = b'<html><main>Public events and activities at the community center.</main><script>'
+            tail = b'</script></html>'
+            return prefix + b' ' * (size - len(prefix) - len(tail)) + tail
+        def request(req, timeout):
+            data = pages[req.full_url]
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.headers.get_content_charset.return_value = 'utf-8'
+            response.read.side_effect = io.BytesIO(data).read
+            response.geturl.return_value = req.full_url
+            return response
+        pages = {root: b'<main>Official community calendar and public announcements <a href="/events">Events</a></main>',
+                 root+'robots.txt': b'User-agent: *\nAllow: /', events: html(2_490_980)}
+        key = hashlib.sha256(root.encode()).hexdigest()[:16]
+        prior = dict(batch=dict(BATCH, candidates=[dict(source_url=root,url=root)], gaps=['size_limit:'+key]),
+                     coverage=dict(required=2,successful=1))
+        self.addCleanup(intake.read.cache_clear)
+        with patch.object(intake, 'public_host'), patch.object(c, 'build_opener') as opener, \
+             patch.object(intake, 'build_opener', opener), patch.object(c, 'seeds', return_value=[root]):
+            opener.return_value.open.side_effect = request
+            updated = intake.recover_size_limits(prior['batch'],prior['coverage'],NOW)
+            self.assertEqual(updated['coverage'],dict(required=2,successful=2))
+            self.assertEqual(updated['batch']['gaps'],[])
+            self.assertIn(dict(source_url=root,url=events),updated['batch']['candidates'])
+            self.assertEqual(intake.read(events,verification=True).encode(),pages[events])
+            for other in (events+'/', events+'?date=1', root+'other', root+'robots.txt', root):
+                self.assertEqual(c.organizer_page_limit(other),2_000_000)
+            pages[events] = html(3_000_001)
+            with self.assertRaises(c.PageTooLarge):
+                c.scan(root, time.monotonic()+10)
+            with self.assertRaisesRegex(ValueError,'too large'):
+                intake.read(events)
+            pages[root+'robots.txt'] = b'User-agent: *\nDisallow: /events'
+            with self.assertRaisesRegex(ValueError,'Access blocked'):
+                c.scan(root, time.monotonic()+10)
+        self.assertEqual(prior['coverage']['successful'],1)
+
     def test_reviewed_nbic_limit_and_existing_mcmc_feed(self):
         class Headers(dict):
             def get_content_charset(self):
