@@ -53,6 +53,14 @@
     }
     return closest;
   }
-  const api = {states, radius, radiusMiles, earthMiles, validCoords, miles, intersects, lookup, nearestCity};
+  // Every state with listings has an entry. Validate the whole index before
+  // treating an omitted state as empty or advancing the active revision.
+  function validIndex(index) {
+    return index?.version === 1 && Array.isArray(index.states) && index.states.length <= 51 &&
+      index.states.every(row => typeof row?.state === 'string' && Object.hasOwn(states,row.state) &&
+        row.url === 'catalog/us-' + row.state + '.json' && /^[a-f0-9]{64}$/.test(row.sha256)) &&
+      new Set(index.states.map(row => row.state)).size === index.states.length;
+  }
+  const api = {validIndex, states, radius, radiusMiles, earthMiles, validCoords, miles, intersects, lookup, nearestCity};
   if (typeof module !== 'undefined' && module.exports) module.exports=api; else root.Nearby=api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
