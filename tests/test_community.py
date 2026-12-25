@@ -44,6 +44,33 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(parse_program(page({'node': node}), URL,
                                       datetime(2027, 2, 1, tzinfo=timezone.utc)), [])
 
+    def test_local_series_anchor_requires_matching_zones_and_reviewed_clock(self):
+        node = program()
+        schedule = node['props']['schedule'][0]
+        schedule['timeZone'] = 'America/New_York'
+        schedule['rule']['dtstart'] = '2026-10-18T13:30'
+        row, = parse_program(page({'node': node}), URL, NOW)
+        self.assertEqual(row['start'], '2026-12-06')
+        for zone, start in [(None, '2026-10-18T13:30'),
+                            ('America/Chicago', '2026-10-18T13:30'),
+                            ('America/Chicago', '2026-10-18T17:30:00Z'),
+                            ('America/New_York', '2026-10-18T14:30'),
+                            ('America/New_York', '2026-10-11T13:30'),
+                            ('America/New_York', '2026-10-18')]:
+            schedule['timeZone'] = zone
+            schedule['rule']['dtstart'] = start
+            with self.subTest(zone=zone, start=start), self.assertRaises(ValueError):
+                parse_program(page({'node': node}), URL, NOW)
+
+    def test_local_series_anchor_never_supplies_occurrence_timezone(self):
+        node = program()
+        schedule = node['props']['schedule'][0]
+        schedule['timeZone'] = 'America/New_York'
+        schedule['rule']['dtstart'] = '2026-10-18T13:30'
+        schedule['dates'][0]['dt'] = '2026-12-06T13:30'
+        with self.assertRaisesRegex(ValueError, 'occurrence timezone'):
+            parse_program(page({'node': node}), URL, NOW)
+
     def test_old_season_timezone_or_disagreement_fails_closed(self):
         for change in ('old-anchor', 'wrong-weekday', 'wrong-time', 'no-zone'):
             node = program()
