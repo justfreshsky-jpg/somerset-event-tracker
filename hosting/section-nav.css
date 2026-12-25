@@ -415,3 +415,38 @@ html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-o
   .events-main .event-tabs button, #rem-dialog p) {
   line-height: 2;
 }
+
+/* The two short selectors share a row only when both are needed and fit.
+   Longer filters and location recovery instructions retain the full width. */
+.events-main #location-editor > summary {
+  min-block-size: 48px;
+  align-content: center;
+  padding-block: .25rem;
+}
+.events-main #location-status { margin-top: .25rem; line-height: 1.4; }
+.events-main #location-editor:not([open]) { margin-top: 0; }
+.events-main .area-controls label { min-inline-size: 0; align-content: end; }
+.events-main .area-controls select { min-inline-size: 0; }
+@container (min-width: 16.25em) {
+  .events-main .area-controls:has(> #radius-control:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: .55rem;
+  }
+  .events-main .area-controls #radius-control { margin-top: 0; }
+  .events-main .area-controls > :not(label) { grid-column: 1 / -1; }
+  .events-main .area-controls > label > select { padding-inline: .4rem; }
+}
+.events-main .event:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+.events-main .event { scroll-margin-top: .75rem; }
+.events-main .results-shortcut, .mosques-page .friday-shortcut {
+  min-block-size: 48px;
+  padding-inline: .65rem;
+  background: #e0f5ee;
+  border: 1px solid #65968b;
+  border-radius: .7rem;
+  text-decoration: none;
+  font-weight: 700;
+  color: #0e514a;
+}
+.events-main .results-shortcut:hover, .mosques-page .friday-shortcut:hover { text-decoration: underline; }

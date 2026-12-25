@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const {webcrypto}=require('node:crypto');
-function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[]) {
+function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[],storage) {
  const elements=new Map(),timers=new Map(),listeners=new Map();let focused='',timerId=0;
  const document={documentElement:{hasAttribute:()=>false},visibilityState:'visible',activeElement:null,querySelectorAll:q=>q==="[data-mode]"?tabModes.map((mode,i)=>Object.assign(get("tab-"+mode),{dataset:{mode},offsetTop:i*50})):[],addEventListener:(name,fn)=>listeners.set(name,fn)};
  function element(tag='div',id='') {
@@ -29,7 +29,7 @@ function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[
   ...(native?{HTMLGeolocationElement:function(){}}:{}),
   setInterval:callback=>listeners.set('interval',callback),AbortController,crypto:webcrypto,TextDecoder,URL,
   Nearby:require('../site/location.js'),Tracker:require('../site/filters.js'),t:s=>s,language:'en',locale:()=> 'en-US',
-  eventText:(event,key)=>event[key],applyLanguage(){},localStorage:{setItem(){throw Error('Location must not be persisted');}}});
+  eventText:(event,key)=>event[key],applyLanguage(){},localStorage:storage || {setItem(){throw Error('Location must not be persisted');}}});
  vm.runInContext(fs.readFileSync('site/app.js','utf8'),context);
  return {context,get,document,focused:()=>focused,dispatch:name=>listeners.get(name)(),
   timeout:(delay=12000)=>{for(const entry of [...timers.values()])if(entry.delay===delay)entry.callback();},
@@ -566,4 +566,32 @@ test('stacked tabs respond to vertical arrows even in RTL',()=>{
  assert.equal(p.focused(),'tab-national');
  p.get('tab-national').onkeydown({key:'ArrowUp',preventDefault(){}});
  assert.equal(p.focused(),'tab-central');
+});
+
+test('distance follows the visitor across pages without retaining a location',()=>{
+ const values=new Map();
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+ const reopen=()=>page({},undefined,false,[],storage).get('radius');
+ const radius=reopen();
+ assert.equal(radius.value,'30');
+ radius.value='50';radius.onchange();
+ assert.deepEqual([...values.values()],['50']);
+ assert.equal(reopen().value,'50');
+ values.set([...values.keys()][0],'100');
+ assert.equal(reopen().value,'30');
+ assert.equal(page().get('radius').value,'30');
+});
+
+test('opening the next page lands on its first event, past old headings and cards',()=>{
+ const p=page();
+ p.run(`const NativeDate=Date;const clock=Date.parse('2026-12-02T14:00:00Z');
+ Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}};
+ const entry={organizer:'Test',venue:'Hall',city:'Somerset',state:'NJ',kind:'local',tz:'America/New_York',source_id:'fixture',
+   url:'https://example.org/event',start:'2026-12-02',end:'2026-12-02',time:'10 AM',checked:'2026-12-02T13:00:00Z',expires_at:'2026-12-02T15:00:00Z'};
+ catalog={events:Array.from({length:15},(_,i)=>({...entry,id:String(i),title:'Meeting '+i})),sources:[]};render();`);
+ const cards=()=>p.get('events').children.filter(node=>node.tagName==='article');
+ assert.equal(cards().length,12);
+ p.get('show-more').onclick();
+ assert.equal(cards().length,15);
+ assert.equal(p.document.activeElement,cards()[12]);
 });

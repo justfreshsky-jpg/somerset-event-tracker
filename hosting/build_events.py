@@ -9,7 +9,7 @@ ASSETS = ('app.js', 'filters.js', 'location.js', 'i18n.js', 'style.css',
           'favicon.png', 'apple-touch-icon.png')
 
 
-NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css?v=saved1"><script defer src="/events-assets/reading.js"></script>'
+NAV_STYLES = '<link rel="stylesheet" href="/events-assets/section-nav.css?v=access2"><script defer src="/events-assets/reading.js"></script>'
 
 
 LANGUAGE_NAMES = {

@@ -344,11 +344,25 @@ get('event-type').onchange = updateFilters;
 get('organizer').onchange = updateFilters;
 get('period').onchange = updateFilters;
 get('clear').onclick = clearFilters;
-get('show-more').onclick = () => { shown += 12; render(); if(get('show-more').hidden) box.focus(); };
+get('show-more').onclick = () => {
+  const firstNew = shown;
+  shown += 12;
+  render();
+  const item = Array.from(renderedCards.values())[firstNew];
+  if (!item) { box.focus(); return; }
+  item.tabIndex = -1;
+  item.focus();
+};
 
 function chosenRadius() { return Nearby.radius(get('radius').value); }
 function radiusLabel() { return t('Within ' + chosenRadius() + ' miles'); }
+// Only the selected distance is saved. No device position or search query.
+const radiusKey = 'ummahnear.radius.v1';
+let savedRadius;
+try { savedRadius = localStorage.getItem(radiusKey); } catch { /* Session only. */ }
+get('radius').value = String(Nearby.radius(savedRadius));
 get('radius').onchange = () => {
+  try { localStorage.setItem(radiusKey, String(chosenRadius())); } catch { /* Session only. */ }
   updateFilters();
   renderLocationStatus();
   if(area.value === 'nearby' && area.center) loadNearby(++locationRequest);
