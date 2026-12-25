@@ -463,6 +463,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
               for place in (indexes[1][1] if len(indexes) == 2 else []) if east_accounts.get(place['directory_url']) is not None]
     source_status = {}
     interrupted_map = None
+    map_gap = None
     missing_sites = any(not r['official_url'] for r in batch)
     for name, lookup in [('wikidata', supplemental), *extra_sources]:
         source_status[name] = 'not-requested'
@@ -480,9 +481,14 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
                 cause = exc.reason if isinstance(exc, URLError) else exc
                 gateway = (isinstance(exc, HTTPError) and exc.code in (502, 504)
                            and not any(key.lower() == 'retry-after' for key in (exc.headers or {})))
+                # Fixed diagnostic only. No provider body, URL or profile.
+                map_gap = ('http-' + str(exc.code) if isinstance(exc, HTTPError) and type(exc.code) is int and 100 <= exc.code <= 599
+                           else 'policy-or-data' if isinstance(exc, (ValueError, KeyError, TypeError))
+                           else 'transport')
                 if gateway or _temporary_transport(exc) or (
                         not isinstance(exc, HTTPError) and isinstance(cause, (http.client.IncompleteRead, ConnectionAbortedError))):
                     interrupted_map = lookup
+                    map_gap = 'interrupted'
     if public_indexes and missing_sites:
         from public_indexes import CHICAGO, NEW_YORK, council, overture
         from cloud_discovery import read_page
@@ -528,7 +534,7 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
             'profile_exclusions': dict(exclusions), 'profile_failures': dict(failures),
             'social_counts': social_counts, 'social_leads': social_leads, 'website_leads': leads,
             'place_matches': matches,
-            'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
+            'map_gap': map_gap, 'wikidata_status': source_status['wikidata'], 'website_source_status': source_status,
             'cursor': (start + len(selected)) % len(queue)}
 
 
@@ -772,6 +778,9 @@ def main():
                 print('Directory input unavailable:', result['input_failure'])
                 result = None
             else:
+                if result.get('map_gap'):
+                    print('Optional map primary:', result['map_gap'], 'compact fallback:',
+                          result['website_source_status'].get('openstreetmap_sites','not-requested'))
                 if result.get('primary_only'):
                     print('Primary profiles only. Optional directory not used.')
                 print('Directory profile coverage:', result['profile_checks']['successful'],

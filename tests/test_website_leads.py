@@ -117,6 +117,30 @@ class WebsiteLeads(unittest.TestCase):
             self.assertEqual(self.match(dict(other, address=street, name=self.row['name'])), {})
         self.assertEqual(self.match(dict(other, coords=[40.732, -74.17])), {})
 
+    def test_torn_index_detected_before_json_or_gzip_is_cached(self):
+        import gzip, io, http.client
+        from unittest.mock import MagicMock
+        opener = MagicMock()
+        raw = b'{"results":{"bindings":[]}}'
+        with patch.object(sources,'build_opener',return_value=opener):
+            for data, encoding, missing in [(raw,'',7), (gzip.compress(raw)[:-4],'gzip',0)]:
+                resp = io.BytesIO(data)
+                resp.headers = {'Content-Encoding':encoding}
+                resp.length = missing
+                opener.open.return_value = resp
+                with self.assertRaises(http.client.IncompleteRead):
+                    sources.bindings(sources.OSM_URL,'fixture')
+
+    def test_postal_spelling_equivalence_keeps_number_unit_direction_and_name_checks(self):
+        for a,b in [('12 Northeast First Street','12 N.E. 1st St'),
+                    ('12 West Fourth Avenue Suite 4','12 W 4th Ave Ste 4')]:
+            self.assertEqual(sources.website_street(a),sources.website_street(b))
+            self.row['address'] = a
+            self.assertFalse(self.match(dict(self.place,address=b)))
+            self.assertIn('a',self.match(dict(self.place,address=b,name=self.row['name'])))
+            for variant in (b.replace('12','13'),b+' Ste 5',b.replace('N.E.', 'S.E.').replace(' W ', ' E ')):
+                self.assertNotEqual(sources.website_street(a),sources.website_street(variant))
+
     def test_cold_query_timeout_and_compressed_limit(self):
         import gzip, json, io
         from unittest.mock import MagicMock

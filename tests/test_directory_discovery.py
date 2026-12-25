@@ -645,6 +645,10 @@ class OptionalMapRecovery(unittest.TestCase):
             pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(website=None), URL: html(website=None)}
             result = q.collect(0, NOW, pages.__getitem__, budget=budget,
                                extra_sources=[('openstreetmap', osm), ('dbpedia', db)])
+            if retry:
+                self.assertEqual(result['map_gap'], 'interrupted')
+            self.assertNotIn('map_gap', q.inventory_files(result,NOW)[1])
+            self.assertNotIn('https://', str(result['map_gap']))
             self.assertEqual(calls, ['map', 'db', 'map'] if retry else ['map','db'] if budget > 75 else ['db'])
             self.assertEqual(result['website_source_status']['openstreetmap'],
                              'read' if retry else 'unavailable' if budget > 75 else 'not-requested')
