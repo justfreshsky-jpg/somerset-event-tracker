@@ -93,6 +93,35 @@ class ReadIntegrityTests(unittest.TestCase):
                     with self.assertRaises((OSError,ValueError)):
                         cloud.readable_document(body,url)
 
+    def test_cutoff_description_is_not_an_access_challenge(self):
+        import cloud_discovery as cloud
+        start = b'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\n'
+        partial = start + b'DESCRIPTION:Designed to challenge and develop skills\r\nEND:VEVENT\r\n'
+        good = b'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR'
+        self.addCleanup(cloud.read.cache_clear)
+        for suffix in ('?ical=1', 'export', 'ical/', 'feed.ics'):
+            url = URL + suffix
+            with self.subTest(suffix=suffix), patch.object(cloud,'public_host'), patch.object(cloud,'build_opener') as net, patch.object(cloud.time,'sleep'):
+                response = SourceTransportRetryTests().response
+                net.return_value.open.side_effect = [response(partial), response(good)]
+                self.assertEqual(cloud.read(url), good.decode())
+                self.assertEqual(cloud.read(url), good.decode())
+                self.assertEqual(net.return_value.open.call_count, 2)
+        for extra in (b'challenge', b'Access denied', b'CAPTCHA', b'429', b'<html>', b'Verify you are human'):
+            self.assertFalse(cloud.interrupted_calendar(URL+'?ical=1', (partial+extra).decode()))
+
+    def test_calendar_failure_reports_shape_without_text(self):
+        import cloud_discovery as cloud
+        for body, code in [('<html>fixture-secret</html>', 'calendar_non_ical'),
+                           ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:fixture-secret', 'calendar_cutoff'),
+                           ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VCALENDAR', 'calendar_malformed'),
+                           ('BEGIN:VCALENDAR\nBEGIN:VEVENT\nEND:VEVENT\nEND:VCALENDAR', 'calendar_unsupported')]:
+            with self.subTest(code=code), self.assertRaises(ValueError) as ctx:
+                cloud.readable_document(body, URL+'?ical=1')
+            self.assertEqual(str(ctx.exception), 'Incomplete calendar export')
+            self.assertEqual(ctx.exception.reason, code)
+            self.assertFalse(cloud.website_outage(ctx.exception))
+
     def test_short_http_body_cannot_clear_a_calendar_or_grant_access(self):
         from http.client import IncompleteRead
         import cloud_discovery as cloud

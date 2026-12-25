@@ -106,6 +106,7 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
                                 (ValueError('fixture-secret'), 'rejected_lead'),
                                 (AssertionError('fixture-secret'), 'verification_error'),
                                 (ValueError('Incomplete calendar export'), 'incomplete_calendar'),
+                                (cloud.IncompleteCalendar('BEGIN:VCALENDAR\nfixture-secret', None), 'calendar_cutoff'),
                                 (ValueError('Public response too large'), 'response_too_large'),
                                 (TimeoutError('Discovery deadline'), 'budget_exhausted')]:
             current = self.publish(NOW + timedelta(minutes=5), self.before, failure)
