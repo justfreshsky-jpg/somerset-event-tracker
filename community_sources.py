@@ -96,7 +96,17 @@ def parse_program(body, url, now):
     if not isinstance(schedules, list) or len(schedules) != 1:
         raise ValueError('Reviewed community schedule changed')
     schedule = schedules[0]
-    if stamp(schedule.get('rule', {}).get('dtstart')).date().isoformat() != rule['anchor']:
+    if schedule.get('timeZone', ZONE.key) != ZONE.key:
+        raise ValueError('Community schedule timezone changed')
+    # UmmahX also emits a local series anchor. Accept only the exact reviewed
+    # wall time with a second, explicit zone. Occurrences still require offsets.
+    anchor = schedule.get('rule', {}).get('dtstart')
+    hour, minute = rule['clock']
+    reviewed = f"{rule['anchor']}T{hour:02d}:{minute:02d}"
+    if anchor == reviewed:
+        if schedule.get('timeZone') != ZONE.key:
+            raise ValueError('Community series timezone missing')
+    elif stamp(anchor).date().isoformat() != rule['anchor']:
         raise ValueError('Community season anchor changed')
     dates = schedule.get('dates')
     if not isinstance(dates, list):
