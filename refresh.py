@@ -568,7 +568,6 @@ def publish_catalog():
     read_page = shared_mosque_reader(roster, read_public)
     from first_reads import receive
     initial = receive(now, os.environ)
-    page_coverage = review(now, read_page)
 
     prior_report = previous[-1].get('discovery') if previous else None
     if not isinstance(prior_report, dict) or prior_report.get('checked_at') != previous[-1]['generated_at']:
@@ -612,7 +611,8 @@ def publish_catalog():
     venue_points.apply(catalog, now)
     approvals.add_places(catalog['state_directory'], saved, now)
     coverage(catalog, previous)
-    catalog['mosque_source_coverage'] = page_coverage
+    # Required calendar reads have priority over optional site audits.
+    catalog['mosque_source_coverage'] = review(now, read_page, sources=catalog['sources'])
     temporary = OUTPUT.with_suffix(".tmp")
     temporary.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
     temporary.replace(OUTPUT)

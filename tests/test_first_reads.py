@@ -55,7 +55,9 @@ class SplitReads(unittest.TestCase):
             self.assertEqual(coverage([source],NOW.isoformat(),env)['successful'],0)
 
     def test_timeout_reaches_second_runner_but_access_and_parser_failures_do_not(self):
-        self.assertEqual(len(self.catalog(self.transfer(TIMEOUT),lambda *_:[ROW])['events']),1)
+        from http.client import IncompleteRead
+        for error in (TIMEOUT, IncompleteRead(b'short')):
+            self.assertEqual(len(self.catalog(self.transfer(error),lambda *_:[ROW])['events']),1)
         prior = refresh.build_catalog([SOURCE],lambda *_:[ROW],[],START-timedelta(hours=3))
         for failure in [HTTPError(SOURCE['url'],403,'no',{},None), ValueError('policy'),
                         HTTPError(SOURCE['url'],429,'slow',{},None), URLError('invalid certificate')]:
@@ -198,9 +200,10 @@ class SplitReads(unittest.TestCase):
         self.assertEqual([e['title'] for e in result['events']],['New session'])
         self.assertEqual({s['id']:s['status'] for s in result['sources']},
                          {'mcmc':'ok','mcmc-jummah':'error','icna-national':'ok',
-                          'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error'})
+                          'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error',
+                          'ismc':'error','mcsc':'error','tawheed-edison':'error'})
         self.assertEqual(health_receipt.effective_coverage(result['sources'],NOW.isoformat(),ENV),
-                         {'required':7,'successful':2})
+                         {'required':10,'successful':2})
 
     def test_missing_expected_transfer_blocks_hosts_before_page_review(self):
         from mosque_coverage import inspect
@@ -296,20 +299,28 @@ class SplitReads(unittest.TestCase):
         self.assertIsNone(ps._first_read_deadline)
 
     def test_iceb_roles_and_optional_audit_share_one_robots_timeout_per_pass(self):
+        self.check_paired_policy(TIMEOUT)
+
+    def test_short_policy_response_cannot_trigger_repeat_reads_for_a_second_role(self):
+        from http.client import IncompleteRead
+        self.check_paired_policy(IncompleteRead(b'User-agent: *'))
+
+    def check_paired_policy(self, error):
+        from http.client import IncompleteRead
         import time
         url = 'https://www.icebnj.net/robots.txt'
         sources = [first.SOURCES[k] for k in ('iceb', 'iceb-jummah')]
         with patch.object(ps, 'build_opener') as network, patch.object(ps.time, 'sleep'):
-            network.return_value.open.side_effect = TIMEOUT
+            network.return_value.open.side_effect = error
             raw = first.collect(START, ENV)
             with ps.publication_access():
                 initial = first.receive(NOW, dict(ENV, FIRST_READS=raw))
                 self.assertFalse(initial)
-                with self.assertRaises(URLError):
+                with self.assertRaises((URLError, IncompleteRead)):
                     ps.read_public(sources[0]['url'])
                 reader = ps.collect_direct(sources, NOW, ps.fetch_events, time.monotonic()+90)
                 for source in sources:
-                    with self.assertRaises((URLError, TimeoutError)):
+                    with self.assertRaises((URLError, TimeoutError, IncompleteRead)):
                         reader(source['id'], NOW)
             urls = [c.args[0].full_url for c in network.return_value.open.call_args_list]
             self.assertEqual(urls.count(url), 3)

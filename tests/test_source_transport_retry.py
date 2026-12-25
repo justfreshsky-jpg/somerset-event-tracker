@@ -70,6 +70,29 @@ class SourceTransportRetryTests(unittest.TestCase):
                 sleep.assert_not_called()
 
 class ReadIntegrityTests(unittest.TestCase):
+    def test_calendar_tail_can_recover_once_before_any_body_is_cached(self):
+        import cloud_discovery as cloud
+        url = URL + '?ical=1'
+        start = b'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+        good = start + b'END:VCALENDAR'
+        self.addCleanup(cloud.read.cache_clear)
+        for first, second, count in [(start, good, 2), (start, start, 2), (good, None, 1),
+                                    (b'<html>Access denied</html>', None, 1),
+                                    (start + b'<html>Access denied</html>', None, 1),
+                                    (start + b'BEGIN:VEVENT\nEND:VCALENDAR', None, 1)]:
+            cloud.read.cache_clear()
+            with self.subTest(body=first), patch.object(cloud,'public_host'), patch.object(cloud,'build_opener') as net, \
+                    patch.object(cloud.time,'sleep'):
+                response = SourceTransportRetryTests().response
+                net.return_value.open.side_effect = [response(first), response(second)]
+                body = cloud.read(url)
+                self.assertEqual(net.return_value.open.call_count, count)
+                if good in (first,second):
+                    self.assertEqual(cloud.readable_document(body,url),good.decode())
+                else:
+                    with self.assertRaises((OSError,ValueError)):
+                        cloud.readable_document(body,url)
+
     def test_short_http_body_cannot_clear_a_calendar_or_grant_access(self):
         from http.client import IncompleteRead
         import cloud_discovery as cloud

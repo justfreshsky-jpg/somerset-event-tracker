@@ -940,6 +940,13 @@ def recover_collection(previous, allowed_sources, scan_fn=scan, budget=180):
                      'successful': coverage['successful'] + result['coverage']['successful']}})
 
 
+def recovery_evidence(result):
+    """A retry moves candidates to the end. Ordering is not new evidence."""
+    batch = result['batch']
+    return (result['coverage'], sorted(batch['gaps']),
+            sorted((c['source_url'], c['url']) for c in batch['candidates']))
+
+
 def recovery_allowed(previous, run, env):
     if (normalize_schedule(env.get('SCHEDULE_EXPRESSION')) not in RECOVERY_SLOTS
             or env.get('PUBLIC_RECOVERY_DUE') != 'true' or not automatic(env)
@@ -1055,6 +1062,11 @@ def main():
             prior = validate_result({'batch': json.loads(raw), 'coverage': current['coverage']})
             if prior['batch']['candidates'] and all(':' in gap for gap in prior['batch']['gaps']):
                 recovery = prior
+                if all(gap.partition(':')[0] in SKIP_CODES for gap in prior['batch']['gaps']):
+                    # Protected sites wait for the next daily scan. No retry
+                    # can repair identity-only shortfalls, either.
+                    print('No retryable discovery reads. Keeping the original receipt.')
+                    return
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / 'result.json'
         args = [sys.executable, str(Path(__file__).resolve()), '--collect', str(output)]
@@ -1072,6 +1084,9 @@ def main():
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
             result = recovery or {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
+    if recovery and recovery_evidence(result) == recovery_evidence(recovery):
+        print('No change in recovery evidence. Keeping the original receipt.')
+        return
     mark_mosque_skips(result, now)
     if not recovery:
         result = include_identity_roles(result, now)

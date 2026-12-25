@@ -151,18 +151,24 @@ The December 3 ISNA scan passed a later read-only check; its earlier manual fail
 cannot be diagnosed exactly because that older collector discarded its exception.
 This recovery change does not turn that failed scan into successful coverage.
 
-MCMC events, MCMC Friday times and the ICNA national convention start on the
-existing discovery runner after approval sync, immediately before publication.
+The existing discovery runner checks ten priority roles immediately before
+publication. They cover MCMC and ICEB events and Friday times, ICNA national,
+MCNJ, ICMC Mercer, ISMC, MCSC and Tawheed Edison. Five workers share the same
+65-second budget. Required calendars precede optional site audits. Audits reuse
+the verified calendar result for its required pages, including verified empty
+calendars, and do not retry a failed adapter.
 This first attempt runs on primary publications and source releases only. It
 uses the regular public adapters and serializes requests to the same organizer.
 The publisher accepts only bounded public facts from its own workflow output,
 for the same main commit, event, run, original attempt and Eastern date. The
 first read must be at most five minutes old. Approval is checked again before
-using the data. A missing expected transfer holds both hosts for this run so
+using the data. A missing expected transfer holds the early hosts for this run so
 an access stop cannot be lost. A complete empty result
 can remove an old listing. A changed timetable or denied read stays a failure.
 A timeout leaves the role for the publisher on a different runner. Its direct
-GET omits the already spent immediate retry. The existing late retry is bounded.
+GET omits the already spent immediate retry. Only the bounded late pass may
+recheck an inconclusive robots response. A valid policy must allow the page.
+Rate limits, challenges and explicit access denials do not qualify.
 Failures keep still-valid listings with the original expiry. The 04:05 pass
 can reuse the verified 03:30 results under the existing receipt checks and
 does not start another early read. There is no new schedule, job or artifact.
@@ -498,7 +504,12 @@ Neither polling nor a stale destination causes another deployment request.
 The existing 04:05 recovery rechecks only failed source roles from the hash-bound
 same-day batch. Successful source leads and coverage remain intact; unresolved
 identity roles, denied access and unreadable sources stay incomplete. A failed
-recovery process retains the earlier partial evidence. No timer or quota increases.
+or unchanged recovery keeps the original receipt and verification time. A batch
+with only protected skips or identity gaps starts no recovery collector. Gaps
+remain visible to monitoring. Reordering candidates cannot renew a receipt.
+A truncated iCalendar feed missing its closing marker may use the existing
+second transport attempt. An incomplete export never withdraws a listing.
+No timer or quota increases.
 The publisher reads discovery and its batch at one immutable health-status commit
 through its existing GitHub authorization, avoiding stale or mixed CDN reads.
 Organizer readers honor explicit legacy HTML encodings and retry a temporary

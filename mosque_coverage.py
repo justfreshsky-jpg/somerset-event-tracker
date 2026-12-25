@@ -51,9 +51,11 @@ def inspect(url, read):
         return {'url':url, 'status':'unavailable', 'reason':failure_details(error)}
 
 
-def review(now, read):
+def review(now, read, *, sources=()):
+    checked = {s['id']:s for s in sources}
     urls = set()
     groups = []
+    results = {}
     from mosque_affiliations import approved_roster
     for m in approved_roster(MOSQUES, now):
         website = m.get('official_url', m['url'])
@@ -61,15 +63,27 @@ def review(now, read):
                     *(r['url'] for r in m.get('program_rules',[]))]
         pages = list(dict.fromkeys(u for u in declared if not skip_social(u)))
         groups.append((m,website,pages)); urls.update(pages)
+        # Only the central adapter guarantees every configured required
+        # page was read. Reuse its verified empty scans too. A failed
+        # adapter is never an invitation to try that site again in an audit.
+        source = checked.get(m['id'])
+        if source and not m.get('directory_only'):
+            if source['status'] != 'ok':
+                for url in pages:
+                    results[url] = {'url':url, 'status':'unavailable', 'reason':'Calendar verification failed'}
+            elif 'first_check' in source or 'morning_check' in source:
+                required = {m.get('read_url', m['url']), *m.get('extra_pages', []),
+                            *(rule['url'] for rule in m.get('program_rules', []))}
+                for url in required.intersection(pages):
+                    results[url] = {'url':url, 'status':'checked_by_adapter', 'checked_at':source['last_success']}
     # Avoid concurrent requests (including robots reads) to the same organizer.
     by_host = {}
-    for url in sorted(urls):
+    for url in sorted(urls - results.keys()):
         by_host.setdefault(urlsplit(url).hostname, []).append(url)
 
     def inspect_host(pages):
         return {url: inspect(url, read) for url in pages}
 
-    results = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
         for inspected in pool.map(inspect_host, by_host.values()):
             results.update(inspected)

@@ -181,12 +181,30 @@ def read(url, limit=None, *, verification=False):
                     if not urlsplit(url).path.lower().endswith('.pdf') or response.headers.get_content_type() != 'application/pdf':
                         raise OSError('Unreadable announcement page')
                     return document(raw)
-                return decode_public(raw, response.headers)
+                body = decode_public(raw, response.headers)
+            # A closed connection can leave a 200 response with an unfinished
+            # calendar and no Content-Length. Use the existing second attempt
+            # before caching it. Never retry HTML, a challenge or a complete feed.
+            if not attempt and interrupted_calendar(url, body):
+                time.sleep(1)
+                continue
+            return body
         except OSError as error:
             if attempt or not _temporary_transport(error):
                 raise
             time.sleep(1)
 
+
+
+def interrupted_calendar(url, body):
+    from cloud_collect import calendar_feed
+    if not calendar_feed(url):
+        return False
+    text = body.lstrip('\ufeff \r\n\t')
+    return (text.startswith(('BEGIN:VCALENDAR\r\n', 'BEGIN:VCALENDAR\n'))
+            and 'END:VCALENDAR' not in text.upper() and '<' not in text
+            and not re.search(r'denied|forbidden|blocked|security|verify|captcha|challenge|rate limit|'
+                              r'too many|log.in|sign.in|unauthorized|\b(?:401|403|429)\b', text, re.I))
 
 
 def checked_redirect(source, target):
@@ -1290,6 +1308,9 @@ class DailyDeferrals:
             reason = 'transport_unclassified' if isinstance(error, OSError) else 'verification_error'
             if isinstance(error, TimeoutError):
                 reason = 'budget_exhausted'
+            elif isinstance(error, ValueError):
+                reason = {'Incomplete calendar export': 'incomplete_calendar',
+                          'Public response too large': 'response_too_large'}.get(str(error), reason)
             with self.lock:
                 self.issues[pair] = reason
             return False

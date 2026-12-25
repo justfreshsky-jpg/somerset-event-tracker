@@ -72,6 +72,7 @@ _single_attempt = False
 _first_read_deadline = None
 _first_timeouts = set()
 _policy_timeouts = set()
+_deferred_policies = set()
 
 
 @contextmanager
@@ -83,6 +84,7 @@ def publication_access(*, single_attempt=False):
     _first_read_deadline = time.monotonic() + 65 if single_attempt else None
     _first_timeouts.clear()
     _policy_timeouts.clear()
+    _deferred_policies.clear()
     _robots.clear()
     _stops = {}
     try:
@@ -94,17 +96,20 @@ def publication_access(*, single_attempt=False):
         _first_read_deadline = None
         _first_timeouts.clear()
         _policy_timeouts.clear()
+        _deferred_policies.clear()
 
 
 def read_limits():
     """Transfer only public access stops and already spent transport attempts."""
-    return {'stops': dict(_stops or {}), 'timeouts': sorted(_first_timeouts)}
+    return {'stops': dict(_stops or {}), 'timeouts': sorted(_first_timeouts),
+            'deferred_policies': sorted(_deferred_policies)}
 
 
 def apply_read_limits(limits):
     if _stops is not None:
         _stops.update(limits['stops'])
         _first_timeouts.update(limits['timeouts'])
+        _deferred_policies.update(limits['deferred_policies'])
 
 
 def hold_origins(urls):
@@ -126,6 +131,9 @@ def guarded_get(url, get, **kwargs):
             if code is None:
                 raise ValueError('First read access status unavailable')
             raise HTTPError(denied, code, 'Source access unavailable', {}, None)
+    if origin in _deferred_policies and not (
+            url == origin + '/robots.txt' and _recovery_deadline.get() is not None):
+        raise InconclusivePolicy('Unreadable robots policy')
     try:
         return get(url, **kwargs)
     except HTTPError as error:
@@ -227,6 +235,10 @@ def _read(url, binary=False):
                 if len(body) > limit:
                     raise ValueError("Organizer response exceeded size limit")
                 return body if binary else decode_public(body, response.headers)
+        except IncompleteRead:
+            if _single_attempt:
+                _first_timeouts.add(url)
+            raise
         except OSError as error:
             # Retry an idempotent read once; access, TLS identity and content
             # failures never qualify. Every attempt keeps the same safety limits.
@@ -259,19 +271,28 @@ def read_public(url, binary=False):
                 raise TimeoutError('Policy timeout in this pass')
             try:
                 body = guarded_get(policy_url, _read)
-            except OSError as error:
-                if _stops is not None and _temporary_transport(error):
+            except (OSError, ValueError, IncompleteRead) as error:
+                if phase[1] and origin in _deferred_policies:
+                    hold_origins([url])
+                elif _stops is not None and (_temporary_transport(error) or isinstance(error, IncompleteRead)):
                     _policy_timeouts.add(phase)
                 raise
             try:
                 rules = robots_policy(body, policy_url)
+                _deferred_policies.discard(origin)
             except ValueError as error:
                 # A late check may re-read only the policy. Never retry a
                 # challenge, a denial or a document with unparsed directives.
                 if (len(body.encode('utf-8')) > 128_000 or re.search(
                         r'user-agent|allow|denied|blocked|forbidden|challenge|captcha|'
                         r'verify|human|rate limit|too many|sign.in|log.in|unauthorized|access|security|\b(?:401|403|429)\b', body, re.I)):
+                    hold_origins([url])
                     raise
+                if _stops is not None:
+                    if phase[1]:
+                        hold_origins([url])
+                    else:
+                        _deferred_policies.add(origin)
                 raise InconclusivePolicy('Unreadable robots policy') from error
         except HTTPError as error:
             # Only a genuinely missing policy permits an empty rule set.

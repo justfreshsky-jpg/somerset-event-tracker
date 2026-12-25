@@ -105,6 +105,8 @@ class DailyDeferralTests(ReviewedFixtures, unittest.TestCase):
         for failure, reason in [(OSError(errno.EIO, 'fixture-secret'), 'transport_unclassified'),
                                 (ValueError('fixture-secret'), 'rejected_lead'),
                                 (AssertionError('fixture-secret'), 'verification_error'),
+                                (ValueError('Incomplete calendar export'), 'incomplete_calendar'),
+                                (ValueError('Public response too large'), 'response_too_large'),
                                 (TimeoutError('Discovery deadline'), 'budget_exhausted')]:
             current = self.publish(NOW + timedelta(minutes=5), self.before, failure)
             self.assertEqual(current['sources'][0]['status'], 'partial')
