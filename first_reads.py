@@ -6,6 +6,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from http.client import IncompleteRead
 from zoneinfo import ZoneInfo
 
 from discovery import instant
@@ -17,8 +18,13 @@ EASTERN = ZoneInfo('America/New_York')
 # Read full primary evidence before optional site audits. Group by origin
 # so Friday and event reads share a policy check and all access stops.
 GROUPS = (('mcmc', 'mcmc-jummah'), ('icna-national',), ('iceb', 'iceb-jummah'),
-          ('mcnj-website',), ('icmc-mercer',))
+          ('mcnj-website',), ('icmc-mercer',),
+          ('ismc',), ('mcsc',), ('tawheed-edison',))
+# These lightweight adapters also accept organizer-issued, same-site detail links.
+# Never allow a query, alternate host, dot segments or redirects in a transfer.
 DETAIL = {
+    **{source['id']: re.compile(re.escape(source['url']) + r'(?:[a-zA-Z0-9_-]+/){0,5}[a-zA-Z0-9_-]+(?:\.html?)?/?')
+       for source in public.CENTRAL_MOSQUES if source['id'] in {'ismc', 'mcsc', 'tawheed-edison'}},
     'iceb': re.compile(r'https://www\.icebnj\.net/events/[a-zA-Z0-9_-]+/?'),
     'mcnj-website': re.compile(r'https://mcnjonline\.com/events/[a-z0-9-]+/'),
     'icmc-mercer': re.compile(r'https://icmcmasjid\.org/(?:[a-zA-Z0-9_-]+/){0,5}[a-zA-Z0-9_-]+/?'),
@@ -90,12 +96,17 @@ def collect(now, env):
             except Exception as error:
                 from refresh import failure_details
                 print(key, 'first read unavailable', failure_details(error))
-                # Only a transient transport error gets another runner. A failed
-                # policy, changed document, or revoked grant is never retried.
-                outcome[key] = 'timeout' if public._temporary_transport(error) else 'hold'
+                # An inconclusive policy may only enter the existing late
+                # policy check. Denials, challenges and parser errors stay held.
+                if isinstance(error, public.InconclusivePolicy):
+                    outcome[key] = 'deferred-policy'
+                elif public._temporary_transport(error) or isinstance(error, IncompleteRead):
+                    outcome[key] = 'timeout'
+                else:
+                    outcome[key] = 'hold'
         return outcome
 
-    with public.publication_access(single_attempt=True), ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
+    with public.publication_access(single_attempt=True), ThreadPoolExecutor(max_workers=5) as pool:
         results = {k: v for group in pool.map(read_group, GROUPS) for k, v in group.items()}
         limits = public.read_limits()
 
@@ -147,7 +158,7 @@ def receive(now, env):
         fresh = current(stamp, now)
         initial = {}
         for key, rows in results.items():
-            if rows == 'timeout' or grants.source_state(key, now) != 'approved':
+            if rows in ('timeout', 'deferred-policy') or grants.source_state(key, now) != 'approved':
                 continue
             if rows == 'hold':
                 initial[key] = stamp, proof, None

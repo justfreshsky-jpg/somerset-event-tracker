@@ -374,6 +374,56 @@ class DiscoveryTests(unittest.TestCase):
             if saved:
                 self.assertEqual(saved[0]['scheduled']['2026-12-02']['event'], 'schedule')
 
+    def test_no_new_receipt_for_unchanged_or_failed_recovery(self):
+        now = datetime(2026, 12, 2, 9, 10, tzinfo=UTC)
+        run = dict(RUN, id=322, created_at='2026-12-02T09:05:00Z', run_started_at='2026-12-02T09:06:00Z')
+        env = dict(ENV, GITHUB_RUN_ID='322', SCHEDULE_EXPRESSION='5 9 * * *',
+                   PUBLIC_RECOVERY_DUE='true', GITHUB_TOKEN='fixture')
+        url = 'https://example.org/'
+        other = 'https://second.example.org/'
+        key = hashlib.sha256(url.encode()).hexdigest()[:16]
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        for case in ('protected', 'identity', 'failed', 'unchanged', 'reordered', 'successful'):
+            with self.subTest(case=case):
+                code = 'mosque_skip_timeout' if case == 'protected' else 'timeout'
+                batch = dict(BATCH, candidates=[dict(source_url=u, url=u) for u in (url,other)],
+                             gaps=[] if case == 'identity' else [code + ':' + key])
+                prior = dict(batch=batch, coverage=dict(required=2, successful=1))
+                previous, files = c.proof({}, RUN, ENV, NOW, prior)
+                def api(method, path, payload=None):
+                    if path.startswith('/actions/'):
+                        return run
+                    name = path.split('?')[0].split('/')[-1]
+                    return {'encoding':'base64', 'content':base64.b64encode(files[name].encode()).decode()}
+                def child(args, **kwargs):
+                    self.assertEqual(args[2], '--recover')
+                    if case == 'failed':
+                        raise c.subprocess.TimeoutExpired(args, 10)
+                    result = prior if case != 'successful' else dict(batch=dict(batch, gaps=[]),
+                                                                    coverage=dict(required=2, successful=2))
+                    if case == 'reordered':
+                        def timeout(seed, deadline):
+                            self.assertEqual(seed, url)
+                            raise TimeoutError()
+                        result = c.recover_collection(prior, [url, other], timeout)
+                    Path(args[3]).write_text(json.dumps(result))
+                saved = []
+                def publisher(api, path, update, message):
+                    saved.append(update(previous)[0]['scheduled']['2026-12-02'])
+                with patch.dict(os.environ, env, clear=True), patch.object(c.sys, 'argv', ['cloud_collect.py']), \
+                     patch.object(c, 'datetime', Clock), patch.object(c, 'api_client', return_value=api), \
+                     patch.object(c, 'load_approval_state'), patch.object(c, 'seeds', return_value=[url]), \
+                     patch.object(c.subprocess, 'run', side_effect=child) as collect, \
+                     patch.object(c, 'publish_files', side_effect=publisher):
+                    c.main()
+                self.assertEqual(collect.call_count, 0 if case in ('protected', 'identity') else 1)
+                self.assertEqual([row['run_id'] for row in saved], ['322'] if case == 'successful' else [])
+                self.assertEqual(previous['scheduled']['2026-12-02']['run_id'], '321')
+
     def test_workflow_waits_for_recovery_without_skipping_push_publication(self):
         workflow = (Path(c.__file__).parent / '.github/workflows/pages.yml').read_text()
         discovery = workflow.split('  discover:',1)[1].split('  due:',1)[0]

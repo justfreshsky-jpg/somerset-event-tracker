@@ -55,7 +55,9 @@ class SplitReads(unittest.TestCase):
             self.assertEqual(coverage([source],NOW.isoformat(),env)['successful'],0)
 
     def test_timeout_reaches_second_runner_but_access_and_parser_failures_do_not(self):
-        self.assertEqual(len(self.catalog(self.transfer(TIMEOUT),lambda *_:[ROW])['events']),1)
+        from http.client import IncompleteRead
+        for error in (TIMEOUT, IncompleteRead(b'short')):
+            self.assertEqual(len(self.catalog(self.transfer(error),lambda *_:[ROW])['events']),1)
         prior = refresh.build_catalog([SOURCE],lambda *_:[ROW],[],START-timedelta(hours=3))
         for failure in [HTTPError(SOURCE['url'],403,'no',{},None), ValueError('policy'),
                         HTTPError(SOURCE['url'],429,'slow',{},None), URLError('invalid certificate')]:
@@ -198,9 +200,10 @@ class SplitReads(unittest.TestCase):
         self.assertEqual([e['title'] for e in result['events']],['New session'])
         self.assertEqual({s['id']:s['status'] for s in result['sources']},
                          {'mcmc':'ok','mcmc-jummah':'error','icna-national':'ok',
-                          'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error'})
+                          'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error',
+                          'ismc':'error','mcsc':'error','tawheed-edison':'error'})
         self.assertEqual(health_receipt.effective_coverage(result['sources'],NOW.isoformat(),ENV),
-                         {'required':7,'successful':2})
+                         {'required':10,'successful':2})
 
     def test_missing_expected_transfer_blocks_hosts_before_page_review(self):
         from mosque_coverage import inspect
