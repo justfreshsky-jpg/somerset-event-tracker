@@ -274,7 +274,7 @@ def read_public(url, binary=False):
             except (OSError, ValueError, IncompleteRead) as error:
                 if phase[1] and origin in _deferred_policies:
                     hold_origins([url])
-                elif _stops is not None and _temporary_transport(error):
+                elif _stops is not None and (_temporary_transport(error) or isinstance(error, IncompleteRead)):
                     _policy_timeouts.add(phase)
                 raise
             try:
