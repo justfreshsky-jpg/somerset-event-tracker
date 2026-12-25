@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from urllib.parse import urlencode, urlsplit
 from urllib.request import build_opener, Request
 
-from source_policy import RejectRedirect
+from source_policy import RejectRedirect, checked_body
 
 
 QUERY = """PREFIX wd: <http://www.wikidata.org/entity/>
@@ -84,6 +84,23 @@ def lead_street(value):
     suffix = -2 if parts[-1] in {'n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'} else -1
     if len(parts) + suffix >= 2:
         parts[suffix] = suffixes.get(parts[suffix], parts[suffix])
+    return ' '.join(parts)
+
+
+def website_street(address):
+    parts = lead_street(address).split()
+    # Preserve house and unit identifiers. These equivalents are for
+    # candidate website lookup only, never proof of the organization.
+    if len(parts) >= 5 and parts[1] in ('n', 's') and parts[2] in ('e', 'w'):
+        parts[1:3] = [parts[1]+parts[2]]
+    if len(parts) >= 5 and parts[-2] == 'suite':
+        parts[-2] = 'ste'
+    ordinals = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth')
+    for i in (1, 2):
+        if (len(parts) > i+1 and parts[i] in ordinals and
+                parts[i+1] in ('st', 'rd', 'ave', 'blvd', 'dr', 'ln', 'ct', 'hwy')):
+            n = ordinals.index(parts[i])+1
+            parts[i] = str(n) + {1:'st', 2:'nd', 3:'rd'}.get(n, 'th')
     return ' '.join(parts)
 
 
@@ -251,12 +268,16 @@ def bindings(url, agent):
     # A full, cold OSM country query took 40s. Keep both byte ceilings
     # and give this single request room inside the existing directory window.
     with build_opener(RejectRedirect()).open(request, timeout=60 if url in (OSM_URL, OSM_SITES_URL) else 25) as response:
-        body = response.read(2_000_001)
+        body = checked_body(response, 2_000_000)
         if len(body) <= 2_000_000 and response.headers.get('Content-Encoding','').lower() == 'gzip':
             try:
                 with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
                     body = stream.read(2_000_001)
-            except (EOFError, zlib.error) as exc:
+            except EOFError as exc:
+                # Only a premature end of a genuine gzip stream is a transport
+                # interruption. Corrupt checksums and malformed JSON stay failed.
+                raise http.client.IncompleteRead(b'') from exc
+            except zlib.error as exc:
                 raise ValueError('Incomplete website index') from exc
     if len(body) > 2_000_000:
         raise ValueError('Website index too large')
@@ -397,11 +418,13 @@ def website_leads(candidates, places):
                     if metres > 350 or place.get('state') and place['state'] != candidate['state']:
                         continue
                     other = lead_street(place.get('address'))
-                    if address and other and address != other:
-                        continue
-                    exact_street = bool(address and address == other)
                     place_names = identity_names(place['name'])
                     same_name = bool(aliases & place_names)
+                    exact_street = bool(address and address == other)
+                    if address and other and not exact_street:
+                        if not same_name or website_street(candidate['address']) != website_street(place['address']):
+                            continue
+                        exact_street = True
                     if exact_street and not same_name and len(address.split()) >= 3:
                         same_name = bool({postal_spelling(n) for n in aliases if len(n.split()) >= 2}
                                          & {postal_spelling(n) for n in place_names})
