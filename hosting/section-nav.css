@@ -435,7 +435,7 @@ html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-o
   }
   .events-main .area-controls #radius-control { margin-top: 0; }
   .events-main .area-controls > :not(label) { grid-column: 1 / -1; }
-  .events-main .area-controls > label > select { padding-inline: .4rem; }
+  .events-main .area-controls > label > select { padding-inline-start: .4rem; }
 }
 .events-main .event:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 .events-main .event { scroll-margin-top: .75rem; }
@@ -450,3 +450,24 @@ html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-o
   color: #0e514a;
 }
 .events-main .results-shortcut:hover, .mosques-page .friday-shortcut:hover { text-decoration: underline; }
+
+/* Native WebKit menu styling can force a 26px control even with min-height.
+   Keep the real select and the OS picker. Draw a directional disclosure mark. */
+@media (forced-colors: none) {
+  .site-language #language,
+  .events-main .controls select,
+  .unified :is(.mosque-directory, dialog) select {
+    -webkit-appearance: none;
+    appearance: none;
+    min-block-size: 48px;
+    padding-inline-end: 1.65em;
+    background-image: linear-gradient(45deg, transparent 48%, currentColor 50%),
+                      linear-gradient(135deg, currentColor 48%, transparent 50%);
+    background-position: right .96em center, right .6em center;
+    background-size: .36em .36em;
+    background-repeat: no-repeat;
+  }
+  :is(.site-language #language, .events-main .controls select, .unified .mosque-directory select, .unified dialog select):dir(rtl) {
+    background-position: left .6em center, left .96em center;
+  }
+}
