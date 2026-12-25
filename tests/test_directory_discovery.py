@@ -238,10 +238,12 @@ class DirectoryTests(unittest.TestCase):
         with patch('cloud_discovery.read_robots', return_value=rules) as policy, \
              patch('website_leads.wikidata_places', return_value=['fixture']) as w, \
              patch('website_leads.openstreetmap_places') as blocked:
-            primary, extra = q.permitted_indexes()
+            primary, extra, recovery = q.permitted_indexes()
             self.assertEqual(primary(q.AGENT), ['fixture'])
             with self.assertRaises(ValueError):
                 dict(extra)['openstreetmap'](q.AGENT)
+            with self.assertRaises(ValueError):
+                recovery(q.AGENT)
             blocked.assert_not_called()
             w.assert_called_once_with(q.AGENT)
             policy.assert_called_once_with('https://qlever.dev/robots.txt')
@@ -598,6 +600,25 @@ class PublicAccountLeads(unittest.TestCase):
             self.assertFalse(self.run_lookup(lambda _:profile,lambda _:home)['website_leads'])
 
 class OptionalMapRecovery(unittest.TestCase):
+    def test_compact_map_recovery_preserves_missing_primary_and_website_only(self):
+        import website_leads as w
+        pages = {q.SITEMAP: sitemap([URL]), q.DOWNLOAD: archive(website=None), URL: html(website=None)}
+        row = q.prayers_profile(pages[URL], URL, NOW)
+        fields = dict(item='https://www.openstreetmap.org/node/56', name=row['name'],
+                      point='POINT(%s %s)' % tuple(reversed(row['coords'])), site='fixture.org')
+        data = [{k: {'value': v} for k, v in fields.items()}]
+        rules = q.robots_policy('User-agent: *\nAllow: /')
+        with patch('cloud_discovery.read_robots', return_value=rules), patch('time.sleep'), \
+             patch.object(w, 'bindings', side_effect=[TimeoutError(), data]) as reads:
+            _, extra, recovery = q.permitted_indexes()
+            result = q.collect(0, NOW, pages.__getitem__, extra_sources=extra[:1], map_recovery=recovery)
+        self.assertEqual([c.args[0] for c in reads.call_args_list], [w.OSM_URL, w.OSM_SITES_URL])
+        self.assertNotIn('OPTIONAL { ?item (k:website', w.OSM_SITES_QUERY)
+        self.assertEqual(result['website_source_status']['openstreetmap'], 'unavailable')
+        self.assertEqual(result['website_source_status']['openstreetmap_sites'], 'read')
+        self.assertEqual(result['website_leads'][row['candidate_id']]['url'], 'https://fixture.org/')
+        self.assertNotIn(fields['item'], result['place_matches'].values())
+
     def test_transport_retry_is_late_bounded_and_preserves_access_decisions(self):
         from urllib.error import HTTPError, URLError
         from http.client import IncompleteRead

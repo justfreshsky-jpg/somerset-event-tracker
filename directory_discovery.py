@@ -398,7 +398,7 @@ def rotation_cursor(previous):
     return previous.get('cursor', 0) if previous.get('queue_order') == QUEUE_ORDER else 0
 
 
-def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False, primary_only=False):
+def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sources=(), social_readers=None, public_indexes=False, primary_only=False, map_recovery=None):
     from website_leads import website_leads, place_matches
     from public_sources import _temporary_transport
     from cloud_collect import source_gap
@@ -501,13 +501,19 @@ def collect(cursor, now, fetch=None, budget=BUDGET, supplemental=None, extra_sou
                 source_status[name] = 'unavailable'
     # One late retry of a cold or interrupted map query, only after other
     # providers have had their turn. Reuse the policy and pacing guard.
+    recovery_sites = []
     if interrupted_map is not None and time.monotonic() + 75 < deadline:
         try:
-            places.extend(list(interrupted_map(AGENT)))
-            source_status['openstreetmap'] = 'read'
+            if map_recovery is not None:
+                source_status['openstreetmap_sites'] = 'unavailable'
+                recovery_sites = list(map_recovery(AGENT))
+                source_status['openstreetmap_sites'] = 'read'
+            else:
+                places.extend(list(interrupted_map(AGENT)))
+                source_status['openstreetmap'] = 'read'
         except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             pass
-    leads = website_leads(batch, places)
+    leads = website_leads(batch, places + recovery_sites)
     matches = place_matches(batch, places, east_accounts) if len(indexes) == 2 else {}
     social_counts, social_leads = {}, {}
     if social_readers and accounts and len(indexes) == 2:
@@ -692,9 +698,9 @@ def runtime_budget(now, env):
 
 
 def permitted_indexes():
-    """One shared policy lookup, then only the three fixed public bulk queries."""
+    """One shared policy lookup, then fixed public queries and the compact recovery."""
     from cloud_discovery import read_robots
-    from website_leads import (QUERY_URL, OSM_URL, DBPEDIA_URL,
+    from website_leads import (QUERY_URL, OSM_URL, OSM_SITES_URL, DBPEDIA_URL,
                                wikidata_places, openstreetmap_places, dbpedia_places)
     checked, policy, last = False, None, 0.0
 
@@ -718,16 +724,17 @@ def permitted_indexes():
         return fetch
     return guarded(QUERY_URL, wikidata_places), [
         ('openstreetmap', guarded(OSM_URL, openstreetmap_places)),
-        ('dbpedia', guarded(DBPEDIA_URL, dbpedia_places))]
+        ('dbpedia', guarded(DBPEDIA_URL, dbpedia_places))], guarded(
+            OSM_SITES_URL, lambda agent: openstreetmap_places(agent, sites_only=True))
 
 
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == '--collect':
         now = datetime.now(timezone.utc)
-        primary, extra = permitted_indexes()
+        primary, extra, recovery = permitted_indexes()
         try:
             result = collect(int(sys.argv[3]), now, budget=runtime_budget(now, os.environ), supplemental=primary,
-                             public_indexes=True, extra_sources=extra,
+                             public_indexes=True, extra_sources=extra, map_recovery=recovery,
                              primary_only=os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
                              and os.environ.get('PRIMARY_DIRECTORY_ONLY') == 'true')
         except DirectoryInputError as error:

@@ -200,13 +200,16 @@ def social_identity(owner, body, candidate, reference):
 
 # Both queries use a fixed geographic extent. Only a match against an existing
 # US directory profile can yield a lead; no user or planner locations are sent.
-OSM_QUERY = """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
+def osm_query(sites_only=False):
+    site_join = '' if sites_only else 'OPTIONAL '
+    full_filter = '' if sites_only else '  FILTER(BOUND(?site) || (BOUND(?city) && BOUND(?number) && BOUND(?street)))'
+    return """PREFIX k: <https://www.openstreetmap.org/wiki/Key:>
 PREFIX geo: <http://www.opengis.net/ont/geosparql#>
 PREFIX geof: <http://www.opengis.net/def/function/geosparql/>
 SELECT DISTINCT ?item ?name ?english ?officialName ?point ?site ?number ?street ?city ?state ?source WHERE {
   ?item k:religion "muslim"; k:amenity "place_of_worship"; k:name ?name;
         geo:hasGeometry/geo:asWKT ?shape .
-  OPTIONAL { ?item (k:website|k:official_website|k:url|<https://www.openstreetmap.org/wiki/Key:website:en>|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site }
+  %s{ ?item (k:website|k:official_website|k:url|<https://www.openstreetmap.org/wiki/Key:website:en>|<https://www.openstreetmap.org/wiki/Key:contact:website>) ?site }
   BIND(geof:centroid(?shape) AS ?point)
   FILTER(geof:latitude(?point) >= 17 && geof:latitude(?point) <= 72 &&
          geof:longitude(?point) >= -180 && geof:longitude(?point) <= -64)
@@ -217,8 +220,15 @@ SELECT DISTINCT ?item ?name ?english ?officialName ?point ?site ?number ?street 
   OPTIONAL { ?item <https://www.openstreetmap.org/wiki/Key:addr:city> ?city;
                    <https://www.openstreetmap.org/wiki/Key:addr:state> ?state }
   OPTIONAL { ?item k:source ?source }
-  FILTER(BOUND(?site) || (BOUND(?city) && BOUND(?number) && BOUND(?street)))
-} LIMIT 4001"""
+%s
+} LIMIT 4001""" % (site_join, full_filter)
+
+
+OSM_QUERY = osm_query()
+# A late recovery request can omit the address-only inventory. Keep the
+# attribution, competing websites, aliases and location checks in both queries.
+OSM_SITES_QUERY = osm_query(sites_only=True)
+OSM_SITES_URL = 'https://qlever.dev/api/osm-planet?' + urlencode({'query': OSM_SITES_QUERY})
 DBPEDIA_QUERY = """PREFIX dbo: <http://dbpedia.org/ontology/>
 PREFIX dct: <http://purl.org/dc/terms/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
@@ -240,7 +250,7 @@ def bindings(url, agent):
                                     'Accept-Encoding': 'gzip'})
     # A full, cold OSM country query took 40s. Keep both byte ceilings
     # and give this single request room inside the existing directory window.
-    with build_opener(RejectRedirect()).open(request, timeout=60 if url == OSM_URL else 25) as response:
+    with build_opener(RejectRedirect()).open(request, timeout=60 if url in (OSM_URL, OSM_SITES_URL) else 25) as response:
         body = response.read(2_000_001)
         if len(body) <= 2_000_000 and response.headers.get('Content-Encoding','').lower() == 'gzip':
             try:
@@ -275,10 +285,10 @@ def index_point(value):
             return [lat, lon]
 
 
-def openstreetmap_places(agent):
+def openstreetmap_places(agent, *, sites_only=False):
     from directory_discovery import state_code
     places = []
-    for record in bindings(OSM_URL, agent):
+    for record in bindings(OSM_SITES_URL if sites_only else OSM_URL, agent):
         ref = record['item']['value']
         point = index_point(record['point']['value'])
         if point and re.fullmatch(r'https://www\.openstreetmap\.org/(node|way|relation)/[1-9]\d*', ref):
