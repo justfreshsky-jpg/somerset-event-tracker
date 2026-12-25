@@ -196,11 +196,21 @@ def read(url, limit=None, *, verification=False):
 
 
 
-def interrupted_calendar(url, body):
+def calendar_url(url):
     from cloud_collect import calendar_feed
-    if not calendar_feed(url):
+    return calendar_feed(url) or urlsplit(url).path.lower().rstrip('/').endswith(('/export', '/ical'))
+
+
+def interrupted_calendar(url, body):
+    if not calendar_url(url):
         return False
     text = body.lstrip('\ufeff \r\n\t')
+    # A complete event description can contain the verb "to challenge".
+    # Ignore only that phrase inside a terminated DESCRIPTION line. Keep
+    # checking every other marker, including those on the same line.
+    if 'BEGIN:VEVENT' in text and 'END:VCALENDAR' not in text.upper() and 'challenge' in text.lower():
+        text = re.sub(r'(?m)^DESCRIPTION:[^\r\n]*(?=\r?\n)',
+                      lambda line: re.sub(r'\bto challenge(?= and \w)', 'to', line[0], flags=re.I), text)
     return (text.startswith(('BEGIN:VCALENDAR\r\n', 'BEGIN:VCALENDAR\n'))
             and 'END:VCALENDAR' not in text.upper() and '<' not in text
             and not re.search(r'denied|forbidden|blocked|security|verify|captcha|challenge|rate limit|'
@@ -609,9 +619,22 @@ def event_date(value):
     return datetime.fromisoformat(value)
 
 
+class IncompleteCalendar(ValueError):
+    def __init__(self, text, count):
+        super().__init__('Incomplete calendar export')
+        if not text.startswith('BEGIN:VCALENDAR'):
+            self.reason = 'calendar_non_ical'
+        elif 'END:VCALENDAR' not in text.upper():
+            self.reason = 'calendar_cutoff'
+        elif count is None:
+            self.reason = 'calendar_malformed'
+        else:
+            self.reason = 'calendar_unsupported'
+
+
 def readable_document(body, url):
     """A challenge on the identity page is not evidence of an affiliation change."""
-    from cloud_collect import calendar_feed, calendar_size
+    from cloud_collect import calendar_size
     from event_formats import calendar_events
     if (not body.strip() or re.search(
             r'<title[^>]*>\s*(?:access denied|just a moment|attention required|security check|403 forbidden|bad gateway|service unavailable)\b',
@@ -619,14 +642,13 @@ def readable_document(body, url):
                                     plain(body), re.I)):
         raise OSError('Unreadable announcement page')
     text = body.lstrip('\ufeff \r\n\t').rstrip()
-    if (calendar_feed(url) or urlsplit(url).path.lower().rstrip('/').endswith(('/export', '/ical'))
-            or text.startswith('BEGIN:VCALENDAR')):
+    if calendar_url(url) or text.startswith('BEGIN:VCALENDAR'):
         count = calendar_size(text)
         # A complete cancellation notice intentionally produces no new
         # occurrences. An incomplete document cannot withdraw prior listings.
         cancellation = re.search(r'(?im)^METHOD:CANCEL\s*$', text)
         if count is None or (count and not cancellation and not calendar_events(text)):
-            raise ValueError('Incomplete calendar export')
+            raise IncompleteCalendar(text, count)
     return body
 
 
@@ -1308,6 +1330,8 @@ class DailyDeferrals:
             reason = 'transport_unclassified' if isinstance(error, OSError) else 'verification_error'
             if isinstance(error, TimeoutError):
                 reason = 'budget_exhausted'
+            elif isinstance(error, IncompleteCalendar):
+                reason = error.reason
             elif isinstance(error, ValueError):
                 reason = {'Incomplete calendar export': 'incomplete_calendar',
                           'Public response too large': 'response_too_large'}.get(str(error), reason)
