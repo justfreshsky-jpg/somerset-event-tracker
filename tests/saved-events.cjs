@@ -70,3 +70,16 @@ test('app storage receives only event references and handles removal',()=>{
  button.onclick();
  assert.equal(values.has(key),false);
 });
+
+test('an omitted state means no listings, but a broken state table is never proof of removal',async()=>{
+ const items=[reference(other,Tracker)];
+ const read=states=>load(items,async path=>{
+   assert.equal(path,'catalog-index.json');
+   return {...index,states};
+ },now);
+ const empty=await read([]);
+ assert.equal(empty.failed,false);
+ assert.deepEqual(visible(empty,Tracker,now),[]);
+ for(const bad of [[{}],[{...index.states[0],url:'../events.json'}],[...index.states,...index.states]])
+   assert.equal((await read(bad)).failed,true);
+});

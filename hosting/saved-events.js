@@ -36,8 +36,9 @@
     try {
       const index = await read('catalog-index.json',100000);
       const time = Date.parse(index.generated_at);
-      if (index.version !== 1 || !Array.isArray(index.states) || index.states.length > 51 ||
-          !(time >= floor && time <= now.getTime()+300000)) throw Error();
+      const locations = typeof module !== 'undefined' && module.exports ? require('../site/location.js') : Nearby;
+      if (!locations.validIndex(index) || !(time >= floor && time <= now.getTime()+300000)) throw Error();
+      result.revision = time;
       if (groups.has('')) {
         try {
           const base = await read('events.json',8000000);
@@ -52,7 +53,7 @@
         for (const state of states) {
           try {
             const entry = index.states.find(row=>row.state===state);
-            if (!entry || entry.url !== 'catalog/us-'+state+'.json' || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error();
+            if (!entry) continue;
             accept(await read(entry.url,2000000,entry.sha256),state,index.generated_at);
           } catch { result.failed = true; }
         }
@@ -140,9 +141,10 @@
   };
   function draw() {
     if (!dialog.open || !latest) return;
+    if (latest.revision < catalogFloor()) latest = {feeds:[], failed:true};
     const rows = visible(latest,Tracker,new Date()).filter(e=>has(e.id));
     const ids = new Set(rows.map(e=>e.id));
-    const signature = JSON.stringify([language,...ids]);
+    const signature = JSON.stringify([language,latest.failed,items.length,...ids]);
     if (shown===signature) return;
     shown = signature;
     const focused = [...list.querySelectorAll('.forget-date')].indexOf(document.activeElement);
@@ -153,17 +155,6 @@
       const retry = node('button',t('Try again'));
       retry.onclick = refresh;
       list.append(node('p',t('Some saved dates could not be checked.')),retry);
-      // No automatic removals on failure. Provide an explicit, two-step local cleanup.
-      const unavailable = node('details');
-      const remove = node('button',t('Remove'));
-      remove.onclick = () => {
-        store(items.filter(i=>ids.has(i.id)));
-        latest.failed = false;
-        shown = '';
-        draw();
-      };
-      unavailable.append(node('summary',t('Clear unavailable dates')+' ('+(items.length-ids.size)+')'),remove);
-      list.append(unavailable);
     } else if (rows.length < items.length) {
       const clear = node('button',t('Clear unavailable dates'));
       clear.onclick = () => { store(items.filter(i=>ids.has(i.id))); shown=''; draw(); };
@@ -194,7 +185,7 @@
     shown = '';
     if (list.contains(document.activeElement)) close.focus();
     list.replaceChildren(node('p',t('Checking the event catalog…')));
-    const result = await load(items,jsonFile,new Date(),Math.max(Date.parse(catalog?.generated_at)||0,nearbyRevision));
+    const result = await load(items,catalogFile,new Date(),catalogFloor());
     if (request !== sequence || !dialog.open) return;
     latest = result;
     draw();
@@ -211,5 +202,6 @@
   window.addEventListener('storage',e=>{ if (!e.key || e.key===key) synchronize(); });
   window.addEventListener('pageshow',e=>{ if (e.persisted) synchronize(); });
   document.addEventListener('visibilitychange',()=>{ if (!document.hidden && dialog.open) refresh(); });
+  globalThis.recheckSavedDates = draw;
   setInterval(draw,60000);
 })();

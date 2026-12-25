@@ -37,8 +37,66 @@ for (const tab of tabs) {
 let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
 let renderedPrograms = '', renderedCards = new Map(), hasOnlineResults = false;
 const area = {value:'central', center:null, label:'', approximate:false};
-let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false, nearbyRevision=0;
+let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false;
 const loadedStates=new Set();
+// Across sections and reloads remember only the public timestamp.
+const revisionKey = 'ummahnear.catalog-revision.v1';
+function storedRevision() {
+  try {
+    const value = Number(localStorage.getItem(revisionKey));
+    if (Number.isSafeInteger(value) && value > 0 && value <= Date.now()+300000) return value;
+  } catch { /* In-memory protection remains available without storage. */ }
+  return 0;
+}
+let latestRevision = storedRevision(), baseRead, filtersReady = false;
+function catalogFloor() {
+  return Math.max(latestRevision, Date.parse(catalog?.generated_at) || 0);
+}
+function observeRevision(time) {
+  if (!Number.isFinite(time) || time < catalogFloor() || time > Date.now()+300000) throw Error('Invalid revision');
+  if (time <= latestRevision) return;
+  latestRevision = time;
+  if (time > storedRevision()) {
+    try { localStorage.setItem(revisionKey,String(time)); } catch { /* This visit only. */ }
+  }
+  globalThis.recheckSavedDates?.();
+  if (!catalog || Date.parse(catalog.generated_at) >= time) return;
+  // A newer index may withdraw a listing. Don't keep old cards or state overlays
+  // visible while waiting for its matching base file.
+  catalog = savedFeed = null;
+  loadedStates.clear();
+  renderedCards.clear();
+  box.replaceChildren();
+  get('result-count').textContent = '';
+  get('show-more').hidden = true;
+  loadCatalog();
+}
+
+function syncPublication() {
+  const time = storedRevision();
+  if (time > catalogFloor()) observeRevision(time);
+}
+window.addEventListener('storage', event => { if (event.key===revisionKey) syncPublication(); });
+window.addEventListener('pageshow', event => { if (event.persisted) syncPublication(); });
+
+async function catalogFile(path,limit,hash) {
+  if (path === 'events.json') {
+    // Saved and the main list can request the same base during a publication.
+    baseRead ??= jsonFile(path,limit).finally(()=>{ baseRead=undefined; });
+    const base = await baseRead;
+    syncPublication();
+    if (base.version !== 2 || !Array.isArray(base.events) || !Array.isArray(base.sources)) throw Error('Invalid catalog');
+    observeRevision(Date.parse(base.generated_at));
+    return base;
+  }
+  const data = await jsonFile(path,limit,hash);
+  if (path === 'catalog-index.json') {
+    syncPublication();
+    if (!Nearby.validIndex(data)) throw Error('Invalid index');
+    observeRevision(Date.parse(data.generated_at));
+  }
+  return data;
+}
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -149,19 +207,16 @@ async function loadSavedMosque(request) {
   try {
     let data = catalog;
     if (saved.state) {
-      const index = await jsonFile('catalog-index.json',100000);
+      const index = await catalogFile('catalog-index.json',100000);
       if (request !== locationRequest) return;
-      const revision = Date.parse(index.generated_at);
-      if (index.version !== 1 || !Array.isArray(index.states) || index.states.length > 51 ||
-          !Number.isFinite(revision) || revision > Date.now()+300000 ||
-          !(revision >= Math.max(Date.parse(catalog.generated_at),nearbyRevision))) throw Error();
+      if (!catalog || Date.parse(index.generated_at) < catalogFloor()) return;
       const entry = index.states.find(row=>row.state===saved.state);
-      if (!entry || !/^[A-Z]{2}$/.test(saved.state) || entry.url !== 'catalog/us-'+saved.state+'.json' ||
-          !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error();
+      if (!entry) throw Error();
       data = await jsonFile(entry.url,2000000,entry.sha256);
       if (data.version !== 2 || data.generated_at !== index.generated_at) throw Error();
     }
     if (request !== locationRequest) return;
+    if (!catalog || Date.parse(data.generated_at) < catalogFloor()) return;
     const mosque = data.mosques?.find(m=>m.id===saved.id);
     const expires = mosque?.expires_at ? Date.parse(mosque.expires_at) : saved.state ? NaN : Infinity;
     if (!mosque || !(expires > Date.now()) || !Array.isArray(data.events) || !Array.isArray(data.sources) ||
@@ -358,15 +413,29 @@ function chosenRadius() { return Nearby.radius(get('radius').value); }
 function radiusLabel() { return t('Within ' + chosenRadius() + ' miles'); }
 // Only the selected distance is saved. No device position or search query.
 const radiusKey = 'ummahnear.radius.v1';
-let savedRadius;
-try { savedRadius = localStorage.getItem(radiusKey); } catch { /* Session only. */ }
-get('radius').value = String(Nearby.radius(savedRadius));
-get('radius').onchange = () => {
-  try { localStorage.setItem(radiusKey, String(chosenRadius())); } catch { /* Session only. */ }
+function storedRadius() {
+  try { return String(Nearby.radius(localStorage.getItem(radiusKey))); }
+  catch { return null; }
+}
+function applyRadius() {
   updateFilters();
   renderLocationStatus();
   if(area.value === 'nearby' && area.center) loadNearby(++locationRequest);
+}
+function syncRadius() {
+  const value = storedRadius();
+  if (value && value !== get('radius').value) {
+    get('radius').value = value;
+    applyRadius();
+  }
+}
+get('radius').value = storedRadius() || String(Nearby.radius());
+get('radius').onchange = () => {
+  try { localStorage.setItem(radiusKey, String(chosenRadius())); } catch { /* Session only. */ }
+  applyRadius();
 };
+window.addEventListener('storage', event => { if (!event.key || event.key === radiusKey) syncRadius(); });
+window.addEventListener('pageshow', event => { if (event.persisted) syncRadius(); });
 function renderLocationStatus() {
   if(area.value==='saved' && mode.value!=='national'){
     const feed=currentFeed();
@@ -396,7 +465,7 @@ async function jsonFile(path, limit=2000000, hash) {
     return await Promise.race([timeout, (async () => {
       const source = document.documentElement?.dataset?.unified === 'true'
         ? new URL(path, 'https://events.ummahnear.com/').href : path;
-      const response=await fetch(source,{cache:'no-cache',signal:controller.signal,credentials:'omit'});
+      const response=await fetch(source,{cache:'no-cache',signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
       if(!response.ok) throw Error('Unavailable');
       const bytes=await response.arrayBuffer();
       if(bytes.byteLength>limit) throw Error('Too large');
@@ -412,19 +481,18 @@ async function loadNearby(request) {
   if(!catalog || !area.center) return;
   let partial=false;
   try {
-    const index=await jsonFile('catalog-index.json',100000);
+    const index=await catalogFile('catalog-index.json',100000);
     if(request!==locationRequest || area.value!=='nearby') return;
-    const revision=Date.parse(index.generated_at), baseRevision=Date.parse(catalog.generated_at);
-    if(index.version!==1 || !Array.isArray(index.states) || index.states.length>51 || !Number.isFinite(revision) || !Number.isFinite(baseRevision) || revision<Math.max(baseRevision,nearbyRevision) || revision>Date.now()+300000) throw Error('Invalid index');
-    nearbyRevision=revision;
+    const revision=Date.parse(index.generated_at);
+    if(!catalog || revision < catalogFloor()) return;
     for(const entry of index.states) {
-      if(!/^[A-Z]{2}$/.test(entry.state) || entry.url!=='catalog/us-'+entry.state+'.json' || !/^[a-f0-9]{64}$/.test(entry.sha256)) throw Error('Invalid shard');
       if(request!==locationRequest || area.value!=='nearby') return;
       if(!Nearby.intersects(area.center,entry.bounds,chosenRadius()) || loadedStates.has(entry.sha256)) continue;
       try {
         const data=await jsonFile(entry.url,2000000,entry.sha256);
         if(data.version!==2 || data.generated_at!==index.generated_at || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Invalid catalog');
         if(request!==locationRequest || area.value!=='nearby') return;
+        if(!catalog || revision < catalogFloor()) return;
         catalog.events=[...new Map([...catalog.events.filter(event=>event.state!==entry.state || event.kind==='online'),...data.events].map(event=>[event.id,event])).values()];
         catalog.sources=[...new Map([...catalog.sources,...data.sources].map(source=>[source.id,source])).values()];
         loadedStates.add(entry.sha256);
@@ -607,12 +675,15 @@ async function loadCatalog() {
   get('freshness').classList.remove('warning');
   get('freshness').textContent = t('Checking the event catalog…');
   try {
-    const data = await jsonFile('events.json', 8000000);
-    if (data.version !== 2 || !Array.isArray(data.events) || !Array.isArray(data.sources)) throw Error('Unexpected catalog');
+    const data = await catalogFile('events.json', 8000000);
+    if (Date.parse(data.generated_at) < catalogFloor()) throw Error('Older catalog');
     catalog = data;
-    for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
-    for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
-      const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
+    if (!filtersReady) {
+      for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
+      for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
+        const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
+      }
+      filtersReady = true;
     }
     applyLanguage();
     get('freshness').hidden = true;

@@ -31,7 +31,7 @@ function page(navigator={},fetch=()=>new Promise(()=>{}),native=false,tabModes=[
   Nearby:require('../site/location.js'),Tracker:require('../site/filters.js'),t:s=>s,language:'en',locale:()=> 'en-US',
   eventText:(event,key)=>event[key],applyLanguage(){},localStorage:storage || {setItem(){throw Error('Location must not be persisted');}}});
  vm.runInContext(fs.readFileSync('site/app.js','utf8'),context);
- return {context,get,document,focused:()=>focused,dispatch:name=>listeners.get(name)(),
+ return {context,get,document,focused:()=>focused,dispatch:(name,event)=>listeners.get(name)(event),
   timeout:(delay=12000)=>{for(const entry of [...timers.values()])if(entry.delay===delay)entry.callback();},
   run:s=>vm.runInContext(s,context)};
 }
@@ -168,7 +168,7 @@ test('all JSON reads time out, abort transport and remain retryable',async()=>{
 });
 test('catalog retry recovers after timeout without duplicating an in-flight read',async()=>{
  let requests=0;
- const p=page({},()=>++requests===1?new Promise(()=>{}):Promise.resolve(json({version:2,events:[],sources:[]})));
+ const p=page({},()=>++requests===1?new Promise(()=>{}):Promise.resolve(json({version:2,generated_at:new Date().toISOString(),events:[],sources:[]})));
  p.timeout(15000);await flush();
  // Some browsers blur the focused button when it is disabled.
  Object.defineProperty(p.get('retry-catalog'),'disabled',{set(value){if(value && p.document.activeElement===this)p.document.activeElement=p.document.body;}});
@@ -215,7 +215,7 @@ test('expiry lifecycle preserves unchanged card identity and keyboard focus',()=
 
 test('body-read timeout ignores a late response after catalog retry succeeds',async()=>{
  let finishBody,requests=0;
- const p=page({},()=>++requests===1?Promise.resolve({ok:true,arrayBuffer:()=>new Promise(resolve=>{finishBody=resolve;})}):Promise.resolve(json({version:2,events:[],sources:[]})));
+ const p=page({},()=>++requests===1?Promise.resolve({ok:true,arrayBuffer:()=>new Promise(resolve=>{finishBody=resolve;})}):Promise.resolve(json({version:2,generated_at:new Date().toISOString(),events:[],sources:[]})));
  await flush();p.timeout(15000);await flush();
  await p.get('retry-catalog').onclick();assert.equal(p.get('result-count').textContent,'0 programs');
  finishBody(new TextEncoder().encode('{"version":1}').buffer);await flush();
@@ -594,4 +594,110 @@ test('opening the next page lands on its first event, past old headings and card
  p.get('show-more').onclick();
  assert.equal(cards().length,15);
  assert.equal(p.document.activeElement,cards()[12]);
+});
+
+async function savedPage() {
+ const older=new Date(Date.now()-120000).toISOString(), newer=new Date(Date.now()-60000).toISOString();
+ const expires_at=new Date(Date.now()+86400000).toISOString(), day=expires_at.slice(0,10);
+ const events=['one','two'].map(id=>({id:'fixture:'+id,organizer_id:'fixture',organizer:'Center',
+   title:id,kind:'local',status:'scheduled',city:'Somerset',state:'NJ',tz:'America/New_York',
+   start:day,end:day,checked:older,expires_at,url:'https://example.org/'+id}));
+ const state={revision:older,offline:false,stored:JSON.stringify(events.map(({id})=>({id,state:''})))};
+ const storage={getItem:key=>key==='ummahnear.saved-events.v1'?state.stored:null,
+   setItem:(key,s)=>{if(key==='ummahnear.saved-events.v1') state.stored=s;},removeItem:()=>{state.stored=null;}};
+ const p=page({},async path=>{
+   if(state.offline) throw Error('offline');
+   const generated_at=state.revision;
+   if(path==='catalog-index.json')return json({version:1,generated_at,states:[]});
+   if(state.block)await state.block;
+   return json({version:2,generated_at,events:generated_at===older?events:[],sources:[]});
+ },false,[],storage);
+ p.get('saved-dates').querySelectorAll=()=>[];
+ p.get('saved-events').showModal=function(){this.open=true;};
+ p.run(fs.readFileSync('hosting/saved-events.js','utf8'));
+ await flush();
+ const rows=()=>p.get('saved-dates').children;
+ const cards=()=>rows().filter(n=>n.tagName==='article');
+ const open=async()=>{p.get('saved-events-open').onclick();await flush();};
+ return {p,state,older,newer,rows,cards,open};
+}
+
+test('offline Saved only offers retry and restores both dates after reconnection',async()=>{
+ const {state,rows,cards,open}=await savedPage();
+ const before=state.stored;
+ state.offline=true;
+ await open();
+ assert.deepEqual(rows().map(n=>n.tagName),['p','button']);
+ assert.equal(rows()[1].textContent,'Try again');
+ state.offline=false;
+ await rows()[1].onclick();
+ assert.equal(cards().length,2);
+ assert.equal(state.stored,before);
+});
+
+test('a verified empty publication removes withdrawn dates from both views and cannot roll back',async()=>{
+ const {p,state,older,newer,rows,cards,open}=await savedPage();
+ await open();
+ assert.equal(cards().length,2);
+ state.revision=newer;
+ await open();
+ assert.equal(cards().length,0);
+ assert.equal(rows()[1].textContent,'Clear unavailable dates');
+ assert.equal(p.get('result-count').textContent,'0 programs');
+ state.revision=older;
+ await open();
+ assert.equal(cards().length,0);
+ assert.equal(rows()[1].textContent,'Try again');
+ assert.equal(JSON.parse(state.stored).length,2);
+});
+
+test('a late Saved read cannot restore cards after Nearby sees a newer publication',async()=>{
+ const {p,state,newer,rows,cards,open}=await savedPage();
+ let release;
+ state.block=new Promise(resolve=>{release=resolve;});
+ await open();
+ state.block=null;
+ state.revision=newer;
+ await p.run("area.value='nearby';area.center=[40,-74];loadNearby(locationRequest)");
+ release();await flush();await flush();
+ assert.equal(cards().length,0);
+ assert.equal(rows()[1].textContent,'Try again');
+});
+
+test('distance follows other tabs and back navigation without a storage write loop',()=>{
+ let stored='30';
+ const p=page({},undefined,false,[],{getItem:()=>stored,setItem:()=>assert.fail('Unexpected write')});
+ stored='50';
+ p.dispatch('storage',{key:'ummahnear.radius.v1'});
+ assert.equal(p.get('radius').value,'50');
+ stored='20';
+ p.dispatch('pageshow',{persisted:true});
+ assert.equal(p.get('radius').value,'20');
+ stored=null;
+ p.dispatch('storage',{key:null});
+ assert.equal(p.get('radius').value,'30');
+});
+
+test('a malformed index cannot invalidate the last confirmed catalog or offer bulk removal',async()=>{
+ const {p,state,newer,rows,open}=await savedPage();
+ const read=p.context.fetch;
+ p.context.fetch=async path=>path==='catalog-index.json'?json({version:1,generated_at:newer,states:[{}]}):read(path);
+ state.revision=newer;
+ await open();
+ assert.equal(rows()[1].textContent,'Try again');
+ assert.equal(p.get('result-count').textContent,'2 programs');
+});
+
+test('a reopened page rejects a withdrawn publication without storing any date or location details',async()=>{
+ const stamps=new Map();
+ const storage={getItem:key=>stamps.get(key)??null,setItem:(k,v)=>stamps.set(k,v)};
+ const start=time=>page({},async()=>json({version:2,generated_at:new Date(time).toISOString(),events:[],sources:[]}),false,[],storage);
+ const time=Date.now()-60000;
+ const current=start(time);await flush();
+ assert.equal(current.get('result-count').textContent,'0 programs');
+ assert.deepEqual([...stamps],[['ummahnear.catalog-revision.v1',String(time)]]);
+ const rollback=start(time-1000);await flush();
+ assert.equal(rollback.run('catalog'),null);
+ assert.equal(rollback.run('loadFailed'),true);
+ assert.equal(stamps.get('ummahnear.catalog-revision.v1'),String(time));
 });
