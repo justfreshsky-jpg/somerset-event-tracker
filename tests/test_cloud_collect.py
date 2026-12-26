@@ -676,7 +676,17 @@ class DiscoveryTests(unittest.TestCase):
                     intake.read(home, limit=1024)
                 with self.assertRaisesRegex(ValueError, 'too large'):
                     intake.read(home + 'other')
-                page += ' ' * 1_000_000
+                seed = 'https://www.yaseen.org/'
+                page += ' ' * (2_533_164 - len(page))
+                self.assertTrue(c.scan(seed, time.monotonic()+10))
+                self.assertEqual(intake.read(seed, verification=True), page)
+                for other in (seed+'events', seed+'?view=1', seed+'robots.txt', seed.replace('www.', '')):
+                    self.assertEqual(c.organizer_page_limit(other), 2_000_000)
+                page += ' ' * (3_000_001 - len(page))
+                with self.assertRaises(c.PageTooLarge):
+                    c.scan(seed, time.monotonic()+10)
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    intake.read(seed)
                 with self.assertRaisesRegex(ValueError, 'too large'):
                     c.scan(home, time.monotonic() + 10)
                 with self.assertRaisesRegex(ValueError, 'too large'):
