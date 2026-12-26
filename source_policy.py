@@ -35,6 +35,7 @@ def checked_body(response, limit, *, deadline=None):
 def organizer_page_limit(url):
     """Exact reviewed pages share a limit for collection and evidence reads."""
     if url in ('https://www.bmmasjid.org/',
+               'https://www.yaseen.org/',
                'https://www.masjidattawheedchicag.org/events'):
         return 3_000_000
     return 2_000_000
