@@ -682,6 +682,36 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertEqual(calls, [root+'robots.txt',root])
                 self.assertRegex(log.call_args.args[0], '^redirect_rejected [a-f0-9]{16} [a-f0-9]{16} seed invalid$')
 
+    def test_urllib_rejects_missing_or_malformed_locations_before_following(self):
+        from urllib.request import OpenerDirector
+        root = 'https://example.org/'
+        def respond(opener, req, **kwargs):
+            calls.append(req.full_url)
+            if req.full_url == root+'robots.txt':
+                raise HTTPError(req.full_url, 404, 'missing', {}, None)
+            headers = Message()
+            if req.full_url == root+'events':
+                response = io.BytesIO(self.menu().encode())
+                response.geturl = lambda: req.full_url
+                response.headers = Message()
+                return response
+            for target in locations:
+                headers['Location'] = target
+            return opener.error('http', req, io.BytesIO(), code, 'redirect', headers)
+
+        for code in (301, 302, 303, 307, 308):
+            for locations in ([], ['https://['], ['/events', '/other'], ['/events']):
+                calls = []
+                with self.subTest(code=code, locations=locations), patch.object(intake, 'public_host'), \
+                     patch.object(OpenerDirector, 'open', respond), patch('builtins.print'):
+                    result = c.collect([root], budget=10)
+                    if locations == ['/events']:
+                        self.assertEqual(result['coverage']['successful'], 1)
+                        self.assertEqual(calls, [root+'robots.txt', root, root+'events'])
+                    else:
+                        self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'), result['batch']['gaps'])
+                        self.assertEqual(calls, [root+'robots.txt', root])
+
     def test_supplemental_scan_keeps_limit_evidence_and_rejects_short_reads(self):
         root = 'https://example.org/'
         with self.offline_pages() as (pages, calls), patch('builtins.print') as out:

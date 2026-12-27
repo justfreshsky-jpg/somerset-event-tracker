@@ -546,8 +546,11 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
             if not rules[origin].can_fetch(AGENT, url):
                 raise ValueError('Access blocked')
         class Redirect(HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, headers, newurl):
-                return None  # Handle the bounded redirect below before its network read.
+            # Let the default HTTP error handler pass the raw headers to get().
+            # urllib's redirect_request hook runs after parsing Location.
+            def http_error_302(self, req, fp, code, msg, headers):
+                return None
+            http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
         for attempt in range(2):
             if time.monotonic() >= deadline:
                 raise TimeoutError('Discovery deadline')
@@ -577,9 +580,14 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                         raise http.client.IncompleteRead(b'', remaining)
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
-                if allow_redirects and error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
+                if allow_redirects and error.code in {301, 302, 303, 307, 308}:
+                    error.close()
+                    headers = error.headers
+                    locations = headers.get_all('Location', []) if hasattr(headers, 'get_all') else [(headers or {}).get('Location')]
+                    if len(locations) != 1 or not (locations[0] or '').strip():
+                        raise RejectedRedirect(seed, url, robots, seed_read, 'invalid') from None
                     try:
-                        target = d.validate_public_url(urljoin(url, error.headers['Location']))
+                        target = d.validate_public_url(urljoin(url, locations[0]))
                     except ValueError:
                         raise RejectedRedirect(seed, url, robots, seed_read, 'invalid') from None
                     return get(target, robots, redirects + 1, seed_read=seed_read, previous=url)
