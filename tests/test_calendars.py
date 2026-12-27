@@ -42,6 +42,55 @@ class Calendars(unittest.TestCase):
             self.assertEqual(fetch_calendar('mcgp-events', NOW, read), [])
         self.assertEqual(visits, list(range(1,301)))
 
+    def test_larger_sitemap_counts_only_unresolved_details_and_preserves_progress(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from calendar_sources import fetch_mcgp
+        base = 'https://www.themuslimcenter.org/event-details/'
+        slugs = ['p%03d' % n for n in range(301)]
+        visits = []
+        def read(url):
+            if url.endswith('/event-list'):
+                return calendar([])
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + base + slug + '</loc><lastmod>2026-11-01</lastmod></url>'
+                    for slug in slugs) + '</urlset>'
+            visits.append(url)
+            slug = url.rsplit('/', 1)[-1]
+            event = item(slug=slug)
+            if slug != 'p300':
+                event['scheduling']['config'].update(startDate='2026-11-10T12:00:00Z',
+                                                     endDate='2026-11-10T13:00:00Z')
+            return calendar([event])
+        with TemporaryDirectory() as folder, patch('calendar_sources.time.sleep'):
+            history = Path(folder) / 'expired.json'
+            with self.assertRaises(ValueError):
+                fetch_mcgp(NOW, read, history)
+            self.assertEqual(len(visits), 300)
+            visits.clear()
+            self.assertEqual([e['url'] for e in fetch_mcgp(NOW, read, history)], [base + 'p300'])
+            self.assertEqual(visits, [base + 'p300'])
+            slugs.extend('extra%d' % n for n in range(100))
+            with self.assertRaises(ValueError):
+                fetch_mcgp(NOW, read, history)
+            self.assertEqual(visits, [base + 'p300'])
+
+    def test_current_list_already_accounts_for_sitemap_tail(self):
+        from unittest.mock import patch
+        base = 'https://www.themuslimcenter.org/event-details/'
+        def read(url):
+            if url.endswith('/event-list'):
+                return calendar([item(slug='p300')])
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + base + 'p%d</loc></url>' % i for i in range(301)) + '</urlset>'
+            self.assertNotEqual(url, base + 'p300')
+            raise HTTPError(url, 410, 'removed', {}, None)
+        with patch('calendar_sources.time.sleep'):
+            self.assertEqual([e['url'] for e in fetch_calendar('mcgp-events', NOW, read)], [base+'p300'])
+
     def test_rate_limit_stops_all_further_calendar_detail_reads(self):
         from unittest.mock import patch
         urls = ['https://www.themuslimcenter.org/event-details/' + suffix for suffix in ('one','two','three')]

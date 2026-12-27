@@ -462,10 +462,25 @@ class PageTooLarge(ValueError):
         self.diagnostic = f'page_limit {seed_key} {target_key} {role} {limit+1} {limit}'
 
 
+class RejectedRedirect(ValueError):
+    def __init__(self, seed, origin, robots, seed_read, reason):
+        super().__init__('Too many organizer redirects' if reason == 'limit' else 'Unexpected organizer redirect')
+        role = 'robots' if robots else 'seed' if seed_read else 'linked'
+        # Identify the page issuing the redirect. Never log the destination.
+        seed_key = hashlib.sha256(seed.encode()).hexdigest()[:16]
+        page_key = hashlib.sha256(origin.encode()).hexdigest()[:16]
+        self.diagnostic = f'redirect_rejected {seed_key} {page_key} {role} {reason}'
+
+
 def report_limits(output, gaps):
-    """Only emit fixed-format evidence for required, unresolved overruns."""
+    """Only emit fixed-format evidence for unresolved mandatory reads."""
+    redirects = {gap.partition(':')[2] for gap in gaps if gap.startswith('redirect_rejected:')}
     unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith(('size_limit:', 'size_limit_alt_'))}
     for line in output.splitlines():
+        redirect = re.fullmatch(rb'redirect_rejected ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) (?:limit|outside)', line)
+        if redirect and redirect[1].decode() in redirects:
+            print(line.decode('ascii'))
+            redirects.remove(redirect[1].decode())
         match = re.fullmatch(rb'page_limit ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) ([0-9]{7}) ([0-9]{7})', line)
         if match and match[1].decode() in unresolved and int(match[2]) == int(match[3]) + 1:
             print(line.decode('ascii'))
@@ -506,12 +521,12 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
             raise ValueError('Account identity changed')
         return [{'source_url': seed, 'url': seed}]
 
-    def get(url, robots=False, redirects=0, *, seed_read=False, allow_redirects=True):
+    def get(url, robots=False, redirects=0, *, seed_read=False, allow_redirects=True, previous=None):
         d.validate_public_url(url)
         if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
-            raise ValueError('Unexpected organizer redirect')
+            raise RejectedRedirect(seed, previous or url, robots, seed_read, 'outside')
         if redirects > 2:
-            raise ValueError('Too many organizer redirects')
+            raise RejectedRedirect(seed, previous or url, robots, seed_read, 'limit')
         if time.monotonic() >= deadline:
             raise TimeoutError('Discovery deadline')
         if not robots:
@@ -546,7 +561,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                                                         timeout=8 if remaining >= 8 else remaining)
                 response = guarded_get(url, open_page)
                 with response:
-                    limit = 8_000_000 if allowed_host == 'nbic.org' else organizer_page_limit(url)
+                    limit = 2_000_000 if robots else (8_000_000 if allowed_host == 'nbic.org' else organizer_page_limit(url))
                     raw = bytearray()
                     while True:
                         if time.monotonic() >= deadline:
@@ -557,10 +572,13 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                         raw.extend(chunk)
                         if len(raw) > limit:
                             raise PageTooLarge(seed, url, limit, robots, seed_read=seed_read)
+                    remaining = getattr(response, 'length', None)
+                    if isinstance(remaining, int) and remaining > 0:
+                        raise http.client.IncompleteRead(b'', remaining)
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
                 if allow_redirects and error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
-                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1, seed_read=seed_read)
+                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1, seed_read=seed_read, previous=url)
                 raise
             except OSError as error:
                 # Match the publisher's existing safe GET recovery. A retry uses
@@ -643,7 +661,11 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     failed = set()
     if links:
         def priority(u):
-            return 0 if calendar_index(u) and not calendar_feed(u) else 1 if calendar_feed(u) else 2
+            # Prefer a dedicated calendar over the general programs menu.
+            # Both stay eligible leads and every redirect is still checked.
+            if calendar_index(u) and not calendar_feed(u):
+                return 1 if urlsplit(u).path.rstrip('/').lower() == '/programs' else 0
+            return 2 if calendar_feed(u) else 3
         alternatives = sorted((u for u in links if d.canonical_url(u) != d.canonical_url(actual)), key=priority)
         # Try up to four already published official links. Old menu entries can
         # be removed together; keep the same global deadline and access checks.
@@ -824,7 +846,7 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
             if (late_transport and late_deadline is None and _temporary_transport(error)
                     and str(error) != 'Discovery deadline'):
                 transient[url] = time.monotonic()
-            if isinstance(error, PageTooLarge) and __name__ == '__main__':
+            if isinstance(error, (PageTooLarge, RejectedRedirect)):
                 print(error.diagnostic, flush=True)
             # Keep the approved seed as a lead so later verification may recover it.
             return [{'source_url': url, 'url': url}], source_gap(error, url)

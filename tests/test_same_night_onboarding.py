@@ -73,6 +73,18 @@ class SameNightOnboardingTests(unittest.TestCase):
             self.assertEqual(catalog['sources'][0]['status'], 'partial')
             self.assertEqual(cloud.REPORT['research_gaps'], {'deadline': 1})
 
+    def test_late_size_and_redirect_failures_block_expansion_without_skip_credit(self):
+        url = self.profile['source_urls'][-1]
+        for message in ('Discovery page too large', 'Unexpected organizer redirect'):
+            with self.subTest(message=message), patch.object(affiliations, 'REGISTRY', {'mosques': [self.profile]}), \
+                 patch.object(cloud, 'SKIPPED_MOSQUE_SOURCES', set()), patch.object(cloud, 'FAILED_SCAN_KEYS', set()), \
+                 patch.dict(cloud.REPORT, {}, clear=True), patch.object(cloud, 'public_host', side_effect=ValueError(message)):
+                _, gaps = cloud.newly_approved_observations(NOW, self.scan_started)
+                self.assertEqual(sum(gaps.values()), 1)
+                self.assertIn(url, cloud.SKIPPED_MOSQUE_SOURCES)
+                self.assertEqual(cloud.REPORT['new_organizer_mosque_skips'], 0)
+                self.assertEqual(cloud.REPORT['new_organizer_coverage']['successful'], 0)
+
     def test_missing_original_scan_cannot_be_repaired_by_new_grants(self):
         with patch.object(cloud, 'native_intake', side_effect=ValueError('Original discovery missing')), \
              patch.object(cloud, 'newly_approved_observations') as supplemental:

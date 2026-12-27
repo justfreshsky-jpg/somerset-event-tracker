@@ -38,7 +38,7 @@ def failure_details(error):
         'ISNA venue or date range changed', 'ISNA venue name missing', 'ISNA invalid date',
         'MCGP public calendar changed', 'MCGP public event list missing',
         'MCGP event page identity changed', 'MCGP event sitemap changed',
-        'MCGP sitemap size needs review', 'MCGP timezone changed',
+        'MCGP sitemap size needs review', 'MCGP detail budget exhausted', 'MCGP timezone changed',
         'Unexpected organizer redirect', 'Organizer response is too large',
         'On-site event section changed', 'Organizer venue changed',
         'Could not verify the organizer schedule', 'Organizer disallows this fetch',

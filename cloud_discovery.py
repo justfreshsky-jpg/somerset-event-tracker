@@ -424,6 +424,21 @@ def recover_size_limits(batch, coverage, now):
     return recover_collection(previous, retry[:8], scan_fn=scan, budget=35)
 
 
+def block_failed_expansion(batch, prior_limits=()):
+    # Hard failures stay partial. Their placeholder URLs are never fallback
+    # event evidence and do not earn protected-outage credit.
+    keys = set()
+    for gap in batch['gaps']:
+        if isinstance(gap, str):
+            reason, _, key = gap.partition(':')
+            if key in prior_limits or reason in ('size_limit', 'redirect_rejected') or reason.startswith('size_limit_alt_'):
+                keys.add(key)
+    if keys:
+        SKIPPED_MOSQUE_SOURCES.update(
+            row['source_url'] for row in batch['candidates']
+            if hashlib.sha256(row['source_url'].encode()).hexdigest()[:16] in keys)
+
+
 def source_counts(batch, coverage):
     """The paired receipt alone cannot distinguish overdue identities from failed sites."""
     total, passed = coverage['required'], coverage['successful']
@@ -496,6 +511,7 @@ def native_intake(now, fetch=read, env=None):
         raise ValueError('Discovery batch mismatch')
     batch = json.loads(raw)
     coverage = current['coverage']
+    limits = set()
     if not manual_batch:
         limits = {g.partition(':')[2] for g in batch['gaps']
                   if isinstance(g, str) and g.startswith('size_limit:')}
@@ -504,14 +520,6 @@ def native_intake(now, fetch=read, env=None):
             REPORT['native_receipt_coverage'] = coverage
             batch, coverage = result['batch'], result['coverage']
             raw = json.dumps(batch, separators=(',', ':'))
-        # Denied or still oversized reads cannot be retried via expansion,
-        # new grants or cached candidates. These remain hard gaps, separate
-        # from the receipt's protected skip count.
-        if limits and batch.get('version') == 2:
-            unresolved = limits & {g.partition(':')[2] for g in batch['gaps'] if isinstance(g, str)}
-            SKIPPED_MOSQUE_SOURCES.update(
-                item['source_url'] for item in batch['candidates']
-                if hashlib.sha256(item['source_url'].encode()).hexdigest()[:16] in unresolved)
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow(['run_started_at', 'public_event_batch_json'])
@@ -519,6 +527,8 @@ def native_intake(now, fetch=read, env=None):
     observations, started, gaps = intake(output.getvalue(), now)
     from cloud_collect import skipped_sources
     skipped = skipped_sources(batch)
+    if batch.get('version') == 2:
+        block_failed_expansion(batch, limits)
     FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in batch['gaps'] if isinstance(gap, str))
     SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['native_coverage'] = coverage
@@ -1420,6 +1430,7 @@ def newly_approved_observations(now, original_scan, observations=None):
     from cloud_collect import mark_mosque_skips, skipped_sources
     mark_mosque_skips(result, now)
     skipped = skipped_sources(result['batch'])
+    block_failed_expansion(result['batch'])
     FAILED_SCAN_KEYS.update(gap.partition(':')[2] for gap in result['batch']['gaps'])
     SKIPPED_MOSQUE_SOURCES.update(skipped)
     REPORT['new_organizer_mosque_skips'] = len(skipped)
