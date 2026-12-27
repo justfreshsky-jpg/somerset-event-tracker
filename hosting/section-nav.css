@@ -472,7 +472,9 @@ html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-o
   }
 }
 
-.events-main .event-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
+.events-main .area-controls[hidden] { display:none }
+.events-main .event-tabs button { overflow-wrap:anywhere; text-wrap:balance }
+@media(max-width:375px) { .events-main .event-tabs {grid-template-columns:1fr} }
 .events-main .area-controls label[hidden] {display:none}
 .events-main .area-controls:has(label[for=area][hidden]) {grid-template-columns:1fr}
 .calendar-options {margin:auto;border:1px solid #7898a5;border-radius:18px;padding:1.25rem;width:min(92vw,25rem);max-height:90vh;color:#143449;overflow-wrap:anywhere}
@@ -481,4 +483,3 @@ html:lang(ur) :is(.mast h1, .events-mast h1, .event-shortcuts a, #saved-events-o
 .calendar-options :is(button,a),button.calendar-link {display:flex;align-items:center;justify-content:center;border:1px solid #256760;color:#095e56;background:white;border-radius:12px;min-height:50px;font:inherit;font-weight:650;cursor:pointer;padding:.5rem}
 .calendar-options :is(button,a) {width:100%;margin-top:.55rem;box-sizing:border-box}
 .calendar-options a:first-of-type {background:#08625c;color:white}
-@media(max-width:360px){.events-main .event-tabs{grid-template-columns:1fr}}

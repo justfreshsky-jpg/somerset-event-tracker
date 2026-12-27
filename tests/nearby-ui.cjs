@@ -351,7 +351,7 @@ test('events omit all five filter menus and reset controls, even for empty resul
  assert.ok(!p.get('events').children.some(n=>n.children.some(child=>child.textContent==='Clear filters')));
 });
 
-test('nearby explains the online exception only for matching results and updates cached cards',()=>{
+test('local and online events stay separate even without a location or with a saved mosque',()=>{
  const p=page();
  p.get('format').value='all';
  p.run(`const example={title:'Local class',organizer:'Center',kind:'local',tz:'America/New_York',start:'2099-03-04',end:'2099-03-04',
@@ -362,14 +362,22 @@ test('nearby explains the online exception only for matching results and updates
  const cards=()=>p.get('events').children.filter(n=>n.tagName==='article');
  const badge=()=>cards().flatMap(card=>card.children.filter(n=>n.className==='format-badge').map(n=>n.textContent));
  const status=()=>p.get('location-status').textContent;
- assert.deepEqual(badge(),['Online']);
+ assert.deepEqual(badge(),[]);
  p.run("Object.assign(area,{value:'nearby',center:[40.71,-74],label:'New York, NY'});updateFilters();");
- assert.equal(cards().length,2);
+ assert.equal(cards().length,1);
  assert.match(status(),/Within 30 miles.*New York, NY/);
- assert.match(status(),/Online events are not limited by location/);
- assert.deepEqual(badge(),['0 mi','Online · No distance limit']);
- p.run("area.value='central';area.center=null;updateFilters()");
- assert.deepEqual(badge(),['Online']);
+ assert.doesNotMatch(status(),/Online/);
+ assert.deepEqual(badge(),['0 mi']);
+ for(const scope of ['nearby','saved']) {
+  p.run(`area.value='${scope}';area.center=null;selectMode('online')`);
+  assert.equal(cards().length,1);
+  assert.equal(p.run('matchingPrograms()[0].title'),'Remote class');
+  assert.match(status(),/Online events are not limited by location/);
+  assert.equal(p.get('area-controls').hidden,true);
+ }
+ p.run("area.value='nearby';selectMode('central')");
+ assert.equal(cards().length,0);
+ assert.equal(p.get('area-controls').hidden,false);
 });
 
 test('regular and saved cards distinguish direct links from organizer calendars and general pages',async()=>{
@@ -516,30 +524,22 @@ test('generic mosque shortcut uses only a valid local choice and preserves the m
      readPreferences:()=>prefs,updatePreferences:()=>assert.fail('unexpected write'),
      localStorage:{getItem:()=>record},addEventListener:(k,fn)=>changes.set(k,fn)
    });
-   const jump={};
-   p.document.querySelector=()=>jump;
+   p.document.querySelector=selector=>selector==='.results-shortcut' ? null : {};
    p.get('language').addEventListener=()=>{};
    p.get('area').addEventListener=(k,fn)=>changes.set(k,fn);
    p.run(section);
    assert.equal(p.get('area').value,expected);
    assert.equal(p.get('clear-location').hidden,false);
-   assert.equal(p.get('view-title').tabIndex,-1);
    if (!hash && record) {
      p.context.location.hash='#my-mosque';
      changes.get('hashchange')();
      assert.equal(p.get('area').value,'saved');
-     let stopped=false;
-     p.get('view-title').scrollIntoView=()=>{};
-     jump.onclick({preventDefault(){stopped=true;}});
-     assert.equal(stopped,true);
-     assert.equal(p.focused(),'view-title');
      let replaced;
      p.context.location.href='https://example.org/events/?lang=ar#my-mosque';
      p.context.history={replaceState:(_,__,href)=>{replaced=href;}};
      p.get('area').value='central';p.get('area').onchange();changes.get('change')();
      assert.equal(replaced,'https://example.org/events/?lang=ar');
      p.context.location.hash='';
-     jump.onclick({preventDefault(){assert.fail('regular jump should use native history');}});
    }
    if (expected==='saved'){
      prefs.manualLocation={city:'Somerset',state:'NJ',lat:40.5,lon:-74.5};

@@ -92,9 +92,12 @@ class Reach(unittest.TestCase):
             root=Path(folder)
             build(root)
             page=(root/'events/index.html').read_text()
-            for label in ['Submit an event','Register your mosque','Central Jersey','tab-jummah']:
+            for label in ['Submit an event','Register your mosque','Central Jersey','tab-jummah','Browse events','results-shortcut']:
                 self.assertNotIn(label,page)
             self.assertIn('Nearby Jummah', page)
+            self.assertLess(page.index('Local events'),page.index('Online events'))
+            self.assertLess(page.index('Online events'),page.index('ISNA & ICNA'))
+            self.assertIn('saved-events-open',page)
             self.assertIn('mailto:info@ummahnear.com',page)
             self.assertNotIn('<form action=', page)
 

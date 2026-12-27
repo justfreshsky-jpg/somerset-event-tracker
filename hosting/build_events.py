@@ -89,7 +89,6 @@ def build(destination):
     original = required(r'<main>\s*<header>.*?</header>', html)[0]
     title = required(r'<h1[^>]*>.*?</h1>', original)[0]
     intro = required(r'<p class="intro"[^>]*>.*?</p>', original)[0]
-    jump = '<a class="results-shortcut" href="/events/#view-title" data-i18n>Browse events</a>'
     saved = (
         '<button type="button" id="saved-events-open" hidden aria-haspopup="dialog" data-i18n>Saved events</button>'
         '<dialog id="saved-events" aria-labelledby="saved-title">'
@@ -99,7 +98,7 @@ def build(destination):
         '<span role="status" id="save-status"></span>'
     )
     html = html.replace(original, masthead(navbar, dynamic=True) + '\n<main class="events-main">'
-                        + f'<div class="events-mast">{title}<div class="event-shortcuts">{saved}{jump}</div>{intro}</div>')
+                        + f'<div class="events-mast">{title}<div class="event-shortcuts">{saved}</div>{intro}</div>')
     html = html.replace('id="view-title"', 'id="view-title" tabindex="-1"')
     original_footer = required(r'<footer class="content-note".*?</footer>\s*</main>', html)[0]
     html = html.replace(original_footer, '</main>' + footer(dynamic=True))
