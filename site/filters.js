@@ -41,6 +41,8 @@
     const byId = new Map(sources.map(source => [source.id, source]));
     const localDates = new Map();
     const selected = options.area === 'saved' && ['central','jummah'].includes(mode);
+    const distance = event => nearby && location && event.kind !== 'online'
+      ? location.miles(options.center,event.coords) : Infinity;
     return events.filter(event => {
       if (!localDates.has(event.tz)) localDates.set(event.tz, new Intl.DateTimeFormat('en-CA', {
         timeZone: event.tz, year: 'numeric', month: '2-digit', day: '2-digit'
@@ -84,7 +86,7 @@
       if (mode === 'all') return true;
       if (event.kind === 'online') return mode === 'central';
       return selected || nearby || (isCentral(event) && !['regional', 'national'].includes(event.kind));
-    }).sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+    }).sort((a, b) => distance(a) - distance(b) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
   }
 
   function organizerKey(event) {

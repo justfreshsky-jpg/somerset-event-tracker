@@ -64,15 +64,6 @@ def align_prayer_sections(destination):
             old_footer = required(r'<footer>.*?</footer>', html)[0]
             about = required(r'<button id="about-open">.*?</button>', old_footer)[0]
             html = html.replace(old_footer, footer(lang, about))
-            if section != destination:
-                # Put the directory within reach even when there are no nearby Friday times yet.
-                directory = required(r'<section class="card mosque-directory".*?</section>', html)[0]
-                friday = required(r'<section id="friday".*?</section>', html)[0]
-                friday_title = required(r'<h2>([^<]+)</h2>', friday)[1]
-                html = html.replace(directory, '').replace(friday, directory + friday)
-                link = f'<a class="friday-shortcut" href="#friday">{friday_title}</a>'
-                location = required(r'<button class="location" id="location-open">.*?</button>', html)[0]
-                html = html.replace(location, location + link)
             path.write_text(html.replace('</head>', NAV_STYLES + '\n  </head>'))
 
 
@@ -87,8 +78,11 @@ def build(destination):
     for name in ASSETS:
         copyfile(SITE / name, assets / name)
     html = (SITE / 'index.html').read_text()
+    html = re.sub(r' *<button id="tab-jummah".*?</button>', '', html)
+    html = html.replace('<option value="central" data-i18n>Central Jersey</option>', '')
+    html = html.replace('Around Central Jersey</h2>', 'Events</h2>')
     navbar = ('<nav class="section-links" aria-label="UmmahNear">'
-              '<a href="/" data-i18n>Prayer</a><a href="/mosques/" data-i18n>Mosques</a>'
+              '<a href="/" data-i18n>Prayer</a><a href="/mosques/" data-i18n>Nearby Jummah</a>'
               '<a href="/events/" aria-current="page" data-i18n>Events</a></nav>')
     html = html.replace('<html lang="en">', '<html lang="en" data-unified="true">')
     html = html.replace('https://events.ummahnear.com/', 'https://ummahnear.com/events/')

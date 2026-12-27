@@ -745,6 +745,9 @@ Object.assign(Urdu, {
   'Clear unavailable dates':'غیر دستیاب تاریخیں ہٹائیں', 'Changes last only in this tab.':'تبدیلیاں صرف اس ٹیب میں رہیں گی۔',
   'Remove a saved date first.':'پہلے ایک محفوظ تاریخ ہٹائیں۔'
 });
+Object.assign(Turkish, {'Nearby Jummah':'Yakında Cuma','Calendar file':'Takvim dosyası','Save to calendar':'Takvime kaydet'});
+Object.assign(Arabic, {'Nearby Jummah':'الجمعة القريبة','Calendar file':'ملف التقويم','Save to calendar':'حفظ في التقويم'});
+Object.assign(Urdu, {'Nearby Jummah':'قریبی جمعہ','Calendar file':'کیلنڈر فائل','Save to calendar':'کیلنڈر میں محفوظ کریں'});
 const t = text => ({tr: Turkish, ar: Arabic, ur: Urdu}[language]?.[text] || text);
 const locale = () => ({en: 'en-US', tr: 'tr-TR', ar: 'ar-US-u-ca-gregory', ur: 'ur-PK-u-ca-gregory'}[language]);
 const originalText = new Map();

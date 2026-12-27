@@ -67,7 +67,8 @@ function connectEventsPreferences() {
   clearCity.hidden = !savedCity;
   syncMosque();
   if (location.hash === '#my-mosque' && area.saved) changeArea('saved');
-  else restoreCity();
+  else if (savedCity) restoreCity();
+  else changeArea('nearby');
   globalThis.addEventListener('hashchange', () => {
     if (location.hash !== '#my-mosque') return;
     syncMosque();
@@ -81,8 +82,9 @@ function connectEventsPreferences() {
   });
   clearCity.onclick = () => {
     writeCity(null);
-    changeArea('central');
-    get('area').focus();
+    changeArea('nearby');
+    get('location-input').value = '';
+    get('location-input').focus();
   };
   globalThis.addEventListener('ummahnear-manual-place', event => {
     const {coords,label} = event.detail;
@@ -102,7 +104,7 @@ function connectEventsPreferences() {
     clearCity.hidden = !place;
     if (area.value === 'saved') return;
     if (place) restoreCity();
-    else if (area.value === 'nearby') changeArea('central');
+    else if (area.value === 'nearby') changeArea('nearby');
   };
   globalThis.addEventListener('pageshow', event => { if (event.persisted) { syncSavedCity(); syncMosque(); } });
   globalThis.addEventListener('storage', event => {
@@ -127,6 +129,8 @@ function syncMosque() {
     }
   } catch { /* This optional choice is unavailable with storage disabled. */ }
   area.saved = saved;
+  const group = picker.closest?.('label');
+  if (group) group.hidden = !saved;
   const option = [...picker.options].find(o=>o.value==='saved');
   if (saved && !option) {
     const item = node('option', 'My mosque');
@@ -137,7 +141,7 @@ function syncMosque() {
   }
   if (!saved) option?.remove();
   if (area.value === 'saved' && (previous?.id !== saved?.id || previous?.state !== saved?.state)) {
-    picker.value = saved ? 'saved' : 'central';
+    picker.value = saved ? 'saved' : 'nearby';
     picker.onchange();
   }
 }

@@ -369,7 +369,7 @@ test('nearby explains the online exception only for matching results and updates
  assert.equal(cards().length,2);
  assert.match(status(),/Within 30 miles.*New York, NY/);
  assert.match(status(),/Online events are not limited by location/);
- assert.deepEqual(badge(),['Online · No distance limit']);
+ assert.deepEqual(badge(),['0 mi','Online · No distance limit']);
  p.get('format').value='in-person'; p.get('format').onchange();
  assert.equal(cards().length,1);
  assert.doesNotMatch(status(),/Online/);
@@ -447,14 +447,14 @@ test('shared city restores a compact nearby view and clearing cancels late GPS w
  assert.deepEqual(Array.from(p.run('area.center')),[47.6,-122]);
  p.get('use-location').onclick();p.get('clear-location').onclick();
  gps({coords:{latitude:40,longitude:-74,accuracy:50}});
- assert.equal(p.run('area.center'),null);assert.equal(area.value,'central');
+ assert.equal(p.run('area.center'),null);assert.equal(area.value,'nearby');
  assert.equal(prefs.manualLocation,null);assert.equal(prefs.language,'tr');
- assert.equal(p.focused(),'area');assert.equal(p.get('clear-location').hidden,true);
+ assert.equal(p.focused(),'location-input');assert.equal(p.get('clear-location').hidden,true);
  prefs.manualLocation={city:'New York',state:'NY',lat:40.7,lon:-74};
  listeners.get('pageshow')({persisted:true});
  assert.match(p.get('location-status').textContent,/New York, NY/);
  prefs.manualLocation=null;listeners.get('storage')({key:'ummahnear.preferences.v1'});
- assert.equal(area.value,'central');assert.equal(p.run('area.center'),null);
+ assert.equal(area.value,'nearby');assert.equal(p.run('area.center'),null);
 });
 
 test('device location filters precisely but reopening restores the shared city and leaves the reminder town alone',async()=>{
@@ -489,7 +489,7 @@ test('a delayed directory cannot save a city after the shared location was clear
  p.get('use-location').onclick();p.get('clear-location').onclick();
  finish(json({cities:[['Somerset','NJ',40.5,-74.5]],zips:{}}));await flush();
  assert.equal(prefs.nearbyLocation,null);
- assert.equal(p.get('area').value,'central');
+ assert.equal(p.get('area').value,'nearby');
 });
 test('a ZIP keeps its leading zero and identity through selection, reopening and resubmission',async()=>{
  const prefs={nearbyLocation:{city:'Seattle',state:'WA',lat:47.61,lon:-122.33}};
