@@ -2,18 +2,6 @@ import {manualPlace, readPreferences, rememberNearbyCity, updatePreferences} fro
 // Runs only on the combined public site, after the shared preferences module loads.
 function connectEventsPreferences() {
   const shared = readPreferences();
-  // The page's base URL serves the shared catalog. Keep this jump inside the current locale and filters.
-  const resultsLink = document.querySelector('.results-shortcut');
-  resultsLink.href = location.href;
-  resultsLink.hash = 'view-title';
-  const title = get('view-title');
-  title.tabIndex = -1;
-  resultsLink.onclick = event => {
-    if (location.hash !== '#my-mosque' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    title.focus({preventScroll:true});
-    title.scrollIntoView({block:'start'});
-  };
   function linkLanguage() {
     const suffix = language === 'en' ? '' : language + '.html';
     document.querySelector('.section-links a[href^="/mosques/"]').href = '/mosques/' + suffix;

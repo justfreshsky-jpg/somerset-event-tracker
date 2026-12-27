@@ -10,8 +10,12 @@ if (tabs.length) {
   syncTabOrientation();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncTabOrientation).observe(get('mode'));
 }
+function independentScope() {
+  return ['national','online'].includes(mode.value);
+}
 function selectMode(value) {
   mode.value = value;
+  get('area-controls').hidden = independentScope();
   for (const tab of tabs) {
     tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
     tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
@@ -32,7 +36,7 @@ for (const tab of tabs) {
   };
 }
 let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
-let renderedPrograms = '', renderedCards = new Map(), hasOnlineResults = false;
+let renderedPrograms = '', renderedCards = new Map();
 const area = {value:document.documentElement.dataset?.unified==='true'?'nearby':'central', center:null, label:'', approximate:false};
 let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false;
 const loadedStates=new Set();
@@ -218,7 +222,7 @@ function dateText(date) {
 // requested state file is downloaded. Never put the mosque ID in a request.
 let savedFeed = null;
 function currentFeed(now = new Date()) {
-  if (area.value !== 'saved' || mode.value === 'national') return catalog;
+  if (area.value !== 'saved' || independentScope()) return catalog;
   if (savedFeed && savedFeed.expires > now.getTime()) return savedFeed;
   return {events:[], sources:[]};
 }
@@ -261,7 +265,7 @@ function shareInvitation(event) {
   button.type = 'button';
   button.setAttribute('aria-label', t('Share')+' · '+eventText(event,'title'));
   button.onclick = async () => {
-    if ((area.value==='saved' && mode.value!=='national' && !currentFeed().name) ||
+    if ((area.value==='saved' && !independentScope() && !currentFeed().name) ||
         !Tracker.visibleEvents([event],currentFeed().sources,{mode:mode.value,area:area.value,
         savedId:area.saved?.id,center:area.center,radius:chosenRadius()}).length) { render(); return; }
     const schedule = eventSchedule(event);
@@ -289,25 +293,24 @@ function shareInvitation(event) {
 function matchingPrograms(now = new Date()) {
   const feed = currentFeed(now);
   const dated = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, now, language, area:area.value, center:area.center,radius:chosenRadius()});
-  return Tracker.groupPrograms(dated);
+  return Tracker.groupPrograms(mode.value === 'central' ? dated.filter(event => event.kind === 'local') : dated);
 }
 
 function render() {
   if (!catalog) return;
   const now = new Date();
-  const titles = {central: t('Around Central Jersey'),
-    national: t('ISNA & ICNA'), online: t('Join online'), jummah: t('Jummah'), all: t('All listings for our community')};
+  const titles = {central: t('Local events'),
+    national: t('ISNA & ICNA'), online: t('Online events'), jummah: t('Jummah'), all: t('All listings for our community')};
   const notes = {central: t('Selected mosque and community events in Central Jersey. No radius needed.'),
-    national: t('ISNA & ICNA open to visitors from Central Jersey.'),
-    online: t('Online programs you can join from Central Jersey. Check registration and session times.'),
+    national: t('ISNA & ICNA events are nationwide.'),
+    online: t('Online events are not limited by location.'),
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
-  get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? radiusLabel() + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
-  if(mode.value==='central') get('view-title').textContent=t('Events');
+  get('view-title').textContent = area.value === 'nearby' && mode.value === 'jummah'
+    ? radiusLabel() + ' · ' + t('Jummah') : titles[mode.value];
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
   const events = matchingPrograms(now);
   renderedPrograms = JSON.stringify(events);
-  hasOnlineResults = events.some(event => event.kind === 'online');
   renderLocationStatus();
   const activeCardControl = box.contains(document.activeElement) ? document.activeElement : null;
   const nextCards = new Map();
@@ -435,21 +438,20 @@ get('radius').onchange = () => {
 window.addEventListener('storage', event => { if (!event.key || event.key === radiusKey) syncRadius(); });
 window.addEventListener('pageshow', event => { if (event.persisted) syncRadius(); });
 function renderLocationStatus() {
-  if(area.value==='saved' && mode.value!=='national'){
+  if(area.value==='saved' && !independentScope()){
     const feed=currentFeed();
     get('radius-control').hidden=true;
     get('retry-location').hidden=locationRetry!=='saved';
     get('location-status').textContent=feed.name || t(locationMessage || 'Saved mosque unavailable');
     return;
   }
-  const independentScope = ['national','online'].includes(mode.value);
-  get('radius-control').hidden = independentScope || area.value !== 'nearby';
-  get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
-  get('location-status').textContent = area.value !== 'central' && independentScope
+  const independent = independentScope();
+  get('radius-control').hidden = independent || area.value !== 'nearby';
+  get('retry-location').hidden = !locationRetry || independent || area.value !== 'nearby';
+  get('location-status').textContent = area.value !== 'central' && independent
     ? t(mode.value === 'national' ? 'ISNA & ICNA events are nationwide.' : 'Online events are not limited by location.')
     : locationMessage ? t(locationMessage) : area.center
     ? radiusLabel() + ' · ' + (area.deviceCity ? t('Near') + ' ' + area.label : area.label || t('Your location')) + ' · ' + t(area.approximate ? 'Approximate area center' : 'Straight-line distance')
-      + (hasOnlineResults && mode.value === 'central' ? '\n' + t('Online events are not limited by location.') : '')
       + (nearbyPartial ? '\n' + t('Some nearby listings could not load. Try again.') : '')
     : '';
 }
