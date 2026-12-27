@@ -331,3 +331,12 @@ An authorized manual workflow dispatch with primary_directory_only set to true
 skips the optional provider entirely and collects primary profiles. It leaves
 event discovery, publication, scheduled proof and timers alone. The output is
 manual. Check its digest, coverage and downstream review separately.
+
+### Reviewed source recovery
+
+Only the exact reviewed www.masjidassaburlv.com homepage joins the existing
+3 MB tier. Robots files and other paths retain their limits. For a rejected
+redirect in the same-day batch, only the approved Bothell homepage may be
+rechecked within the existing eight-seed, 35-second recovery budget. Start
+from the approved self-link and evaluate its current calendar links afresh.
+Never use a rejected destination as a new seed or grant credit on failure.

@@ -22,7 +22,7 @@ from organizer_exclusions import excluded
 from central_mosques import SOURCES as CENTRAL_MOSQUES, fetch_mosque as fetch_central_mosque
 from nbic_source import fetch_nbic
 from listing_sources import LISTINGS, fetch_listing
-from calendar_sources import SOURCES as CALENDARS, fetch_calendar, detail_retry_pace
+from calendar_sources import SOURCES as CALENDARS, fetch_calendar, detail_walk, DetailTimeout
 from community_sources import SOURCES as COMMUNITY, fetch_community, HEDGES_FORM
 from mosque_sources import SOURCES as MOSQUES, fetch_mosque
 from national_sources import SOURCES as NATIONAL, fetch_national
@@ -246,10 +246,9 @@ def _read(url, binary=False):
                 _first_timeouts.add(url)
             if _single_attempt or url in _first_timeouts or deadline is not None or attempt or not _temporary_transport(error):
                 raise
+            if detail_walk.get():
+                raise DetailTimeout(url) from error
             time.sleep(1)
-            pace = detail_retry_pace.get()
-            if pace is not None:
-                pace()
 
 
 def read_public(url, binary=False):
