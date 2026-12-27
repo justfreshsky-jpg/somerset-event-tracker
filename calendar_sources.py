@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import time
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
 from urllib.error import HTTPError
 from xml.etree import ElementTree
@@ -14,6 +15,8 @@ SOURCES = [
     {'id': 'cair-nj', 'name': 'CAIR New Jersey', 'url': 'https://cair-nj.org/events/'},
 ]
 ZONE = ZoneInfo('America/New_York')
+# Share the active detail budget with this walk's transport retries only.
+detail_retry_pace = ContextVar('detail_retry_pace', default=None)
 MCGP_SITEMAP = 'https://www.themuslimcenter.org/event-pages-sitemap.xml'
 
 
@@ -205,6 +208,7 @@ def fetch_mcgp(now, read, history=None):
         if start >= deadline:
             raise TimeoutError('Calendar detail budget exhausted')
 
+    token = detail_retry_pace.set(pace)
     try:
         for url, key in urls:
             pace()
@@ -213,6 +217,7 @@ def fetch_mcgp(now, read, history=None):
                 expired[key] = today.toordinal()
             items.extend(events)
     finally:
+        detail_retry_pace.reset(token)
         # Keep confirmed past progress even when the walk fails. The original
         # exception must propagate so the publisher retains last-good dates.
         if history is not None:

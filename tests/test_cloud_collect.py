@@ -667,6 +667,21 @@ class DiscoveryTests(unittest.TestCase):
                 c.report_limits((line+'\n'+line+' private').encode(),result['batch']['gaps'])
                 out.assert_called_once_with(line)
 
+    def test_invalid_redirects_never_receive_outage_credit(self):
+        import mosque_affiliations as affiliations
+        root = 'https://example.org/'
+        for location in ('http://example.org/', 'https://[', root+'?token=private'):
+            with self.subTest(location=location), self.offline_pages() as (pages, calls), patch('builtins.print') as log:
+                pages[root] = location
+                result = c.collect([root], budget=10)
+                with patch.object(affiliations, 'REGISTRY', {'mosques':[{'official_host':'example.org'}]}), \
+                     patch.object(affiliations, 'approved', return_value=True):
+                    c.mark_mosque_skips(result, NOW)
+                self.assertFalse(c.skipped_sources(result['batch']))
+                self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'))
+                self.assertEqual(calls, [root+'robots.txt',root])
+                self.assertRegex(log.call_args.args[0], '^redirect_rejected [a-f0-9]{16} [a-f0-9]{16} seed invalid$')
+
     def test_supplemental_scan_keeps_limit_evidence_and_rejects_short_reads(self):
         root = 'https://example.org/'
         with self.offline_pages() as (pages, calls), patch('builtins.print') as out:
@@ -692,7 +707,7 @@ class DiscoveryTests(unittest.TestCase):
             page = pages.get(url, 'User-agent: *\nAllow: /' if url.endswith('/robots.txt') else None)
             if page is None:
                 raise AssertionError('Unexpected fixture read')
-            if page.startswith('https://'):
+            if page.startswith(('http://','https://')):
                 raise HTTPError(url, 302, 'redirect', {'Location':page}, None)
             response = io.BytesIO(page.encode())
             response.geturl = lambda: url

@@ -477,7 +477,7 @@ def report_limits(output, gaps):
     redirects = {gap.partition(':')[2] for gap in gaps if gap.startswith('redirect_rejected:')}
     unresolved = {gap.split(':')[1] for gap in gaps if gap.startswith(('size_limit:', 'size_limit_alt_'))}
     for line in output.splitlines():
-        redirect = re.fullmatch(rb'redirect_rejected ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) (?:limit|outside)', line)
+        redirect = re.fullmatch(rb'redirect_rejected ([a-f0-9]{16}) [a-f0-9]{16} (?:seed|linked|robots) (?:limit|outside|invalid)', line)
         if redirect and redirect[1].decode() in redirects:
             print(line.decode('ascii'))
             redirects.remove(redirect[1].decode())
@@ -578,7 +578,11 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                     return decode_public(bytes(raw), response.headers), response.geturl()
             except HTTPError as error:
                 if allow_redirects and error.code in {301, 302, 303, 307, 308} and error.headers.get('Location'):
-                    return get(urljoin(url, error.headers['Location']), robots, redirects + 1, seed_read=seed_read, previous=url)
+                    try:
+                        target = d.validate_public_url(urljoin(url, error.headers['Location']))
+                    except ValueError:
+                        raise RejectedRedirect(seed, url, robots, seed_read, 'invalid') from None
+                    return get(target, robots, redirects + 1, seed_read=seed_read, previous=url)
                 raise
             except OSError as error:
                 # Match the publisher's existing safe GET recovery. A retry uses

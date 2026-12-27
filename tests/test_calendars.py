@@ -91,6 +91,29 @@ class Calendars(unittest.TestCase):
         with patch('calendar_sources.time.sleep'):
             self.assertEqual([e['url'] for e in fetch_calendar('mcgp-events', NOW, read)], [base+'p300'])
 
+    def test_detail_transport_retry_also_obeys_calendar_budget(self):
+        import public_sources
+        from unittest.mock import patch
+        base = 'https://www.themuslimcenter.org/event-details/'
+        calls = []
+        def request(req, timeout):
+            calls.append(req.full_url)
+            if len(calls) == 300:
+                raise TimeoutError('fixture')
+            raise HTTPError(req.full_url, 410, 'removed', {}, None)
+        def read(url):
+            if url.endswith('/event-list'):
+                return calendar([])
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + base + 'p%d</loc></url>' % i for i in range(300)) + '</urlset>'
+            return public_sources._read(url)
+        with patch('calendar_sources.time.sleep'), patch.object(public_sources, 'build_opener') as opener:
+            opener.return_value.open.side_effect = request
+            with self.assertRaises((ValueError, TimeoutError)):
+                fetch_calendar('mcgp-events', NOW, read)
+            self.assertEqual(len(calls), 300)
+
     def test_rate_limit_stops_all_further_calendar_detail_reads(self):
         from unittest.mock import patch
         urls = ['https://www.themuslimcenter.org/event-details/' + suffix for suffix in ('one','two','three')]
