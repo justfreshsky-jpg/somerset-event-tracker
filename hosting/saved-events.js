@@ -168,6 +168,8 @@
       if (event.status==='rescheduled') card.append(node('p',t('Rescheduled — confirm the updated details.'),'caution'));
       const link = organizerLink(event);
       if (link) card.append(link);
+      const calendar = calendarLink(event);
+      if (calendar) card.append(calendar);
       const remove = node('button',t('Remove'),'forget-date');
       remove.setAttribute('aria-description',eventText(event,'title')+' · '+dateText(event.start));
       remove.onclick = () => { store(items.filter(i=>i.id!==event.id)); draw(); };

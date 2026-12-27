@@ -84,7 +84,7 @@ class Reach(unittest.TestCase):
         self.assertTrue(cloud.organizer_named(row,'Masjid Al Faruq 12 Main Street Edison NJ 08817'))
         self.assertFalse(cloud.organizer_named(row,'Masjid Al Faruq 14 Main Street Edison NJ 08817'))
 
-    def test_public_suggestions_require_explicit_visitor_action(self):
+    def test_public_suggestions_removed(self):
         from hosting.build_events import build
         from tempfile import TemporaryDirectory
         from pathlib import Path
@@ -92,10 +92,10 @@ class Reach(unittest.TestCase):
             root=Path(folder)
             build(root)
             page=(root/'events/index.html').read_text()
-            translations=(root/'events-assets/i18n.js').read_text()
-            for label in ['Submit an event','Register your mosque']:
-                self.assertEqual(page.count('mailto:info@ummahnear.com?subject='+label.replace(' ','%20')),1)
-                self.assertEqual(translations.count('"'+label+'":'),3)
+            for label in ['Submit an event','Register your mosque','Central Jersey','tab-jummah']:
+                self.assertNotIn(label,page)
+            self.assertIn('Nearby Jummah', page)
+            self.assertIn('mailto:info@ummahnear.com',page)
             self.assertNotIn('<form action=', page)
 
     def test_official_offer_ical_and_cancellation(self):

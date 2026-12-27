@@ -67,7 +67,15 @@
     lines.push('SUMMARY:' + text(title), 'LOCATION:' + text(address),
       'DESCRIPTION:' + text([event.organizer, event.time, event.note, event.url].filter(Boolean).join('\n')),
       'URL:' + event.url, 'END:VEVENT','END:VCALENDAR');
-    return {dateOnly:!clock, data:lines.map(fold).join('\r\n') + '\r\n'};
+    const start = clock ? clock.start.getTime() : Date.parse(event.start);
+    const end = clock ? clock.end?.getTime() || start : Date.parse(event.end) + 86400000;
+    const draft = {title, address, start, end, allDay:!clock,
+      notes:[event.organizer,event.time,event.url].filter(Boolean).join('\n')};
+    const stamp = ms => compact(new Date(ms)).slice(0,clock ? 16 : 8);
+    const google = new URL('https://calendar.google.com/calendar/render');
+    google.search = new URLSearchParams({action:'TEMPLATE',text:title,location:address,
+      details:draft.notes, dates:stamp(start)+'/'+stamp(end)});
+    return {dateOnly:!clock, draft, google:google.href, data:lines.map(fold).join('\r\n') + '\r\n'};
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = calendar;

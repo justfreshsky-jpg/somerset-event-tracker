@@ -28,3 +28,11 @@ test('multilingual text folds on UTF-8 boundaries and cannot inject calendar fie
   assert.equal(data.split('\r\nEND:VEVENT\r\n').length,2);
   assert.match(data.replaceAll('\r\n ',''),/\\nEND:VEVENT/);
 });
+test('calendar editors receive actual instants and exclusive end dates',()=>{
+ const timed=entry({}).draft;
+ assert.equal(timed.start,Date.parse('2026-12-12T00:00:00Z'));
+ assert.equal(timed.end,Date.parse('2026-12-12T01:30:00Z'));
+ assert.equal(entry({time:'After Isha'}).draft.end,Date.parse('2026-12-12'));
+ assert.equal(timed.allDay,false);
+ assert.deepEqual(Object.keys(timed).sort(),['address','allDay','end','notes','start','title']);
+});

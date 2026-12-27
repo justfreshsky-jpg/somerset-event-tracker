@@ -36,7 +36,7 @@ for (const tab of tabs) {
 }
 let catalog = null, loadFailed = false, catalogLoading = false, shown = 12;
 let renderedPrograms = '', renderedCards = new Map(), hasOnlineResults = false;
-const area = {value:'central', center:null, label:'', approximate:false};
+const area = {value:document.documentElement.dataset?.unified==='true'?'nearby':'central', center:null, label:'', approximate:false};
 let locationData, locationDataLoading, locationRequest=0, locationMessage='', locationRetry='', nearbyPartial=false;
 const loadedStates=new Set();
 // Across sections and reloads remember only the public timestamp.
@@ -139,10 +139,38 @@ function calendarLink(event) {
   if (!globalThis.eventCalendar) return null;
   const entry = eventCalendar(event, eventText(event, 'title'), locationLines(event).join(', '));
   if (!entry) return null;
-  const a = node('a', t(entry.dateOnly ? 'Save date to calendar' : 'Add to calendar'), 'calendar-link');
-  a.download = 'UmmahNear-' + event.start + '.ics';
-  a.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(entry.data);
-  return a;
+  const button = node('button', t(entry.dateOnly ? 'Save date to calendar' : 'Add to calendar'), 'calendar-link');
+  button.type = 'button';
+  button.onclick = () => {
+    if (!(Date.parse(event.expires_at)>Date.now())) { render(); return; }
+    if (globalThis.openDeviceCalendar?.(entry.draft, showOptions)) return;
+    showOptions();
+  };
+  function showOptions() {
+    const dialog = node('dialog','','calendar-options');
+    dialog.setAttribute('aria-label',button.textContent);
+    const google = node('a','Google Calendar');
+    google.href = entry.google;
+    google.rel = 'noreferrer noopener';
+    if (!globalThis.openDeviceCalendar) google.target = '_blank';
+    const file = node('a',t('Calendar file')+' (.ics)');
+    file.download = 'UmmahNear-' + event.start + '.ics';
+    const url = URL.createObjectURL(new Blob([entry.data],{type:'text/calendar;charset=utf-8'}));
+    file.href = url;
+    const close = node('button',t('Close'));
+    close.onclick = () => dialog.close();
+    dialog.onclose = () => {
+      dialog.remove();
+      URL.revokeObjectURL(url);
+      if(button.isConnected) button.focus();
+    };
+    dialog.append(node('h2',button.textContent),node('p',entry.draft.title),google);
+    if (!globalThis.openDeviceCalendar) dialog.append(file);
+    dialog.append(close);
+    document.body.append(dialog);
+    dialog.showModal();
+  };
+  return button;
 }
 
 function eventSchedule(event, dateLink) {
@@ -294,8 +322,10 @@ function render() {
   get('show-more').hidden = events.length <= shown;
   let day = '';
   for (const event of events.slice(0, shown)) {
-    if (day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
-    const badge = event.kind === 'online' ? t(area.value === 'nearby' ? 'Online · No distance limit' : 'Online') : '';
+    const byDistance = area.value === 'nearby' && !!area.center && ['central','jummah'].includes(mode.value);
+    if (!byDistance && day !== event.start) { day = event.start; box.append(node('h3', dateText(day), 'day-heading')); }
+    const badge = event.kind === 'online' ? t(area.value === 'nearby' ? 'Online · No distance limit' : 'Online') : byDistance
+      ? new Intl.NumberFormat(locale(), {style:'unit',unit:'mile',maximumFractionDigits:1}).format(Nearby.miles(area.center,event.coords)) : '';
     const key = language + badge + JSON.stringify(event);
     const existing = renderedCards.get(key);
     if (existing) { nextCards.set(key, existing); box.append(existing); continue; }

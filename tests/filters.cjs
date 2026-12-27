@@ -107,3 +107,8 @@ test('online attendance ignores radius and missing location but preserves expiry
  assert.equal(visibleEvents([event,online],[source],{mode:'central',now,format:'in-person'}).length,1);
  assert.equal(visibleEvents([online],[source],{mode:'jummah',now}).length,0);
 });
+test('nearby sorts by miles before dates and puts online last',()=>{
+ const rows=[{...event,title:'Online',kind:'online'},{...event,title:'Away',coords:[40.2,-74]},
+ {...event,title:'Close',coords:[40.01,-74],start:'2026-12-05',end:'2026-12-05'}];
+ assert.deepEqual(visibleEvents(rows,[source],{mode:'central',area:'nearby',center:[40,-74],now}).map(e=>e.title),['Close','Away','Online']);
+});

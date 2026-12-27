@@ -30,12 +30,12 @@ class SectionNavigationTests(unittest.TestCase):
                     for token in ('class="site-header"', 'class="site-brand"', 'class="section-links"',
                                   'id="language"', 'class="site-footer"', 'href="mailto:info@ummahnear.com"'):
                         self.assertEqual(html.count(token), 1)
-                    self.assertEqual(html.count('mailto:'), 3 if path.parent == root / 'events' else 1)
+                    self.assertEqual(html.count('mailto:'), 1)
                     self.assertLess(html.index('class="site-brand"'), html.index('class="section-links"'))
                     self.assertLess(html.index('</header>'), html.index('<main'))
                     if path.parent != root / 'events':
                         for action in ('reminder-open', 'settings-open', 'about-open', 'location-open'):
                             self.assertEqual(html.count(f'id="{action}"'), 1)
                         if path.parent == root / 'mosques':
-                            self.assertLess(html.index('class="card mosque-directory"'), html.index('id="friday"'))
+                            self.assertLess(html.index('id="friday"'), html.index('class="card mosque-directory"'))
             self.assertTrue((root / 'events-assets' / 'section-nav.css').is_file())
