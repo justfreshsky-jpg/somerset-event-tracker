@@ -12,13 +12,10 @@ if (tabs.length) {
 }
 function selectMode(value) {
   mode.value = value;
-  get('format').value = 'all';
-  get('format-filter').hidden = value !== 'central';
   for (const tab of tabs) {
     tab.setAttribute('aria-selected', String(tab.dataset.mode === value));
     tab.tabIndex = tab.dataset.mode === value ? 0 : -1;
   }
-  get('event-type').value = 'all'; get('organizer').value = 'all';
   box.setAttribute('aria-labelledby', 'tab-' + value);
   updateFilters();
 }
@@ -48,7 +45,7 @@ function storedRevision() {
   } catch { /* In-memory protection remains available without storage. */ }
   return 0;
 }
-let latestRevision = storedRevision(), baseRead, filtersReady = false;
+let latestRevision = storedRevision(), baseRead;
 function catalogFloor() {
   return Math.max(latestRevision, Date.parse(catalog?.generated_at) || 0);
 }
@@ -291,10 +288,8 @@ function shareInvitation(event) {
 
 function matchingPrograms(now = new Date()) {
   const feed = currentFeed(now);
-  const dated = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, now, days: get('period').value, language, audience:get('audience').value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
-  return Tracker.groupPrograms(dated.filter(event =>
-    (get('event-type').value === 'all' || Tracker.eventTypes(event).includes(get('event-type').value)) &&
-    (get('organizer').value === 'all' || Tracker.organizerKey(event) === get('organizer').value)));
+  const dated = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, now, language, area:area.value, center:area.center,radius:chosenRadius()});
+  return Tracker.groupPrograms(dated);
 }
 
 function render() {
@@ -308,7 +303,7 @@ function render() {
     jummah: t('Reviewed Central Jersey Friday schedules. Confirm with the mosque.'),
     all: t('Central Jersey, regional trips, national gatherings and online programs. Jummah has its own view.')};
   get('view-title').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? radiusLabel() + (mode.value === 'jummah' ? ' · '+t('Jummah') : '') : titles[mode.value];
-  if(mode.value==='central') get('view-title').textContent=t(get('format').value==='online'?'Online':'Events');
+  if(mode.value==='central') get('view-title').textContent=t('Events');
   get('view-note').textContent = area.value === 'nearby' && ['central','jummah'].includes(mode.value) ? t('Our sources cover selected communities. This does not mean there are no events in your area.') : notes[mode.value];
   const events = matchingPrograms(now);
   renderedPrograms = JSON.stringify(events);
@@ -383,14 +378,8 @@ function render() {
   }
   if (!events.length) {
     const empty = node('div', '', 'empty');
-    empty.append(node('h3', ['period','audience','event-type','organizer','format'].some(id=>get(id).value!=='all') ? t('No matching events. Try clearing your filters.') : mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
+    empty.append(node('h3', mode.value === 'online' ? t('No verified online listings yet') : t(area.value === 'nearby' ? 'No verified listings available here yet' : 'No current listings in this view')));
     empty.append(node('p', t('Our sources cover selected communities. This does not mean there are no events in your area.')));
-    if (mode.value !== 'all') {
-      const more = node('button', t('Clear filters'));
-      more.type = 'button';
-      more.onclick = clearFilters;
-      empty.append(more);
-    }
     box.append(empty);
   }
   renderedCards = nextCards;
@@ -406,29 +395,8 @@ setInterval(recheckExpiry, 60000);
 
 function updateFilters() {
   shown = 12;
-  if (catalog) {
-    const selected = get('organizer').value;
-    const feed = currentFeed();
-    const scoped = Tracker.visibleEvents(feed.events, feed.sources, {savedId:area.saved?.id,mode: mode.value, format:get('format').value, area:area.value, center:area.center,radius:chosenRadius()});
-    get('organizer').replaceChildren(node('option', t('All organizers')));
-    get('organizer').firstChild.value = 'all';
-    for (const label of [...new Set(scoped.map(Tracker.organizerKey))].sort()) {
-      const option = node('option', label); option.value = label; get('organizer').append(option);
-    }
-    get('organizer').value = [...get('organizer').options].some(o => o.value === selected) ? selected : 'all';
-    get('event-type').disabled = mode.value === 'jummah';
-    get('audience').disabled=mode.value==='jummah'; if(mode.value==='jummah')get('audience').value='all';
-  }
   render();
 }
-function clearFilters() { get('format').value='all'; get('period').value = 'all'; get('event-type').value = 'all'; get('organizer').value = 'all';  get('audience').value='all'; updateFilters(); get('period').focus(); }
-
-get('format').onchange=updateFilters;
-get('audience').onchange=updateFilters;
-get('event-type').onchange = updateFilters;
-get('organizer').onchange = updateFilters;
-get('period').onchange = updateFilters;
-get('clear').onclick = clearFilters;
 get('show-more').onclick = () => {
   const firstNew = shown;
   shown += 12;
@@ -474,7 +442,7 @@ function renderLocationStatus() {
     get('location-status').textContent=feed.name || t(locationMessage || 'Saved mosque unavailable');
     return;
   }
-  const independentScope = ['national','online'].includes(mode.value) || mode.value==='central' && get('format').value==='online';
+  const independentScope = ['national','online'].includes(mode.value);
   get('radius-control').hidden = independentScope || area.value !== 'nearby';
   get('retry-location').hidden = !locationRetry || independentScope || area.value !== 'nearby';
   get('location-status').textContent = area.value !== 'central' && independentScope
@@ -708,13 +676,6 @@ async function loadCatalog() {
     const data = await catalogFile('events.json', 8000000);
     if (Date.parse(data.generated_at) < catalogFloor()) throw Error('Older catalog');
     catalog = data;
-    if (!filtersReady) {
-      for(const label of [...Object.keys(Tracker.audienceRules),'Not specified']){const option=node('option',label);option.value=label;option.setAttribute('data-i18n','');get('audience').append(option);}
-      for (const label of [...Object.keys(Tracker.typeRules), 'Other programs']) {
-        const option = node('option', label); option.value = label; option.setAttribute('data-i18n', ''); get('event-type').append(option);
-      }
-      filtersReady = true;
-    }
     applyLanguage();
     get('freshness').hidden = true;
     updateFilters();
@@ -727,7 +688,7 @@ async function loadCatalog() {
   } finally {
     catalogLoading = false; retry.disabled = false;
     if (retryHadFocus && (document.activeElement === retry || document.activeElement === document.body))
-      (loadFailed ? retry : get('period')).focus();
+      (loadFailed ? retry : box).focus();
   }
 }
 get('retry-catalog').onclick = loadCatalog;

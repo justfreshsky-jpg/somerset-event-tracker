@@ -174,7 +174,7 @@ test('catalog retry recovers after timeout without duplicating an in-flight read
  Object.defineProperty(p.get('retry-catalog'),'disabled',{set(value){if(value && p.document.activeElement===this)p.document.activeElement=p.document.body;}});
  p.get('retry-catalog').focus();const retry=p.get('retry-catalog').onclick();p.get('retry-catalog').onclick();await retry;
  assert.equal(requests,2);assert.equal(p.get('retry-catalog').hidden,true);assert.equal(p.get('freshness').hidden,true);
- assert.equal(p.focused(),'period');assert.equal(p.get('result-count').textContent,'0 programs');
+ assert.equal(p.focused(),'events');assert.equal(p.get('result-count').textContent,'0 programs');
 });
 test('location lookup retry reuses manual input and failed shard retry preserves center',async()=>{
  let attempts=0;
@@ -293,8 +293,6 @@ test('simple cards keep source links and organized addresses without duplicate z
  const text=card.children.map(node=>node.textContent).join(' ');
  assert.doesNotMatch(text,/Published date|registration|Checked|correction|\(EST\)/);
 
- p.get('period').value='7';p.get('audience').value='Families';p.get('clear').onclick();
- assert.equal(p.get('period').value,'all');assert.equal(p.get('audience').value,'all');assert.equal(p.focused(),'period');
 });
 
 test('address lines retain source wording without repeating city/state or showing physical addresses online',()=>{
@@ -342,15 +340,15 @@ test('schedules separate dates, named sessions and prayer times without inventin
  assert.match(p.run('eventSchedule(fixture)').children[1].textContent,/^Until /);
 });
 
-test('online format explains its independent scope and resets on clear or tab changes',()=>{
- const p=page();p.get('format').value='online';
- p.run("area.value='nearby';area.center=null;locationRetry='nearby';renderLocationStatus();");
- assert.equal(p.get('location-status').textContent,'Online events are not limited by location.');
- assert.equal(p.get('retry-location').hidden,true);
- p.run('clearFilters()');assert.equal(p.get('format').value,'all');assert.equal(p.focused(),'period');
- p.get('format').value='online';p.run("selectMode('jummah')");
- assert.equal(p.get('format').value,'all');assert.equal(p.get('format-filter').hidden,true);
- p.run("selectMode('central')");assert.equal(p.get('format-filter').hidden,false);
+test('events omit all five filter menus and reset controls, even for empty results',()=>{
+ const html=fs.readFileSync('site/index.html','utf8');
+ for(const id of ['format','period','organizer','event-type','audience','clear']) {
+   assert.ok(!html.includes('id="'+id+'"'),id);
+ }
+ for(const id of ['radius','clear-location','tab-central','tab-national']) assert.ok(html.includes('id="'+id+'"'));
+ const p=page();
+ p.run('catalog={events:[],sources:[]};render()');
+ assert.ok(!p.get('events').children.some(n=>n.children.some(child=>child.textContent==='Clear filters')));
 });
 
 test('nearby explains the online exception only for matching results and updates cached cards',()=>{
@@ -370,13 +368,7 @@ test('nearby explains the online exception only for matching results and updates
  assert.match(status(),/Within 30 miles.*New York, NY/);
  assert.match(status(),/Online events are not limited by location/);
  assert.deepEqual(badge(),['0 mi','Online · No distance limit']);
- p.get('format').value='in-person'; p.get('format').onchange();
- assert.equal(cards().length,1);
- assert.doesNotMatch(status(),/Online/);
- p.get('format').value='all'; p.get('format').onchange();
- p.get('period').value='1'; p.get('period').onchange();
- assert.doesNotMatch(status(),/Online/);
- p.run("clearFilters();area.value='central';area.center=null;updateFilters()");
+ p.run("area.value='central';area.center=null;updateFilters()");
  assert.deepEqual(badge(),['Online']);
 });
 
