@@ -1,5 +1,7 @@
 import base64
 from copy import deepcopy
+from contextlib import contextmanager
+from email.message import Message
 from datetime import datetime, timezone
 import hashlib
 import io
@@ -600,6 +602,152 @@ class DiscoveryTests(unittest.TestCase):
         with patch('builtins.print') as log:
             c.report_limits(error.diagnostic.encode(),['http_error:'+key])
             log.assert_not_called()
+
+    def test_scoped_page_limits_and_complete_reads(self):
+        home = 'https://masjidalislam.org/'
+        root = 'https://islamicswfl.com/'
+        events = root + 'events/'
+        self.addCleanup(intake.read.cache_clear)
+        with self.offline_pages() as (pages, calls):
+            pages[root] = self.menu('/events/')
+            pages[root + 'events'] = events
+            for target, seed in ((home, home), (events, root)):
+                with self.subTest(target=target):
+                    pages[target] = self.menu().ljust(2_000_001)
+                    rows = c.scan(seed, time.monotonic()+15)
+                    self.assertIn({'source_url': seed, 'url': target}, rows)
+                    self.assertEqual(intake.read(target, verification=True), pages[target])
+                    pages[target] = self.menu().ljust(3_000_001)
+                    with self.assertRaises(c.PageTooLarge):
+                        c.scan(seed, time.monotonic()+15)
+                    with self.assertRaisesRegex(ValueError, 'too large'):
+                        intake.read(target)
+            for url in (root, root+'events', events+'?month=1', home+'robots.txt',
+                        home+'events', 'https://www.masjidalislam.org/'):
+                pages[url] = self.menu().ljust(2_000_001)
+                with self.assertRaisesRegex(ValueError, 'too large'):
+                    intake.read(url)
+            pages[home+'robots.txt'] = 'User-agent: *\nDisallow: /'
+            with self.assertRaisesRegex(ValueError, 'Access blocked'):
+                c.scan(home, time.monotonic()+15)
+
+    def test_redirected_policy_does_not_borrow_larger_content_limit(self):
+        root = 'https://masjidalislam.org/'
+        with self.offline_pages() as (pages, calls):
+            pages[root+'robots.txt'] = root
+            pages[root] = 'User-agent: *\nAllow: /\n#'.ljust(2_000_001)
+            with self.assertRaises(c.PageTooLarge) as failure:
+                c.scan(root, time.monotonic()+10)
+            self.assertTrue(failure.exception.is_policy)
+
+    def test_calendar_before_general_programs_keeps_both_leads(self):
+        root = 'https://example.org/'
+        with self.offline_pages() as (pages, calls):
+            pages[root] = self.menu('/programs', '/calendar')
+            pages[root+'programs'] = 'https://other.org/'
+            pages[root+'calendar'] = self.menu()
+            rows = c.scan(root, time.monotonic()+10)
+            self.assertEqual(calls, [root+'robots.txt', root, root+'calendar'])
+            self.assertEqual({row['url'] for row in rows}, {root,root+'programs',root+'calendar'})
+
+    def test_rejected_redirects_remain_gaps_with_only_opaque_diagnostics(self):
+        root = 'https://example.org/'
+        for role, target in [('seed',root), ('linked',root+'events'), ('robots',root+'robots.txt')]:
+            with self.subTest(role=role), self.offline_pages() as (pages, calls), patch('builtins.print') as out:
+                pages[root] = self.menu('/events')
+                pages[target] = 'https://unapproved.org/private'
+                result = c.collect([root], budget=10)
+                self.assertEqual(result['coverage']['successful'], 0)
+                self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'))
+                self.assertEqual(calls[-1], target)
+                self.assertEqual(out.call_count, 1)
+                line = out.call_args.args[0]
+                self.assertRegex(line, '^redirect_rejected [a-f0-9]{16} [a-f0-9]{16} '+role+' outside$')
+                out.reset_mock()
+                c.report_limits((line+'\n'+line+' private').encode(),result['batch']['gaps'])
+                out.assert_called_once_with(line)
+
+    def test_invalid_redirects_never_receive_outage_credit(self):
+        import mosque_affiliations as affiliations
+        root = 'https://example.org/'
+        for location in ('http://example.org/', 'https://[', root+'?token=private'):
+            with self.subTest(location=location), self.offline_pages() as (pages, calls), patch('builtins.print') as log:
+                pages[root] = location
+                result = c.collect([root], budget=10)
+                with patch.object(affiliations, 'REGISTRY', {'mosques':[{'official_host':'example.org'}]}), \
+                     patch.object(affiliations, 'approved', return_value=True):
+                    c.mark_mosque_skips(result, NOW)
+                self.assertFalse(c.skipped_sources(result['batch']))
+                self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'))
+                self.assertEqual(calls, [root+'robots.txt',root])
+                self.assertRegex(log.call_args.args[0], '^redirect_rejected [a-f0-9]{16} [a-f0-9]{16} seed invalid$')
+
+    def test_urllib_rejects_missing_or_malformed_locations_before_following(self):
+        from urllib.request import OpenerDirector
+        root = 'https://example.org/'
+        def respond(opener, req, **kwargs):
+            calls.append(req.full_url)
+            if req.full_url == root+'robots.txt':
+                raise HTTPError(req.full_url, 404, 'missing', {}, None)
+            headers = Message()
+            if req.full_url == root+'events':
+                response = io.BytesIO(self.menu().encode())
+                response.geturl = lambda: req.full_url
+                response.headers = Message()
+                return response
+            for target in locations:
+                headers['Location'] = target
+            return opener.error('http', req, io.BytesIO(), code, 'redirect', headers)
+
+        for code in (301, 302, 303, 307, 308):
+            for locations in ([], ['https://['], ['/events', '/other'], ['/events']):
+                calls = []
+                with self.subTest(code=code, locations=locations), patch.object(intake, 'public_host'), \
+                     patch.object(OpenerDirector, 'open', respond), patch('builtins.print'):
+                    result = c.collect([root], budget=10)
+                    if locations == ['/events']:
+                        self.assertEqual(result['coverage']['successful'], 1)
+                        self.assertEqual(calls, [root+'robots.txt', root, root+'events'])
+                    else:
+                        self.assertTrue(result['batch']['gaps'][0].startswith('redirect_rejected:'), result['batch']['gaps'])
+                        self.assertEqual(calls, [root+'robots.txt', root])
+
+    def test_supplemental_scan_keeps_limit_evidence_and_rejects_short_reads(self):
+        root = 'https://example.org/'
+        with self.offline_pages() as (pages, calls), patch('builtins.print') as out:
+            pages[root] = self.menu().ljust(2_000_001)
+            result = c.collect([root], budget=10)
+            self.assertEqual(result['coverage']['successful'], 0)
+            self.assertEqual(out.call_count, 1)
+            self.assertRegex(out.call_args.args[0], '^page_limit [a-f0-9]{16} [a-f0-9]{16} seed 2000001 2000000$')
+            pages[root] = self.menu() + '<!--short-->'
+            self.assertEqual(c.collect([root], budget=10)['coverage']['successful'], 0)
+
+    @staticmethod
+    def menu(*links):
+        return ('<main>Official programs, events and announcements for our local community. '
+                + ''.join('<a href="'+link+'">Calendar</a>' for link in links) + '</main>')
+
+    @contextmanager
+    def offline_pages(self):
+        pages, calls = {}, []
+        def request(req, **kwargs):
+            url = req.full_url
+            calls.append(url)
+            page = pages.get(url, 'User-agent: *\nAllow: /' if url.endswith('/robots.txt') else None)
+            if page is None:
+                raise AssertionError('Unexpected fixture read')
+            if page.startswith(('http://','https://')):
+                raise HTTPError(url, 302, 'redirect', {'Location':page}, None)
+            response = io.BytesIO(page.encode())
+            response.geturl = lambda: url
+            response.headers = Message()
+            response.length = int(page.endswith('<!--short-->'))
+            return response
+        with patch.object(intake, 'public_host'), patch.object(c, 'build_opener') as opener, \
+             patch.object(intake, 'build_opener', opener):
+            opener.return_value.open.side_effect = request
+            yield pages, calls
 
     def test_reviewed_linked_events_page_has_one_bounded_exception(self):
         from unittest.mock import MagicMock

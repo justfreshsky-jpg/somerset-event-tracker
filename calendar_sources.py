@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import time
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
 from urllib.error import HTTPError
 from xml.etree import ElementTree
@@ -14,6 +15,8 @@ SOURCES = [
     {'id': 'cair-nj', 'name': 'CAIR New Jersey', 'url': 'https://cair-nj.org/events/'},
 ]
 ZONE = ZoneInfo('America/New_York')
+# Share the active detail budget with this walk's transport retries only.
+detail_retry_pace = ContextVar('detail_retry_pace', default=None)
 MCGP_SITEMAP = 'https://www.themuslimcenter.org/event-pages-sitemap.xml'
 
 
@@ -109,7 +112,9 @@ def mcgp_sitemap(body):
             stamp = node.findtext('{http://www.sitemaps.org/schemas/sitemap/0.9}lastmod', '')
             # Ambiguous versions always require a fresh detail read.
             urls[url] = stamp if urls.get(url, stamp) == stamp else ''
-    if len(urls) > 300:
+    # A 400-entry map of hashed expired details still fits the 32 KB cache.
+    # The download budget applies after live list and expiry checks.
+    if len(urls) > 400:
         raise ValueError('MCGP sitemap size needs review')
     return urls
 
@@ -190,8 +195,12 @@ def fetch_mcgp(now, read, history=None):
     # walk immediately. A deadline must never turn a partial list into success.
     start = time.monotonic()
     deadline = start + 360
+    remaining = 300
     def pace():
-        nonlocal start
+        nonlocal start, remaining
+        if not remaining:
+            raise ValueError('MCGP detail budget exhausted')
+        remaining -= 1
         delay = max(0, start + 1 - time.monotonic())
         if delay:
             time.sleep(delay)
@@ -199,6 +208,7 @@ def fetch_mcgp(now, read, history=None):
         if start >= deadline:
             raise TimeoutError('Calendar detail budget exhausted')
 
+    token = detail_retry_pace.set(pace)
     try:
         for url, key in urls:
             pace()
@@ -207,6 +217,7 @@ def fetch_mcgp(now, read, history=None):
                 expired[key] = today.toordinal()
             items.extend(events)
     finally:
+        detail_retry_pace.reset(token)
         # Keep confirmed past progress even when the walk fails. The original
         # exception must propagate so the publisher retains last-good dates.
         if history is not None:

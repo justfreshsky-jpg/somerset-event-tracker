@@ -63,6 +63,11 @@ For an unresolved page limit, the workflow reports only the first 16 hex
 characters of the SHA-256 of the seed and actual requested URL, the role,
 the observed lower bound and the byte limit. The reader stops at limit + 1.
 Compare the fingerprints locally before considering a scoped exception.
+The same diagnostic applies during the supplemental organizer scan. Rejected
+redirects identify the original seed and the page issuing the redirect by
+digest, along with the request role and rejection category. Neither an
+oversize response nor a rejected redirect grants protected-skip credit.
+Do not expand their failed placeholder links into event evidence.
 If a linked index exceeds its limit, a readable seed may offer an explicit
 same-organizer export of that index. Only matching, unfiltered export paths
 qualify. A category feed or redirected substitute cannot clear the gap.
