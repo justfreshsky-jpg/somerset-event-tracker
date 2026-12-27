@@ -619,8 +619,8 @@ The MCGP reader checks the live list and sitemap on each publication.
 It accepts up to 400 distinct detail links and budgets 300 detail requests
 after accounting for current list items and unchanged, verified past events.
 Revalidations and transport retries count toward the same budget. A transient
-detail failure may wait for up to five other reads before its one retry of
-the same URL. A second simultaneous failure stops the walk. Late results
+detail failure may wait for up to five other detail pages before its one retry of
+the same URL. A second outstanding failure stops the walk. Late results
 cannot certify the calendar. Exhaustion fails the source and
 saves only confirmed expiry progress for the next ordinary pass. For a
 truncated Wix stylesheet it can revalidate the same public detail once with a
