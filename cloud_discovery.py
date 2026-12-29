@@ -573,6 +573,82 @@ def named_organizer(event, profile):
                 and folded(author) == folded(profile['name']))
 
 
+class FayettevilleClocks(HTMLParser):
+    """Read independent local clocks keyed by occurrence, never by title."""
+    def __init__(self, body):
+        super().__init__()
+        self.day = self.clock = None
+        self.clocks = {}
+        self.feed(body)
+        self.close()
+
+    @staticmethod
+    def occurrence(link):
+        url = d.canonical_url(urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link))
+        if not d.fayetteville_event(url):
+            raise ValueError('Not a Fayetteville occurrence')
+        return url.replace('https://www.', 'https://', 1)
+
+    def handle_endtag(self, tag):
+        if tag == 'td':
+            self.day = None
+        if tag in ('article', 'td'):
+            self.clock = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'td':
+            self.day = (attrs.get('id') or '').removeprefix('calendar-')
+            self.clock = None
+        if tag == 'article':
+            self.clock = re.search(r'\bmc-start-(\d\d)-(\d\d)\b', attrs.get('class') or '')
+        if tag != 'a':
+            return
+        href = attrs.get('href') or ''
+        try:
+            if href.startswith('https://www.google.com/calendar/render?'):
+                params = parse_qs(urlsplit(href).query)
+                site, = (x for x in params['sprop'] if x.startswith('website:'))
+                dates, = params['dates']
+                start, end = dates.split('/')
+                if 'ctz' in params:
+                    return
+                url = self.occurrence(site[8:])
+                times = tuple(datetime.strptime(t, '%Y%m%dT%H%M%S') for t in (start, end))
+            elif self.day and self.clock:
+                url = self.occurrence(href)
+                times = (datetime.fromisoformat(self.day + 'T' + ':'.join(self.clock.groups())), None)
+            else:
+                return
+            self.clocks.setdefault(url, set()).add(times)
+        except (ValueError, KeyError):
+            return
+
+    def corrected(self, event):
+        """Distinguish a mislabeled local clock from a real UTC timestamp."""
+        zone = ZoneInfo('America/New_York')
+        try:
+            clocks = self.clocks[self.occurrence(event['url'])]
+            start, end = (event_date(event[key]) for key in ('startDate', 'endDate'))
+            if not start.tzinfo or not end.tzinfo or end < start:
+                return None
+            local = [v.astimezone(zone).replace(tzinfo=None) for v in (start, end)]
+            wall = [v.replace(tzinfo=None) for v in (start, end)]
+            if all(a == local[0] and b in (None, local[1]) for a, b in clocks):
+                return event
+            if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0):
+                return None
+            if not all(a == wall[0] and b in (None, wall[1]) for a, b in clocks):
+                return None
+            first, last = (v.replace(tzinfo=zone) for v in wall)
+            # Reject both ambiguous and nonexistent wall clocks at DST changes.
+            if last < first or any(v.utcoffset() != v.replace(fold=1).utcoffset() for v in (first, last)):
+                return None
+            return dict(event, startDate=first.isoformat(), endDate=last.isoformat())
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return None
+
+
 def event_objects(body, profile=None):
     from event_formats import events, independent_cards, normalize_location, text_events
     if profile and profile.get('_chapter'):
@@ -591,6 +667,9 @@ def event_objects(body, profile=None):
     # social announcement stays attributed to the approved website.
     from event_formats import restricted
     from organizer_exclusions import excluded
+    host = ((profile or {}).get('official_host') or '').removeprefix('www.')
+    clocks = (FayettevilleClocks(body) if host == d.FAYETTEVILLE_HOST
+              and profile.get('tz') == 'America/New_York' else None)
     accepted = []
     for event in result:
         if excluded(event) or restricted(plain(str(event.get('name','')) + ' ' + str(event.get('description','')))):
@@ -604,11 +683,20 @@ def event_objects(body, profile=None):
             except (ValueError, TypeError, AttributeError):
                 pass
         link = event.get('url')
+        if clocks and isinstance(link, str):
+            try:
+                link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
+            except ValueError:
+                continue
         if isinstance(link, str) and link.startswith('https://'):
             try:
                 target = clean_url(link)
             except ValueError:
                 continue
+            if clocks and d.fayetteville_event(target):
+                event = clocks.corrected(event)
+                if event is None:
+                    continue
             if registration_link(target) or skip_social(target):
                 if not named_organizer(event, profile):
                     continue
@@ -617,7 +705,12 @@ def event_objects(body, profile=None):
                                         r'facebook\.com/[\w.]+/posts/[\w-]+)', target, re.ASCII):
                         continue
                     event = {**event, 'url': None}
-        accepted.append(normalize_location(event, profile) if profile else event)
+        event = normalize_location(event, profile) if profile else event
+        # This calendar emits VirtualLocation even for mc_no-location.
+        place = event.get('location')
+        if clocks and isinstance(place, dict) and place.get('@type') == 'VirtualLocation':
+            continue
+        accepted.append(event)
     result = accepted
     return [{**e, 'eventStatus': e.get('eventStatus', 'https://schema.org/EventScheduled')} for e in result]
 
