@@ -582,6 +582,13 @@ class FayettevilleClocks(HTMLParser):
         self.feed(body)
         self.close()
 
+    @staticmethod
+    def occurrence(link):
+        url = d.canonical_url(urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link))
+        if not d.fayetteville_event(url):
+            raise ValueError('Not a Fayetteville occurrence')
+        return url.replace('https://www.', 'https://', 1)
+
     def handle_endtag(self, tag):
         if tag == 'td':
             self.day = None
@@ -606,10 +613,10 @@ class FayettevilleClocks(HTMLParser):
                 start, end = dates.split('/')
                 if 'ctz' in params:
                     return
-                url = d.canonical_url(site[8:])
+                url = self.occurrence(site[8:])
                 times = tuple(datetime.strptime(t, '%Y%m%dT%H%M%S') for t in (start, end))
-            elif self.day and self.clock and d.fayetteville_event(href):
-                url = d.canonical_url(href)
+            elif self.day and self.clock:
+                url = self.occurrence(href)
                 times = (datetime.fromisoformat(self.day + 'T' + ':'.join(self.clock.groups())), None)
             else:
                 return
@@ -621,14 +628,16 @@ class FayettevilleClocks(HTMLParser):
         """Distinguish a mislabeled local clock from a real UTC timestamp."""
         zone = ZoneInfo('America/New_York')
         try:
-            clocks = self.clocks[d.canonical_url(event['url'])]
+            clocks = self.clocks[self.occurrence(event['url'])]
             start, end = (event_date(event[key]) for key in ('startDate', 'endDate'))
-            if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0):
-                return event
+            if not start.tzinfo or not end.tzinfo or end < start:
+                return None
             local = [v.astimezone(zone).replace(tzinfo=None) for v in (start, end)]
             wall = [v.replace(tzinfo=None) for v in (start, end)]
             if all(a == local[0] and b in (None, local[1]) for a, b in clocks):
                 return event
+            if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0):
+                return None
             if not all(a == wall[0] and b in (None, wall[1]) for a, b in clocks):
                 return None
             first, last = (v.replace(tzinfo=zone) for v in wall)
@@ -658,7 +667,8 @@ def event_objects(body, profile=None):
     # social announcement stays attributed to the approved website.
     from event_formats import restricted
     from organizer_exclusions import excluded
-    clocks = (FayettevilleClocks(body) if profile and profile.get('official_host') == d.FAYETTEVILLE_HOST
+    host = ((profile or {}).get('official_host') or '').removeprefix('www.')
+    clocks = (FayettevilleClocks(body) if host == d.FAYETTEVILLE_HOST
               and profile.get('tz') == 'America/New_York' else None)
     accepted = []
     for event in result:
@@ -673,6 +683,11 @@ def event_objects(body, profile=None):
             except (ValueError, TypeError, AttributeError):
                 pass
         link = event.get('url')
+        if clocks and isinstance(link, str):
+            try:
+                link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
+            except ValueError:
+                continue
         if isinstance(link, str) and link.startswith('https://'):
             try:
                 target = clean_url(link)
@@ -682,10 +697,6 @@ def event_objects(body, profile=None):
                 event = clocks.corrected(event)
                 if event is None:
                     continue
-                # This calendar emits VirtualLocation even for mc_no-location.
-                place = event.get('location')
-                if isinstance(place, dict) and place.get('@type') == 'VirtualLocation':
-                    continue
             if registration_link(target) or skip_social(target):
                 if not named_organizer(event, profile):
                     continue
@@ -694,7 +705,12 @@ def event_objects(body, profile=None):
                                         r'facebook\.com/[\w.]+/posts/[\w-]+)', target, re.ASCII):
                         continue
                     event = {**event, 'url': None}
-        accepted.append(normalize_location(event, profile) if profile else event)
+        event = normalize_location(event, profile) if profile else event
+        # This calendar emits VirtualLocation even for mc_no-location.
+        place = event.get('location')
+        if clocks and isinstance(place, dict) and place.get('@type') == 'VirtualLocation':
+            continue
+        accepted.append(event)
     result = accepted
     return [{**e, 'eventStatus': e.get('eventStatus', 'https://schema.org/EventScheduled')} for e in result]
 

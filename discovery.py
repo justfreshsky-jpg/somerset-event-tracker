@@ -149,7 +149,7 @@ FAYETTEVILLE_HOST = 'fayettevillemasjidnc.com'
 
 def fayetteville_event(url):
     parsed = urlsplit(url)
-    return (parsed.scheme == 'https' and parsed.hostname == FAYETTEVILLE_HOST
+    return (parsed.scheme == 'https' and (parsed.hostname or '').removeprefix('www.') == FAYETTEVILLE_HOST
             and parsed.path.startswith('/event/'))
 
 

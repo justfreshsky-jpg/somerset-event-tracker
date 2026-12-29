@@ -57,9 +57,19 @@ class FayettevilleTest(unittest.TestCase):
         self.assertEqual(cloud.event_records(HOME, HOME, LINK, utc, PROFILE)[0]['time'], '6:30 AM')
 
     def test_wrong_day_or_missing_clock_is_not_corroboration(self):
-        for body in (page().replace('calendar-2027-01-02', 'calendar-2027-01-09'),
+        for body in (page().replace('10:00:00+00:00', '10:00:00-05:00'),
+                     page().replace('calendar-2027-01-02', 'calendar-2027-01-09'),
                      page().replace('mc-start-', 'missing-'), page(detail=True).replace('T100000', 'T103000')):
             self.assertEqual(cloud.event_objects(body, PROFILE), [])
+
+    def test_relative_and_www_clock_and_normalized_virtual_venue(self):
+        for prefix in ('/', 'https://www.'+HOST+'/'):
+            body = page().replace(HOME, prefix)
+            event, = cloud.event_objects(body, PROFILE)
+            self.assertEqual(event['startDate'], '2027-01-02T06:30:00-05:00')
+            virtual = page(place=[{'@type': 'https://schema.org/VirtualLocation', 'url': LINK}])
+            self.assertEqual(cloud.event_objects(virtual.replace(HOME, prefix), PROFILE), [])
+            self.assertEqual(cloud.event_objects(virtual, PROFILE), [])
 
     def test_no_online_claim_for_missing_venue_in_new_or_previous_catalog(self):
         body = page(place={'@type': 'VirtualLocation', 'url': LINK})
@@ -71,6 +81,8 @@ class FayettevilleTest(unittest.TestCase):
                    status='scheduled', provenance=discovery.PROVENANCE, checked=checked,
                    verified_at=checked, expires_at='2027-01-03T00:00:00+00:00')
         self.assertIsNone(refresh.normalize(row, discovery.SOURCE, checked))
+        self.assertIsNone(refresh.normalize(dict(row, url=LINK.replace(HOST, 'www.'+HOST)),
+                                            discovery.SOURCE, checked))
         for key in discovery.URL_FIELDS:
             row[key] = row[key].replace(HOST, 'example.org')
         self.assertEqual(refresh.normalize(row, discovery.SOURCE, checked)['time'], '1:30 AM')
