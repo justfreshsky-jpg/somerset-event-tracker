@@ -108,6 +108,10 @@ def normalize(event, source, checked):
         result["validUntil"] = date.fromisoformat(event["validUntil"]).isoformat()
     if source['id'] == discovery.SOURCE['id']:
         reviewed = discovery.published_fields(event)
+        # My Calendar on this site labels missing venues as virtual. Snapshots
+        # have no join evidence and must not restore these as Online events.
+        if kind == 'online' and discovery.fayetteville_event(reviewed['url']):
+            return None
         for key in ('organizer', 'checked', 'verified_at', 'expires_at', 'provenance',
                     'registry_id', 'source_url', 'identity_url', 'evidence_url'):
             result[key] = reviewed[key]

@@ -15,5 +15,5 @@ class MobileReleases(unittest.TestCase):
     def test_published_versions_do_not_regress(self):
         path = Path(__file__).resolve().parents[1] / 'site' / 'mobile-releases.json'
         data = json.loads(path.read_text())
-        for system, minimum in [('ios', (1, 1, 4)), ('android', (1, 1, 5))]:
+        for system, minimum in [('ios', (1, 1, 5)), ('android', (1, 1, 7))]:
             self.assertGreaterEqual(tuple(map(int, data[system].split('.'))), minimum)

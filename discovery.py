@@ -144,6 +144,15 @@ def event_facts(item):
     return result
 
 
+FAYETTEVILLE_HOST = 'fayettevillemasjidnc.com'
+
+
+def fayetteville_event(url):
+    parsed = urlsplit(url)
+    return (parsed.scheme == 'https' and parsed.hostname == FAYETTEVILLE_HOST
+            and parsed.path.startswith('/event/'))
+
+
 def published_fields(item):
     """Preserve provenance on fallback reads; never replace it with a build stamp."""
     result = event_facts(item)
