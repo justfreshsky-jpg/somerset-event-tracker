@@ -91,6 +91,67 @@ class Calendars(unittest.TestCase):
         with patch('calendar_sources.time.sleep'):
             self.assertEqual([e['url'] for e in fetch_calendar('mcgp-events', NOW, read)], [base+'p300'])
 
+    def test_slow_detail_gets_one_late_attempt_without_losing_other_pages(self):
+        import public_sources
+        from unittest.mock import patch, MagicMock
+        base = 'https://www.themuslimcenter.org/event-details/'
+        def read(url):
+            if url.endswith('/event-list'):
+                return calendar([])
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(
+                    '<url><loc>' + base + slug + '</loc></url>' for slug in ('a','b','c')) + '</urlset>'
+            return public_sources._read(url)
+        def request(req, timeout):
+            slug = req.full_url.rsplit('/', 1)[-1]
+            visits.append(slug)
+            if slug == 'a' and (persistent or 'c' not in visits):
+                raise TimeoutError('slow')
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.geturl.return_value = req.full_url
+            response.headers.get_content_charset.return_value = 'utf-8'
+            response.read.return_value = calendar([item(title=slug,slug=slug)]).encode()
+            return response
+        for persistent in (False, True):
+            visits = []
+            with patch('calendar_sources.time.sleep'), patch.object(public_sources, 'build_opener') as opener:
+                opener.return_value.open.side_effect = request
+                if persistent:
+                    with self.assertRaises(TimeoutError):
+                        fetch_calendar('mcgp-events', NOW, read)
+                else:
+                    rows = fetch_calendar('mcgp-events', NOW, read)
+                    self.assertEqual({r['url'] for r in rows}, {base+s for s in 'abc'})
+                self.assertEqual(visits, ['a','b','c','a'])
+
+    def test_retry_rechecks_only_the_exact_truncated_page_and_never_a_late_result(self):
+        import calendar_sources as c
+        from unittest.mock import patch
+        base = 'https://www.themuslimcenter.org/event-details/public-program'
+        refresh = base + '?refresh=2026-11-29'
+        def read(url):
+            if url.endswith('/event-list'):
+                return calendar([])
+            if url == MCGP_SITEMAP:
+                return '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'+base+'</loc></url></urlset>'
+            calls.append(url)
+            if url == base:
+                return '<div id="wix-viewer-model"><style data-href="https://static.parastorage.com/services/cut'
+            if len(calls) == 2:
+                raise c.DetailTimeout(url)
+            clock[0] += delay
+            return calendar([item()])
+        for delay in (0,361):
+            clock, calls = [0], []
+            with patch('calendar_sources.time.sleep'), patch('calendar_sources.time.monotonic',lambda:clock[0]):
+                if delay:
+                    with self.assertRaises(c.DetailDeadline):
+                        fetch_calendar('mcgp-events', NOW, read)
+                else:
+                    self.assertEqual(len(fetch_calendar('mcgp-events', NOW, read)),1)
+            self.assertEqual(calls,[base,refresh,refresh])
+
     def test_detail_transport_retry_also_obeys_calendar_budget(self):
         import public_sources
         from unittest.mock import patch

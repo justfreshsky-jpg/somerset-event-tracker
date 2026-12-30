@@ -407,11 +407,16 @@ def intake(body, now):
 
 
 def recover_size_limits(batch, coverage, now):
-    """One bounded publication-time reread of still-approved oversized seeds."""
+    """Bounded reread of approved seeds, never a rejected redirect target."""
     from cloud_collect import recover_collection, scan, seeds
     previous = dict(batch=batch, coverage=coverage)
     keys = {gap.partition(':')[2] for gap in batch.get('gaps', [])
             if isinstance(gap, str) and re.fullmatch(r'size_limit:[a-f0-9]{16}', gap)}
+    # The approved homepage now advertises a working dedicated calendar.
+    # Re-evaluate it under the same robots, redirect and identity checks.
+    reviewed = hashlib.sha256(b'https://bothellmosque.org/').hexdigest()[:16]
+    if 'redirect_rejected:' + reviewed in batch['gaps']:
+        keys.add(reviewed)
     if not keys or batch.get('version') != 2:
         return previous
     # Require an exact failed self-link and current approval. Never follow a
@@ -514,7 +519,7 @@ def native_intake(now, fetch=read, env=None):
     limits = set()
     if not manual_batch:
         limits = {g.partition(':')[2] for g in batch['gaps']
-                  if isinstance(g, str) and g.startswith('size_limit:')}
+                  if isinstance(g, str) and g.startswith(('size_limit:', 'redirect_rejected:'))}
         result = recover_size_limits(batch, coverage, now)
         if result['batch'] is not batch:
             REPORT['native_receipt_coverage'] = coverage

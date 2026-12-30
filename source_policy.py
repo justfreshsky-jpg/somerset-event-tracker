@@ -37,6 +37,7 @@ def organizer_page_limit(url):
     if url in ('https://www.bmmasjid.org/',
                'https://www.yaseen.org/',
                'https://masjidalislam.org/',
+               'https://www.masjidassaburlv.com/',
                'https://islamicswfl.com/events/',
                'https://www.masjidattawheedchicag.org/events'):
         return 3_000_000

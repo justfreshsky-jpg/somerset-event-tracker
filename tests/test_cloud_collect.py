@@ -147,6 +147,32 @@ class DiscoveryTests(unittest.TestCase):
                 intake.native_intake(NOW, read, ENV)
             self.assertEqual(len(seen), 2)
 
+    def test_reviewed_redirect_restarts_at_approved_seed_only(self):
+        root = 'https://bothellmosque.org/'
+        other = 'https://example.org/'
+        urls = [root,other]
+        original = dict(BATCH, candidates=[dict(url=u,source_url=u) for u in urls],
+                        gaps=['redirect_rejected:'+hashlib.sha256(u.encode()).hexdigest()[:16] for u in urls])
+        coverage = dict(required=4, successful=2)
+        for approved, failed in ((False,False),(True,True),(True,False)):
+            seen = []
+            def check(url, deadline, defer):
+                seen.append(url)
+                if failed:
+                    raise ValueError('Unexpected organizer redirect')
+                return [dict(source_url=url,url=url+'calendar')]
+            with patch.object(c,'seeds',return_value=urls if approved else [other]), patch.object(c,'scan',check):
+                result = intake.recover_size_limits(original,coverage,NOW)
+                self.assertEqual(seen,[root] if approved else [])
+                self.assertEqual(result['coverage']['successful'], 3 if approved and not failed else 2)
+
+    def test_las_vegas_page_has_exact_limit(self):
+        from source_policy import organizer_page_limit
+        root = 'https://www.masjidassaburlv.com/'
+        self.assertEqual(organizer_page_limit(root),3_000_000)
+        for url in (root+'robots.txt',root+'events',root.replace('www.', '')):
+            self.assertEqual(organizer_page_limit(url),2_000_000)
+
     def test_limit_rechecks_are_bounded_and_preserve_unfinished_roles(self):
         urls = ['https://site%d.example.org/' % i for i in range(10)]
         keys = [hashlib.sha256(url.encode()).hexdigest()[:16] for url in urls]

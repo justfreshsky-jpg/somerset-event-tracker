@@ -15,8 +15,20 @@ SOURCES = [
     {'id': 'cair-nj', 'name': 'CAIR New Jersey', 'url': 'https://cair-nj.org/events/'},
 ]
 ZONE = ZoneInfo('America/New_York')
-# Share the active detail budget with this walk's transport retries only.
-detail_retry_pace = ContextVar('detail_retry_pace', default=None)
+# Let only this walk schedule its own transport retry.
+detail_walk = ContextVar('detail_walk', default=False)
+
+
+class DetailTimeout(TimeoutError):
+    def __init__(self, url):
+        super().__init__('Calendar detail transport failed')
+        self.url = url
+
+
+class DetailDeadline(TimeoutError):
+    pass
+
+
 MCGP_SITEMAP = 'https://www.themuslimcenter.org/event-pages-sitemap.xml'
 
 
@@ -172,17 +184,17 @@ def fetch_mcgp(now, read, history=None):
         else:
             urls.append((url, key))
 
-    def detail(url):
+    def detail(url, retry_url=None):
         try:
-            body = read(url)
+            body = read(retry_url or url)
         except HTTPError as error:
-            if error.code in (404, 410):
+            if error.code in (404, 410) and retry_url in (None, url):
                 return []  # Withdrawn pages can remain in the public sitemap.
             raise
         # A CDN can return 200 for a truncated Wix stylesheet tag. A single
         # daily same-page revalidation still uses the guarded, robots-aware
         # reader. A denial, changed layout or wrong slug is never a success.
-        if ('id="wix-viewer-model"' in body and 'wix-warmup-data' not in body
+        if (retry_url in (None, url) and 'id="wix-viewer-model"' in body and 'wix-warmup-data' not in body
                 and '</html>' not in body.lower()
                 and re.search(r'<style data-href="https://static\.parastorage\.com/services/[^"<>]*$', body[-2048:])):
             pace()
@@ -206,18 +218,42 @@ def fetch_mcgp(now, read, history=None):
             time.sleep(delay)
         start = time.monotonic()
         if start >= deadline:
-            raise TimeoutError('Calendar detail budget exhausted')
+            raise DetailDeadline('Calendar detail budget exhausted')
 
-    token = detail_retry_pace.set(pace)
+    def visit(index, retry_url=None):
+        url, key = urls[index]
+        if retry_url not in (None, url, url + '?refresh=' + today.isoformat()):
+            raise ValueError('MCGP event page identity changed')
+        pace()
+        events = detail(url, retry_url)
+        if time.monotonic() >= deadline:
+            raise DetailDeadline('Calendar detail budget exhausted')
+        if key and events and expired_detail(events[0], today):
+            expired[key] = today.toordinal()
+        found[index] = events
+
+    found = {}
+    pending = None
+    token = detail_walk.set(True)
     try:
-        for url, key in urls:
-            pace()
-            events = detail(url)
-            if key and events and expired_detail(events[0], today):
-                expired[key] = today.toordinal()
-            items.extend(events)
+        for index in range(len(urls)):
+            try:
+                visit(index)
+            except DetailTimeout as error:
+                # Do not keep walking a failing host. One outstanding page
+                # may wait for up to five other reads before its final try.
+                if pending is not None:
+                    raise
+                pending = (index, error.url)
+            if pending is not None and index - pending[0] >= 5:
+                visit(*pending)
+                pending = None
+        if pending is not None:
+            visit(*pending)
+        for index in range(len(urls)):
+            items.extend(found[index])
     finally:
-        detail_retry_pace.reset(token)
+        detail_walk.reset(token)
         # Keep confirmed past progress even when the walk fails. The original
         # exception must propagate so the publisher retains last-good dates.
         if history is not None:
