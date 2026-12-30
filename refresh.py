@@ -65,6 +65,21 @@ def public_url(value):
     return value
 
 
+def campus_label(row):
+    """Display the actual venue after identity verification. See https://icpcnj.org/contact/."""
+    if urlsplit(row['source_url']).hostname not in ('icpcnj.org', 'www.icpcnj.org'):
+        return row['organizer']
+    from event_formats import address_key
+    if row['state'] == 'NJ' and row['kind'] != 'online':
+        key = (address_key(row['city']), address_key(row['venue']))
+        campuses = {('clifton', '259 pershing rd'): 'ICPC Clifton',
+                    ('paterson', '152 derrom ave'): 'ICPC Paterson',
+                    ('prospect park', '190 haledon ave'): 'ICPC Masjid Younis'}
+        if key in campuses:
+            return campuses[key]
+    return 'Islamic Center of Passaic County (ICPC)'
+
+
 def normalize(event, source, checked):
     """Whitelist the public schema; reject malformed facts instead of guessing."""
     if excluded(event) or excluded(source):
@@ -115,6 +130,13 @@ def normalize(event, source, checked):
         for key in ('organizer', 'checked', 'verified_at', 'expires_at', 'provenance',
                     'registry_id', 'source_url', 'identity_url', 'evidence_url'):
             result[key] = reviewed[key]
+        result['organizer'] = campus_label(reviewed)
+        # Legacy snapshots have a start only, derived from the faulty metadata.
+        # Retain the listing and its original expiry, but never repeat that clock.
+        from cloud_discovery import icpc_detail, UNKNOWN_TIME
+        if (icpc_detail(result['url']) and urlsplit(reviewed['source_url']).hostname in ('icpcnj.org', 'www.icpcnj.org')
+                and re.fullmatch(r'\d{1,2}:\d\d [AP]M', result['time'])):
+            result['time'] = UNKNOWN_TIME
     if source['id'] != discovery.SOURCE['id']:
         verified = stamp(checked)
         limit_day = min(last, date.fromisoformat(result.get('validUntil', last.isoformat())))

@@ -694,6 +694,55 @@ class FayettevilleClocks(HTMLParser):
             return None
 
 
+def icpc_clock(body, event):
+    """ICPC's MEC JSON-LD can apply the local offset twice. Require the
+    visible occurrence and its own Add to Calendar link to agree instead."""
+    from event_formats import visible_markup
+    try:
+        visible = visible_markup(body)
+        if any(visible.count('mec-single-event-' + field) != 1 for field in ('date', 'time')):
+            return None
+        block = visible.split('mec-single-event-date', 1)[1].split('>', 1)[1][:2500]
+        (day, first, last), = re.findall(
+            r'\bDate (\w+ \d{1,2} \d{4}) Time (\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b',
+            plain(block), re.I)
+        query, = re.findall(r"""\bhref=["']https://calendar\.google\.com/calendar/render\?([^"']+)["']""", visible)
+        params = parse_qs(html.unescape(query), max_num_fields=24)
+        title, = params['text']
+        address, = params['location']
+        stamps, = params['dates']
+        if (params.get('action') != ['TEMPLATE'] or html.unescape(title) != event['name']
+                or address != event['location']['address']):
+            return None
+        zone = ZoneInfo('America/New_York')
+        start, end = (datetime.strptime(t, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc).astimezone(zone)
+                      for t in stamps.split('/'))
+        if end <= start:
+            return None
+        for key, shown, local in [('startDate', first, start), ('endDate', last, end)]:
+            if (datetime.strptime(day+' '+shown, '%b %d %Y %I:%M %p') != local.replace(tzinfo=None)
+                    or local.utcoffset() != local.replace(fold=1).utcoffset()):
+                return None
+            raw = event_date(event[key])
+            # Accept a corrected source or the specific double conversion.
+            if not raw.tzinfo:
+                return None
+            if raw != local and (raw.utcoffset() != local.utcoffset()
+                                 or raw.astimezone(timezone.utc).replace(tzinfo=None) != local.replace(tzinfo=None)):
+                return None
+        return dict(event, startDate=start.isoformat(), endDate=end.isoformat())
+    except (KeyError, TypeError, IndexError, OverflowError, ValueError):
+        return None
+
+
+def icpc_detail(url):
+    return bool(isinstance(url, str) and re.fullmatch(r'https://(?:www\.)?icpcnj\.org/events/[^/?#]+/?', url))
+
+
+def clock_range(start, end):
+    return ' – '.join(value.strftime('%I:%M %p').lstrip('0') for value in (start, end))
+
+
 def event_objects(body, profile=None):
     from event_formats import events, independent_cards, normalize_location, text_events
     if profile and profile.get('_chapter'):
@@ -728,6 +777,10 @@ def event_objects(body, profile=None):
             except (ValueError, TypeError, AttributeError):
                 pass
         link = event.get('url')
+        if host == 'icpcnj.org' and icpc_detail(link):
+            event = icpc_clock(body, event) if len(result) == 1 and profile.get('tz') == 'America/New_York' else None
+            if event is None:
+                continue
         if clocks and isinstance(link, str):
             try:
                 link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
@@ -859,6 +912,8 @@ def event_records(source, identity, url, body, profile):
             else:
                 start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
                 timing = start.strftime('%I:%M %p').lstrip('0')
+                if icpc_detail(detail) and same_organizer_url(source, detail):
+                    timing = clock_range(start, end)
             place = event.get('location', {})
             if not isinstance(place, dict): continue
             address = place.get('address', {}); online = place.get('@type') == 'VirtualLocation'
@@ -993,7 +1048,10 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
             raise ValueError('Venue, town or state not supported')
     if item['time'] != UNKNOWN_TIME:
         clock = re.sub(r'\s+', '', item['time'].casefold()).replace(':00', '')
-        if not dates[0].tzinfo or clock != dates[0].strftime('%I:%M%p').lstrip('0').lower().replace(':00', ''):
+        if icpc_detail(item['url']) and same_organizer_url(item['source_url'], item['url']):
+            if not all(t.tzinfo for t in dates) or item['time'] != clock_range(*dates):
+                raise ValueError('Time range not supported')
+        elif not dates[0].tzinfo or clock != dates[0].strftime('%I:%M%p').lstrip('0').lower().replace(':00', ''):
             raise ValueError('Time not supported')
     return plain(str(event['name'])) + ' ' + description
 
