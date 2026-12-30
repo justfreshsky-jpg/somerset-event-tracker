@@ -84,3 +84,19 @@ class CampusTests(unittest.TestCase):
             for key in ('id', 'registry_id', 'url', 'source_url', 'coords', 'verified_at', 'expires_at'):
                 self.assertEqual(event[key], row[key])
             self.assertEqual(refresh.normalize(event, cloud.d.SOURCE, verified), event)
+
+    def test_resolved_detail_cannot_bypass_the_clock_check(self):
+        for link in ('/events/example', ''):
+            body = page().replace(LINK, link)
+            row, = cloud.event_records(HOME, HOME, LINK, body, PROFILE)
+            self.assertEqual(row['time'], '8:00 PM – 9:30 PM')
+            self.assertFalse(cloud.event_records(HOME, HOME, LINK, body.replace('8:00 pm', '4:00 pm'), PROFILE))
+
+    def test_cancelled_page_can_remove_calendar_button(self):
+        row, = cloud.event_records(HOME, HOME, LINK, page(), PROFILE)
+        body = page(status='EventCancelled').replace('calendar.google.com', 'example.org')
+        events = cloud.event_objects(body, PROFILE)
+        self.assertTrue(cloud.confirmed_cancellation(body, row, events=events))
+        self.assertFalse(cloud.confirmed_cancellation(body, dict(row, time='2:00 PM'), events=events))
+        with self.assertRaises(ValueError):
+            cloud.structured_evidence(body, row, events=events)

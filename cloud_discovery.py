@@ -99,7 +99,7 @@ def confirmed_cancellation(body, item, *, official_post=False, events=None):
         return False
     if events is None:
         try:
-            events = event_objects(body, reviewed_identity(item))
+            events = event_objects(body, reviewed_identity(item), page_url=item['evidence_url'])
         except (ValueError, TypeError):
             return False
     matches = []
@@ -706,22 +706,13 @@ def icpc_clock(body, event):
         (day, first, last), = re.findall(
             r'\bDate (\w+ \d{1,2} \d{4}) Time (\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b',
             plain(block), re.I)
-        query, = re.findall(r"""\bhref=["']https://calendar\.google\.com/calendar/render\?([^"']+)["']""", visible)
-        params = parse_qs(html.unescape(query), max_num_fields=24)
-        title, = params['text']
-        address, = params['location']
-        stamps, = params['dates']
-        if (params.get('action') != ['TEMPLATE'] or html.unescape(title) != event['name']
-                or address != event['location']['address']):
-            return None
         zone = ZoneInfo('America/New_York')
-        start, end = (datetime.strptime(t, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc).astimezone(zone)
-                      for t in stamps.split('/'))
+        start, end = (datetime.strptime(day+' '+shown, '%b %d %Y %I:%M %p').replace(tzinfo=zone)
+                      for shown in (first, last))
         if end <= start:
             return None
-        for key, shown, local in [('startDate', first, start), ('endDate', last, end)]:
-            if (datetime.strptime(day+' '+shown, '%b %d %Y %I:%M %p') != local.replace(tzinfo=None)
-                    or local.utcoffset() != local.replace(fold=1).utcoffset()):
+        for key, local in [('startDate', start), ('endDate', end)]:
+            if local.utcoffset() != local.replace(fold=1).utcoffset():
                 return None
             raw = event_date(event[key])
             # Accept a corrected source or the specific double conversion.
@@ -730,20 +721,30 @@ def icpc_clock(body, event):
             if raw != local and (raw.utcoffset() != local.utcoffset()
                                  or raw.astimezone(timezone.utc).replace(tzinfo=None) != local.replace(tzinfo=None)):
                 return None
+        # Cancelled pages may remove the calendar button. They still need
+        # an exact occurrence match in confirmed_cancellation and cannot publish.
+        if event.get('eventStatus') != 'https://schema.org/EventCancelled':
+            query, = re.findall(r"""\bhref=["']https://calendar\.google\.com/calendar/render\?([^"']+)["']""", visible)
+            params = parse_qs(html.unescape(query), max_num_fields=24)
+            title, = params['text']
+            stamps = '/'.join(t.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ') for t in (start, end))
+            if (params.get('action') != ['TEMPLATE'] or html.unescape(title) != event['name']
+                    or params['location'] != [event['location']['address']] or params['dates'] != [stamps]):
+                return None
         return dict(event, startDate=start.isoformat(), endDate=end.isoformat())
     except (KeyError, TypeError, IndexError, OverflowError, ValueError):
         return None
 
 
 def icpc_detail(url):
-    return bool(isinstance(url, str) and re.fullmatch(r'https://(?:www\.)?icpcnj\.org/events/[^/?#]+/?', url))
+    return bool(isinstance(url, str) and re.fullmatch(r'https://(?:www\.)?icpcnj\.org/events/[^/?#]+/?(?:[?#].*)?', url))
 
 
 def clock_range(start, end):
     return ' – '.join(value.strftime('%I:%M %p').lstrip('0') for value in (start, end))
 
 
-def event_objects(body, profile=None):
+def event_objects(body, profile=None, *, page_url=None):
     from event_formats import events, independent_cards, normalize_location, text_events
     if profile and profile.get('_chapter'):
         from public_programs import program_events
@@ -777,10 +778,17 @@ def event_objects(body, profile=None):
             except (ValueError, TypeError, AttributeError):
                 pass
         link = event.get('url')
-        if host == 'icpcnj.org' and icpc_detail(link):
-            event = icpc_clock(body, event) if len(result) == 1 and profile.get('tz') == 'America/New_York' else None
-            if event is None:
+        if host == 'icpcnj.org':
+            try:
+                target = clean_url(urljoin(page_url or 'https://icpcnj.org/', link or ''))
+            except (ValueError, TypeError, AttributeError):
                 continue
+            if icpc_detail(target) or icpc_detail(page_url):
+                if len(result) != 1 or profile.get('tz') != 'America/New_York':
+                    continue
+                event = icpc_clock(body, event)
+                if event is None:
+                    continue
         if clocks and isinstance(link, str):
             try:
                 link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
@@ -895,7 +903,7 @@ def event_records(source, identity, url, body, profile):
     if not timezone_name:
         raise ValueError('Structured event timezone missing')
     records = []
-    for event in event_objects(body, profile):
+    for event in event_objects(body, profile, page_url=url):
         try:
             if not isinstance(event.get('name'), str) or not isinstance(event.get('url') or url, str):
                 continue
@@ -967,7 +975,7 @@ def normalize_candidate(item):
 def structured_evidence(body, item, cancelled=False, *, events=None):
     """Read the matching Event object, never unrelated JSON or another card."""
     if events is None:
-        events = event_objects(body, reviewed_identity(item))
+        events = event_objects(body, reviewed_identity(item), page_url=item['evidence_url'])
     matches, conflict, ambiguous_status = [], False, False
     for event in events:
         try:
@@ -1063,7 +1071,7 @@ def official_coordinates(body, item, profile, *, events=None):
         return None
     matches = []
     if events is None:
-        events = event_objects(body, profile)
+        events = event_objects(body, profile, page_url=item['evidence_url'])
     for event in events:
         if folded(str(event.get('name', ''))) != folded(item['title']):
             continue
@@ -1344,7 +1352,7 @@ def verify(item, now, fetch=read_page):
             raise ValueError('Official website does not link to announcement')
     if not official_post:
         body = readable_document(fetch(post_url), post_url)
-    events = event_objects(body, profile)
+    events = event_objects(body, profile, page_url=item['evidence_url'])
     if confirmed_cancellation(body, item, official_post=official_post, events=events):
         raise VerifiedCancellation('Official event explicitly cancelled')
     scoped = structured_evidence(body, item, events=events)
@@ -1382,7 +1390,7 @@ def verify(item, now, fetch=read_page):
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
     if scoped is None:
-        if item['url'] != item['evidence_url']:
+        if item['url'] != item['evidence_url'] or icpc_detail(post_url):
             raise ValueError('Event link requires matching structured evidence')
         verify_text(item, evidence)
     if item['kind'] == 'online':
