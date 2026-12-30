@@ -78,13 +78,33 @@ when both variants are still advertised. Denials never activate this path. Requi
 single complete calendar with every declared occurrence parseable. Normal independent event
 verification still applies. Never substitute for an unreadable seed or policy.
 
-The publisher can also recheck up to eight plain page-size failures within a
-shared 35-second budget. Each requires a verified current automatic batch, a
+The publisher can also recheck up to eight seed failures within a shared
+35-second budget. Eligible failures are plain page-size gaps and rejected
+redirects on the reviewed Bothell and Detroit seeds. Start again at the
+approved seed, never at the rejected destination. The Detroit seed links
+directly to its HTTPS calendar. Prefer it to the obsolete HTTP redirect.
+Only the measured Las Vegas homepage uses the existing 3 MB tier there. Each requires a verified current automatic batch, a
 matching seed self-link and current approval. This does not retry protected
 outages or authorize an alternative export. Original discovery coverage is
 preserved as native_receipt_coverage when an extra read takes place.
 Only successful guarded reads count toward effective native_coverage.
 Any remaining gap stays unresolved. The scheduled receipt is never rewritten.
+
+A renamed Morris County ticket can change its slug once. Require the same
+HTTPS host, ticket ID, a fresh policy-checked read, one matching canonical
+event URL, exact organizer and the usual date and venue checks.
+
+The reviewed Brooklyn move is bound to one existing organizer grant. Its old
+robots endpoint points at a homepage. Never interpret that as permission.
+Require a permanent redirect to the exact reviewed root, independent policy
+checks on the new origin, and matching name and full address in collection
+and publication. Only the current run can use the new host. A changed target
+or identity stays unresolved. A denied read is a protected skip under the
+original obligation and never grants event evidence or fresh verification.
+
+A gateway error returned in place of a calendar cannot clear events. Explicit
+gateway outages use the existing dated deferral rules. Unknown HTML and
+malformed exports remain unresolved.
 
 Al-Wali reads only posts whose reviewed window includes the Eastern day.
 An expired post cannot block another program. When every window has ended,

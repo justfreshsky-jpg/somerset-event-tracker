@@ -16,7 +16,7 @@ ICMC_URLS = [
     'https://www.eventbrite.com/e/read-your-favorite-surah-with-imam-adel-elmorsi-tickets-2005483449985',
     'https://www.eventbrite.com/e/quran-stories-and-lessons-with-imam-adel-elmorsi-tickets-2005483895317',
     'https://www.eventbrite.com/e/family-night-quranic-night-tickets-2005056661449',
-    'https://www.eventbrite.com/e/family-night-tickets-2005057078697',
+    'https://www.eventbrite.com/e/family-night-emotional-regulation-tickets-2005057078697',
     'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005060869034',
     'https://www.eventbrite.com/e/quran-circle-with-ustadh-ahmed-kandil-tickets-2005061618275',
 ]
@@ -131,7 +131,22 @@ def fetch_listing(source_id, now, read):
             raise ValueError('ICMC listing count needs review')
     else:
         urls = [source['url']]
-    return [row for url in urls for row in parse_listing(read(url), source_id, url, now)]
+    from source_policy import RenamedTicket
+    rows = []
+    for url in urls:
+        try:
+            body = read(url)
+        except RenamedTicket as change:
+            if source_id != 'icmc-listings':
+                raise
+            url = change.ticket
+            body = read(url)  # At most one rename. A second redirect stays unresolved.
+            items = structured_events(body)
+            if (len(items) != 1 or items[0].get('url') != url
+                    or items[0].get('organizer', {}).get('name') != source['name']):
+                raise ValueError('Renamed ticket identity changed')
+        rows.extend(parse_listing(body, source_id, url, now))
+    return rows
 
 
 def parse_ummah(body, now):

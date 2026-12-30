@@ -37,6 +37,7 @@ def organizer_page_limit(url):
     if url in ('https://www.bmmasjid.org/',
                'https://www.yaseen.org/',
                'https://masjidalislam.org/',
+               'https://www.masjidassaburlv.com/',
                'https://islamicswfl.com/events/',
                'https://www.masjidattawheedchicag.org/events'):
         return 3_000_000
@@ -62,8 +63,24 @@ def skip_social(url):
     return not SOCIAL_READS and social_host(urlsplit(url or '').hostname)
 
 
+TICKET = re.compile(r'https://www\.eventbrite\.com/e/[a-z0-9-]{1,240}-tickets-([0-9]{1,20})')
+
+
+class RenamedTicket(ValueError):
+    def __init__(self, ticket):
+        super().__init__('Ticket title changed')
+        self.ticket = ticket
+
+
 class RejectRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Never follow here. Only the listing adapter can initiate a new,
+        # independently policy-checked GET for this same numeric ticket.
+        old, new = TICKET.fullmatch(req.full_url), TICKET.fullmatch(newurl)
+        if (old and new and old[1] == new[1] and req.full_url != newurl
+                and code in {301, 302, 307, 308} and hasattr(headers, 'get_all')
+                and headers.get_all('Location') == [newurl]):
+            raise RenamedTicket(newurl)
         # These readers check policy before fetching. A different path/origin has
         # not received that check, even if urllib would silently follow it.
         raise ValueError('Organizer redirect requires renewed access review')
