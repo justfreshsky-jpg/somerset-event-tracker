@@ -14,6 +14,7 @@ import dynamic_organizers as moves
 import listing_sources as listings
 import mosque_affiliations as roster
 import source_policy as policy
+import public_sources as public
 import test_cloud_collect as fixture
 from test_listings import fixture as ticket, NOW as TICKET_DAY
 
@@ -66,10 +67,13 @@ class MorningRepair(unittest.TestCase):
             rows = c.scan(DETROIT,time.monotonic()+8)
             self.assertIn(DETROIT+'our-events',[r['url'] for r in rows])
             self.assertNotIn(DETROIT+'events',calls)
+            pages[DETROIT] = menu('/events', '/our-events')
+            pages[DETROIT+'our-events'] = menu('/events')
+            self.assertNotIn(DETROIT+'events',[r['url'] for r in c.scan(DETROIT,time.monotonic()+8)])
             pages[DETROIT] = menu('/events')
             with self.assertRaises(c.RejectedRedirect):
                 c.scan(DETROIT,time.monotonic()+8)
-            self.assertEqual(calls.count(DETROIT+'our-events'),1)
+            self.assertEqual(calls.count(DETROIT+'our-events'),2)
 
     def test_measured_limit_stays_exact(self):
         self.assertEqual(policy.organizer_page_limit(LV),3_000_000)
@@ -129,7 +133,7 @@ class MorningRepair(unittest.TestCase):
             with self.subTest(case=case), patch.dict(roster.REGISTRY, mosques=[profile]), \
                     patch.object(cd,'REPORT',{}), patch.object(cd,'SKIPPED_MOSQUE_SOURCES',set()), \
                     patch.object(moves,'current_move',return_value=case!='changed'), \
-                    patch.object(cd,'read_page',return_value=home.replace('11226','11225') if case=='wrong-address' else home,
+                    patch.object(cd,'read_exact_page',return_value=home.replace('11226','11225') if case=='wrong-address' else home,
                                  side_effect=HTTPError(NEW,403,'',{},None) if case=='denied' else None) as read:
                 moves.apply_reviewed_moves([profile],fixed,NOW)
                 moves.verify_collected_move(rows,NOW)
@@ -138,6 +142,33 @@ class MorningRepair(unittest.TestCase):
                 if case in ('changed','denied','wrong-address'):
                     self.assertTrue(cd.REPORT['page_scan_incomplete'])
                     self.assertEqual(cd.SKIPPED_MOSQUE_SOURCES,{OLD,NEW})
+
+    def test_previous_access_hold_prevents_old_policy_read(self):
+        with public.publication_access(), patch.object(cd,'read') as read:
+            public.hold_origins([OLD])
+            self.assertFalse(moves.current_move())
+            read.assert_not_called()
+
+    def test_publisher_rejects_same_host_redirect_for_reviewed_home(self):
+        profile = dict(id=moves.MOVE_KEY[0], name='Example Center', official_host='xhami.org',
+                       identity_url=OLD, source_urls=[OLD], _directory_profile=True,
+                       address='1 Main Street, Brooklyn, NY 11226, US', _pending_root=NEW,
+                       reviewed_at='2026-12-29', expires_at='2027-01-05T00:00:00Z',
+                       approval_state='approved')
+        def fake(url):
+            if url == NEW + 'robots.txt': return 'User-agent: *\nAllow: /'
+            if url == NEW: raise cd.OrganizerRedirect(NEW+'other')
+            if url == NEW+'other': return menu() + ' Example Center 1 Main St Brooklyn NY 11226'
+            raise AssertionError(url)
+        cd.read_page.cache_clear()
+        self.addCleanup(cd.read_page.cache_clear)
+        with patch.dict(roster.REGISTRY,mosques=[profile]), patch.dict(cd.REPORT,{}), \
+                patch.object(cd,'SKIPPED_MOSQUE_SOURCES',set()), \
+                patch.object(moves,'current_move',return_value=True), patch.object(cd,'read',side_effect=fake) as read:
+            moves.verify_collected_move([({'source_url':NEW,'url':NEW},NOW)],NOW)
+            self.assertEqual(profile['source_urls'],[OLD])
+            self.assertTrue(cd.REPORT['page_scan_incomplete'])
+            self.assertEqual([call.args[0] for call in read.call_args_list], [NEW+'robots.txt', NEW])
 
     def test_noncanonical_policy_location_never_proves_a_move(self):
         for code, destinations in [(302,[NEW]), (301,[NEW,NEW]), (301,[NEW+'#other'])]:

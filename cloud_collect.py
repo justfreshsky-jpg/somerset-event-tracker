@@ -713,6 +713,8 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
                 # announcements even when the first detail page has no links.
                 siblings = [u for u in alternatives if u != second and
                             (detail_link(u) or calendar_feed(u) or calendar_index(u))]
+                if actual == 'https://iagd.net/' and final == actual + 'our-events':
+                    failed.add(d.canonical_url(actual + 'events'))
                 candidates = [final] + event_links(page, final, optional=optional_links) + siblings + candidates
                 break
             except PageTooLarge as error:
@@ -772,7 +774,10 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     candidates.extend(sorted(optional_links, key=lambda u: (u.lower().endswith('.pdf'), u)))
     # Canonical aliases must not consume multiple lead slots.
     unique = {}
-    for u in candidates: unique.setdefault(d.canonical_url(u), u)
+    for u in candidates:
+        key = d.canonical_url(u)
+        if key not in failed:
+            unique.setdefault(key, u)
     urls = list(unique.values())
     # Reserve the reviewed seed and verified alternate before adding detail leads.
     urls.sort(key=lambda u: (0 if d.canonical_url(u) == d.canonical_url(actual) else

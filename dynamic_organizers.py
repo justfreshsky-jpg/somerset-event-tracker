@@ -112,8 +112,9 @@ MOVE_KEY = ('directory-ef01918cdb52d2eba629', 'xhami.org')
 
 def current_move():
     from cloud_discovery import OrganizerRedirect, read
+    from public_sources import guarded_get
     try:
-        read(OLD_ROOT + 'robots.txt')
+        guarded_get(OLD_ROOT + 'robots.txt', read)
     except OrganizerRedirect as redirect:
         return redirect.permanent and redirect.target == NEW_ROOT
     except ValueError:
@@ -187,14 +188,14 @@ def apply_reviewed_moves(additions, fixed, now, *, collecting=False):
 def verify_collected_move(observations, now):
     """Activate only on an authenticated successful scan plus independent proof."""
     from mosque_affiliations import REGISTRY, approved
-    from cloud_discovery import read_page, REPORT, SKIPPED_MOSQUE_SOURCES
+    from cloud_discovery import read_exact_page, REPORT, SKIPPED_MOSQUE_SOURCES
     for p in REGISTRY['mosques']:
         if p.get('_pending_root') != NEW_ROOT or not approved(p, now):
             continue
         if not any(row.get('source_url') == row.get('url') == NEW_ROOT for row, _ in observations):
             continue
         try:
-            if current_move() and matches_homepage(p, read_page(NEW_ROOT)):
+            if current_move() and matches_homepage(p, read_exact_page(NEW_ROOT)):
                 p.update(official_host=urlsplit(NEW_ROOT).hostname, identity_url=NEW_ROOT,
                          source_urls=[NEW_ROOT])
                 continue

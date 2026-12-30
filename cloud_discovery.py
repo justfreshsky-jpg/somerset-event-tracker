@@ -274,23 +274,28 @@ def read_page(url):
             del _flights[url]
 
 
+def read_exact_page(url):
+    """Read only the exact page under its own policy. Surface any redirect."""
+    from public_sources import guarded_get
+    if skip_social(url):
+        raise ValueError('Website source required')
+    rules = read_robots('https://' + urlsplit(url).netloc + '/robots.txt')
+    if not rules.can_fetch(AGENT, url):
+        raise ValueError('Organizer disallows automated access')
+    return guarded_get(url, read)
+
+
 @lru_cache(maxsize=100)
 def _cached_page(url):
-    from public_sources import guarded_get
     # Recheck robots for each destination, including www and trailing-slash hops.
     # The transport still rejects redirects outside this explicit checked loop.
     seen = set()
     for _ in range(4):
-        if skip_social(url):
-            raise ValueError('Website source required')
         if url in seen:
             raise ValueError('Organizer redirect loop')
         seen.add(url)
-        rules = read_robots('https://' + urlsplit(url).netloc + '/robots.txt')
-        if not rules.can_fetch(AGENT, url):
-            raise ValueError('Organizer disallows automated access')
         try:
-            return guarded_get(url, read)
+            return read_exact_page(url)
         except OrganizerRedirect as redirect:
             target = checked_redirect(url, redirect.target)
             # A document must be the exact flyer linked by the current
