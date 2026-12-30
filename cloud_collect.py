@@ -106,23 +106,20 @@ def seeds(now):
     return result
 
 
-def identity_roles(now):
+def identity_roles(now, confirmed=()):
     """Overdue reviews stay required; expiry cannot make coverage look healthier."""
     from mosque_affiliations import REGISTRY, ORGANIZERS, approved, website_in_scope
     profiles = [p for p in REGISTRY['mosques'] + ORGANIZERS
                 if website_in_scope(p) and p.get('approval_state') == 'approved' and not p.get('_outside_discovery')]
-    def fresh(value):
-        try:
-            reviewed = datetime.fromisoformat(value.replace('Z', '+00:00')).replace(tzinfo=timezone.utc)
-            return 0 <= (now.date() - reviewed.date()).days <= 30
-        except (TypeError, ValueError):
-            return False
-    successful = sum(approved(m, now) and fresh(m.get('reviewed_at')) for m in profiles)
+    from identity_continuity import age
+    successful = sum(approved(m, now) and
+                     (0 <= age(m, now) <= 30 or (age(m, now) > 30 and m['id'] in confirmed))
+                     for m in profiles)
     return {'required': len(profiles), 'successful': successful}
 
 
-def include_identity_roles(result, now):
-    roles = identity_roles(now)
+def include_identity_roles(result, now, confirmed=()):
+    roles = identity_roles(now, confirmed)
     # Each approved identity owns one daily source-scan role and one monthly
     # review role. An expired approval suppresses its reads but not its obligation.
     if not 0 < roles['required'] <= MAX_SEEDS or result['coverage']['required'] > roles['required']:
@@ -494,7 +491,7 @@ def rotate_details(rows):
     return (rows[start:] + rows[:start])[:EXTRA_PER_SITE]
 
 
-def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
+def scan(seed, deadline, defer=None, *, late=False, alternate_export=None, identity=None):
     """Review official leads with robots checks on every redirect."""
     from cloud_discovery import AGENT, public_host
     from public_sources import _temporary_transport, guarded_get
@@ -634,6 +631,8 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
         moved = [p for p in REGISTRY['mosques'] if p.get('_reviewed_seed') == seed]
         if moved and (len(moved) != 1 or actual != seed or not confirm_move(moved[0], seed, body)):
             raise ValueError('Unexpected organizer redirect')
+    if identity is not None and actual != MCMC_FEED:
+        identity(actual, body)
     if actual == 'https://isna.net/upcoming-events':
         from isna_source import fetch_isna
         # The official list is literal data in one linked asset, not visible HTML.
@@ -652,6 +651,14 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
             if not isinstance(item.get('datetime'), str) or not datetime.fromisoformat(item['datetime'].replace('Z', '+00:00')).tzinfo:
                 raise ValueError('Unreadable source')
         parse_mcmc(body, datetime.now(timezone.utc))
+        if identity is not None:
+            # The JSON feed contains no identity. The exact homepage shares
+            # the same site's robots policy, access stops and deadline.
+            try:
+                page, root = get('https://mcmcnj.org/', allow_redirects=False)
+                identity(root, page)
+            except (OSError, ValueError, LookupError, http.client.HTTPException):
+                pass  # No identity proof. Keep the independently validated feed.
         # This is the exact feed independently parsed by the existing publisher.
         # It has no individual event URLs; no synthetic candidate is invented.
         return []
@@ -866,7 +873,7 @@ def source_gap(error, seed):
     return code + ':' + hashlib.sha256(seed.encode()).hexdigest()[:16]
 
 
-def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False, alternate_exports=None):
+def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=True, late_transport=False, alternate_exports=None, review=None):
     deadline = time.monotonic() + budget
     from public_sources import _temporary_transport
     deferred, transient = {}, {}
@@ -877,7 +884,21 @@ def collect(source_urls, scan_fn=scan, budget=BUDGET_SECONDS, *, include_extra=T
                 options = {'late': True} if late_deadline is not None else {}
                 if alternate_exports and url in alternate_exports:
                     options['alternate_export'] = alternate_exports[url]
-                return scan_fn(url, stop, lambda read: deferred.setdefault(url, read), **options), None
+                evidence = []
+                if review and review[0].get(url):
+                    from identity_continuity import matches
+                    profile = review[0][url]
+                    def check_identity(actual, body):
+                        try:
+                            if matches(profile, actual, body):
+                                evidence.append(profile['id'])
+                        except (ValueError, LookupError, TypeError, AttributeError, RecursionError):
+                            pass  # Malformed claims cannot renew an identity.
+                    options['identity'] = check_identity
+                rows = scan_fn(url, stop, lambda read: deferred.setdefault(url, read), **options)
+                if evidence:
+                    review[1].update(evidence)
+                return rows, None
             return scan_fn(url, stop), None
         except Exception as error:
             if (late_transport and late_deadline is None and _temporary_transport(error)
@@ -1064,6 +1085,15 @@ def proof(previous, run, env, now, result, *, manual=False):
     return status, {'discovery.json': json.dumps(status, sort_keys=True, separators=(',', ':')) + '\n', 'discovery-batch.json': raw}
 
 
+def collect_original(urls, now, budget, native):
+    # Evidence lives only in this worker. Recovery keeps the original identity
+    # count. No body, name or address is added to the export.
+    from identity_continuity import due_profiles
+    review = (due_profiles(now) if native else {}, set())
+    result = collect(urls, budget=budget, late_transport=budget > 180, review=review)
+    return include_identity_roles(result, now, review[1])
+
+
 def load_approval_state(now):
     import organizer_approvals as approvals
     saved = approvals.apply(json.loads(approvals.LOCAL.read_text()), approvals.profiles(), now)
@@ -1076,7 +1106,7 @@ def main():
         now = datetime.now(timezone.utc)
         urls, budget = seeds(now), runtime_budget(now, os.environ)
         result = (recover_collection(json.loads(Path(sys.argv[3]).read_text()), urls, budget=budget)
-                  if sys.argv[1] == '--recover' else collect(urls, budget=budget, late_transport=budget > 180))
+                  if sys.argv[1] == '--recover' else collect_original(urls, now, budget, automatic(os.environ)))
         Path(sys.argv[2]).write_text(json.dumps(result))
         return
     from health_status import ApiError
@@ -1143,12 +1173,12 @@ def main():
             gap = 'deadline' if isinstance(error, subprocess.TimeoutExpired) else 'source_unavailable'
             result = recovery or {'batch': {'version': 2, 'events': [], 'candidates': [], 'gaps': [gap]},
                       'coverage': {'required': len(source_urls), 'successful': 0}}
+            if not recovery:
+                result = include_identity_roles(result, now)
     if recovery and recovery_evidence(result) == recovery_evidence(recovery):
         print('No change in recovery evidence. Keeping the original receipt.')
         return
     mark_mosque_skips(result, now)
-    if not recovery:
-        result = include_identity_roles(result, now)
     publish_files(api, 'discovery.json', lambda previous: proof(previous, run, env, datetime.now(timezone.utc), result, manual=manual),
                   'Record manual public discovery' if manual else 'Record automatic public discovery')
     print('Manual discovery receipt saved.' if manual else 'Automatic discovery receipt saved.')
