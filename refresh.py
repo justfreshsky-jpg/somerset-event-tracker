@@ -341,13 +341,15 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                         if kept is not None:
                             retained.append(kept)
                 if retained:
+                    from cloud_discovery import CONFIRMED_DETAILS, detail_key
                     events = retained + events
                     current = REPORT.get('checked_at') == checked
                     deferred = [row for row in retained if current and occurrence(row) in DEFERRED_OCCURRENCES]
                     REPORT['deferred_occurrences'] = len(deferred)
                     unresolved = [row for row in retained if row['source_url'] not in SKIPPED_MOSQUE_SOURCES
                                   and not (current and (page_pair(row) in DEFERRED_PAGES
-                                                        or occurrence(row) in DEFERRED_OCCURRENCES))]
+                                                        or occurrence(row) in DEFERRED_OCCURRENCES
+                                                        or detail_key(row) in CONFIRMED_DETAILS))]
                     REPORT['unresolved_retained'] = len(unresolved)
                     if unresolved:
                         from cloud_discovery import PAGE_ISSUES, PARTIAL_CALENDARS

@@ -131,6 +131,7 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(intake.REPORT['native_receipt_coverage'], coverage)
             self.assertEqual(intake.REPORT['native_coverage'], dict(required=10, successful=7))
             self.assertEqual(intake.REPORT['native_mosque_skips'], 1)
+            self.assertEqual(intake.REPORT['unresolved_scans'], {'size_limit': 1, 'access_blocked': 1})
             # Both the 403 and revoked approval block reads without earning credit.
             self.assertEqual(intake.SKIPPED_MOSQUE_SOURCES, set(urls[1:4]))
             with patch('mosque_affiliations.REGISTRY', {'mosques': [
