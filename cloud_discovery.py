@@ -749,14 +749,16 @@ def iscc_detail(row):
 def iscc_time(row, body, *, source_events=None):
     """ISCC's export and JSON can both mark Pennsylvania wall time UTC.
     Match the exact occurrence to the visible detail before using either interpretation."""
-    from event_formats import visible_markup
+    from event_formats import restricted, visible_markup
+    visible = plain(visible_markup(body))
+    if restricted(visible):
+        raise ValueError('Restricted announcement')
     events = event_objects(body)
     if len(events) != 1 or clean_url(events[0].get('url') or '') != row['url']:
         raise ValueError('Conflicting structured event evidence')
     detail = dict(row, evidence_url=row['url'], venue_quote=row['venue'])
     if structured_evidence(body, detail, events=events) is None:
         raise ValueError('Conflicting structured event evidence')
-    visible = plain(visible_markup(body))
     pattern = (r'Details Date: ([A-Za-z]+ \d{1,2}(?:, \d{4})?) Time: '
                r'(\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b')
     (day, first, last), = re.findall(pattern, visible, re.I)

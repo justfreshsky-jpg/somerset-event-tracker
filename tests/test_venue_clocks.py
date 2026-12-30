@@ -90,3 +90,7 @@ class VenueClocks(unittest.TestCase):
             pages[base['evidence_url']] = body.replace('T170000','T180000')
             with self.assertRaises(ValueError):
                 cloud.verify(row,now,pages.__getitem__)
+
+    def test_restriction_on_detail_only_is_binding(self):
+        with self.assertRaisesRegex(ValueError, 'Restricted announcement'):
+            cloud.iscc_time(item(), detail() + '<p>Members only</p>')
