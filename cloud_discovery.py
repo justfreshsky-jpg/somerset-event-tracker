@@ -59,6 +59,7 @@ PARTIAL_CALENDARS = {}
 DEFERRED_PAGES = set()
 DEFERRED_OCCURRENCES = set()
 PAGE_ISSUES = {}
+CONFIRMED_DETAILS = set()
 MAX_DEFERRED_PAGES = 8000
 SKIPPED_MOSQUE_SOURCES = set()
 FAILED_SCAN_KEYS = set()
@@ -548,6 +549,15 @@ def native_intake(now, fetch=read, env=None):
     REPORT['native_coverage'] = coverage
     REPORT['source_scans'] = source_counts(batch, coverage)
     REPORT['native_mosque_skips'] = len(skipped)
+    # Keep failed seed checks separate from independent occurrence evidence.
+    from cloud_collect import GAP_CODES, SKIP_CODES
+    failures = Counter()
+    for gap in batch['gaps']:
+        reason = gap.partition(':')[0] if isinstance(gap, str) else ''
+        if reason not in SKIP_CODES:
+            failures[reason if reason in GAP_CODES else 'other'] += 1
+    if failures:
+        REPORT['unresolved_scans'] = dict(sorted(failures.items()))
     return observations, started, gaps
 
 
@@ -741,6 +751,15 @@ class IncompleteCalendar(ValueError):
         super().__init__('Incomplete calendar export')
         if not text.startswith('BEGIN:VCALENDAR'):
             self.reason = 'calendar_non_ical'
+            # A full public HTML calendar can be served instead of its export.
+            # Never treat it as an empty feed or re-read a challenge.
+            from cloud_collect import readable_page
+            if (re.search(r'</html>\s*$', text, re.I) and readable_page(text)
+                    and re.search(r'''<(?:link|a)\b[^>]*\stype=["']text/calendar["']''', text, re.I)
+                    and not re.search(r'BEGIN:VCALENDAR|captcha|challenge|forbidden|denied|blocked|restricted|'
+                                      r'log[ -]?in|sign[ -]?in|security check|rate limit|too many|'
+                                      r'cancel(?:led|ed)|postponed|rescheduled|\b(?:401|403|429)\b', plain(text), re.I)):
+                self.reason = 'calendar_html'
         elif 'END:VCALENDAR' not in text.upper():
             self.reason = 'calendar_cutoff'
         elif count is None:
@@ -1624,6 +1643,84 @@ def missing_evidence_pages(now, observations, prior_events):
         yield lead, now
 
 
+def detail_key(row):
+    # A proof belongs only to the exact retained occurrence and revision.
+    return json.dumps(d.published_fields(row), sort_keys=True)
+
+
+def confirm_details(prior, deferrals, now):
+    """Independently check existing public permalinks. Never renew an export."""
+    from cloud_collect import detail_link, challenge_text
+    from event_formats import events
+    from mosque_affiliations import evidence
+    CONFIRMED_DETAILS.clear()
+    if 'calendar_html' not in PAGE_ISSUES.values() or REPORT.get('page_scan_incomplete'):
+        return
+    counts = dict(attempted=0, confirmed=0, cancelled=0)
+    deadline = time.monotonic() + 30
+    stopped, visited = set(), set()
+    for row in prior:
+        host = None
+        if counts['attempted'] >= 16 or time.monotonic() >= deadline:
+            break
+        try:
+            if row.get('source_id') != d.SOURCE['id'] or excluded(row) or not d.eligible(row, now):
+                continue
+            source, feed = page_pair(row)
+            url = d.canonical_url(row['url'])
+            host = urlsplit(url).hostname
+            lead = dict(source_url=source, url=url)
+            if (source not in deferrals.sources or source in SKIPPED_MOSQUE_SOURCES
+                    or PAGE_ISSUES.get((source, feed)) != 'calendar_html'
+                    or feed not in UNAVAILABLE_URLS or feed in PARTIAL_CALENDARS
+                    or not calendar_url(feed) or not same_organizer_url(source, feed)
+                    or url in visited or host in stopped or url in UNAVAILABLE_URLS or url in RESOLVED_URLS
+                    or (source, url) in deferrals.failed or (source, url) in PAGE_ISSUES
+                    or url in (source, feed) or not detail_link(url) or calendar_url(url)
+                    or not same_organizer_url(source, url) or skip_social(url)
+                    or not deferrals.key((source, url)) or deferrals.unavailable(lead)
+                    or not evidence(row, now)):
+                continue
+            key = detail_key(row)
+            visited.add(url)
+            counts['attempted'] += 1
+            body = readable_document(read_page(url), url)
+            if challenge_text(plain(body)):
+                stopped.add(host)
+                continue
+            objects = events(body)
+            if len(objects) != 1 or clean_url(objects[0].get('url') or '') != url:
+                continue
+
+            def fetch(link):
+                return body if link == url else read_page(link)
+
+            records = structured_candidates(lead, fetch, now)
+            matching = [item for item in records if item['url'] == url]
+            if len(matching) != 1:
+                continue
+            item = matching[0]
+            if any(item[k] != row[k] for k in ('source_url', 'identity_url', 'url', 'title', 'organizer',
+                                                'start', 'end', 'tz', 'time', 'kind', 'venue', 'city', 'state')):
+                continue
+            try:
+                checked = verify(item, now, fetch)
+            except VerifiedCancellation:
+                CANCELLED_EVENTS.extend((row, item))
+                counts['cancelled'] += 1
+                continue
+            if (len(checked) == 1 and checked[0]['time'] == row['time']
+                    and (row['coords'] is None or checked[0]['coords'] == row['coords'])):
+                CONFIRMED_DETAILS.add(key)
+                counts['confirmed'] += 1
+        except (OSError, IncompleteRead, OrganizerRedirect):
+            stopped.add(host)
+        except (ValueError, TypeError, AttributeError, KeyError, RecursionError) as error:
+            if failure_reason(error) in ('access_blocked', 'source_unavailable'):
+                stopped.add(host)
+    REPORT['detail_backups'] = counts
+
+
 def occurrence(item):
     return page_pair(item), item['start'], folded(item['title']), d.canonical_url(item['url'])
 
@@ -1719,6 +1816,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     DEFERRED_PAGES.clear()
     DEFERRED_OCCURRENCES.clear()
     PAGE_ISSUES.clear()
+    CONFIRMED_DETAILS.clear()
     SKIPPED_MOSQUE_SOURCES.clear()
     FAILED_SCAN_KEYS.clear()
     CANCELLED_EVENTS.clear()
@@ -1863,6 +1961,7 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
         DEFERRED_OCCURRENCES.update(key for key in individual_outages
                                     if key[0][1] in PARTIAL_CALENDARS and key[0] not in PAGE_ISSUES)
     REPORT['partial_calendars'] = len(PARTIAL_CALENDARS)
+    confirm_details(prior_events, deferrals, now)
     attempted, outcomes, deferred = [], [], []
     for entry, (_, reason) in zip(pending, results):
         if reason == 'deferred':
