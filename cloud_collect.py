@@ -244,7 +244,7 @@ def complete_calendar_feed(body):
 
 
 def calendar_index(url):
-    return bool(re.search(r'/(?:events?|calendar|events?-calendar|ourevents|upcoming-events|all-events|programs)'
+    return bool(re.search(r'/(?:events?|calendar|events?-calendar|our-?events|upcoming-events|all-events|programs)'
                           r'(?:/(?:list|month|day))?/?$', urlsplit(url).path, re.I))
 
 
@@ -521,6 +521,20 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
             raise ValueError('Account identity changed')
         return [{'source_url': seed, 'url': seed}]
 
+    import dynamic_organizers as moves
+    pending = None
+    if seed == moves.OLD_ROOT:
+        from mosque_affiliations import REGISTRY
+        profiles = [p for p in REGISTRY['mosques'] if p.get('_pending_root') == moves.NEW_ROOT]
+        if profiles:
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Discovery deadline')
+            if len(profiles) != 1 or not moves.current_move():
+                raise RejectedRedirect(seed, seed+'robots.txt', True, False, 'outside')
+            pending = profiles[0]
+            seed = moves.NEW_ROOT
+            allowed_host = urlsplit(seed).hostname
+
     def get(url, robots=False, redirects=0, *, seed_read=False, allow_redirects=True, previous=None):
         d.validate_public_url(url)
         if urlsplit(url).hostname.removeprefix('www.') != allowed_host or not robots and not same_organizer_url(seed, url):
@@ -612,6 +626,8 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
         if not indexes:
             raise
         body, actual = get(indexes[0])
+    if pending and (actual != seed or not moves.matches_homepage(pending, body)):
+        raise ValueError('Account identity changed')
     from dynamic_organizers import REVIEWED_MOVES, confirm_move
     if seed in REVIEWED_MOVES.values():
         from mosque_affiliations import REGISTRY
@@ -673,6 +689,10 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None):
     failed = set()
     if links:
         def priority(u):
+            # This organizer also advertises /events, which redirects to HTTP.
+            # Use only the clean HTTPS index when linked by the current seed.
+            if actual == 'https://iagd.net/' and u == actual + 'our-events':
+                return -1
             # Prefer a dedicated calendar over the general programs menu.
             # Both stay eligible leads and every redirect is still checked.
             if calendar_index(u) and not calendar_feed(u):

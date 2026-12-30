@@ -133,7 +133,8 @@ def public_host(url):
 
 
 class OrganizerRedirect(ValueError):
-    def __init__(self, target):
+    def __init__(self, target, *, permanent=False):
+        self.permanent = permanent
         super().__init__('Organizer redirect requires renewed access review')
         self.target = target
 
@@ -149,7 +150,9 @@ class SafeRedirect(HTTPRedirectHandler):
             d.validate_public_url(newurl)
             # A policy checked for the original path cannot authorize a redirect.
             # The collector supplies canonical URLs after checking each destination.
-            raise OrganizerRedirect(newurl)
+            permanent = (code in {301, 308} and hasattr(headers, 'get_all')
+                         and headers.get_all('Location') == [newurl])
+            raise OrganizerRedirect(newurl, permanent=permanent)
         public_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
@@ -407,11 +410,17 @@ def intake(body, now):
 
 
 def recover_size_limits(batch, coverage, now):
-    """One bounded publication-time reread of still-approved oversized seeds."""
+    """Recheck current approved seeds, never an untrusted redirect target."""
     from cloud_collect import recover_collection, scan, seeds
     previous = dict(batch=batch, coverage=coverage)
     keys = {gap.partition(':')[2] for gap in batch.get('gaps', [])
             if isinstance(gap, str) and re.fullmatch(r'size_limit:[a-f0-9]{16}', gap)}
+    # These sites have working first-party calendars. Revisit only the
+    # original seed and require the ordinary collector checks to pass.
+    for url in ('https://bothellmosque.org/', 'https://iagd.net/'):
+        key = hashlib.sha256(url.encode()).hexdigest()[:16]
+        if 'redirect_rejected:' + key in batch['gaps']:
+            keys.add(key)
     if not keys or batch.get('version') != 2:
         return previous
     # Require an exact failed self-link and current approval. Never follow a
@@ -514,7 +523,7 @@ def native_intake(now, fetch=read, env=None):
     limits = set()
     if not manual_batch:
         limits = {g.partition(':')[2] for g in batch['gaps']
-                  if isinstance(g, str) and g.startswith('size_limit:')}
+                  if isinstance(g, str) and g.startswith(('size_limit:', 'redirect_rejected:'))}
         result = recover_size_limits(batch, coverage, now)
         if result['batch'] is not batch:
             REPORT['native_receipt_coverage'] = coverage
@@ -746,6 +755,13 @@ def readable_document(body, url):
         raise OSError('Unreadable announcement page')
     text = body.lstrip('\ufeff \r\n\t').rstrip()
     if calendar_url(url) or text.startswith('BEGIN:VCALENDAR'):
+        # Some proxies return an HTTP 200 error document. Only an explicit
+        # gateway status is an outage. Other malformed exports stay partial.
+        if not text.startswith('BEGIN:VCALENDAR'):
+            title = re.search(r'<title[^>]*>\s*([^<]+?)\s*</title>', text, re.I)
+            if re.fullmatch(r'502 bad gateway|503 service unavailable|504 gateway time[ -]?out',
+                            title[1] if title else text, re.I):
+                raise OSError('Unreadable announcement page')
         count = calendar_size(text)
         # A complete cancellation notice intentionally produces no new
         # occurrences. An incomplete document cannot withdraw prior listings.
@@ -1704,6 +1720,8 @@ def load(now, social_scan=None, *, prior_events=(), prior_report=None):
     read.cache_clear()
     read_page.cache_clear()
     observations, last_run, gaps = native_intake(now, read)
+    from dynamic_organizers import verify_collected_move
+    verify_collected_move(observations, now)
     if os.environ.get('GITHUB_TOKEN'):
         from mosque_affiliations import REGISTRY
         import venue_points

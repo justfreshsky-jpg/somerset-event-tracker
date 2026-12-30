@@ -103,11 +103,27 @@ REVIEWED_MOVES = {
 }
 
 
+# This retired origin redirects its policy to the replacement *homepage*.
+# It is never a robots policy. Bind both exact URLs and the existing grant.
+OLD_ROOT = 'https://www.xhami.org/'
+NEW_ROOT = 'https://aaicnjny.com/'
+MOVE_KEY = ('directory-ef01918cdb52d2eba629', 'xhami.org')
+
+
+def current_move():
+    from cloud_discovery import OrganizerRedirect, read
+    try:
+        read(OLD_ROOT + 'robots.txt')
+    except OrganizerRedirect as redirect:
+        return redirect.permanent and redirect.target == NEW_ROOT
+    except ValueError:
+        return False
+    return False
+
+
 def confirm_move(profile, root, body):
     """A redirect by itself cannot establish either identity or access."""
-    from cloud_discovery import OrganizerRedirect, organizer_named, plain, read
-    from cloud_collect import readable_page
-    from event_formats import address_key
+    from cloud_discovery import OrganizerRedirect, read
     try:
         read('https://' + profile['official_host'] + '/robots.txt')
     except OrganizerRedirect as redirect:
@@ -115,6 +131,13 @@ def confirm_move(profile, root, body):
             return False
     else:
         return False
+    return matches_homepage(profile, body)
+
+
+def matches_homepage(profile, body):
+    from cloud_discovery import organizer_named, plain
+    from cloud_collect import readable_page
+    from event_formats import address_key
     text = plain(body)
     postal = address_key(profile['address'].removesuffix(', US'))
     return bool(readable_page(body) and organizer_named(profile, text)
@@ -131,13 +154,20 @@ def apply_reviewed_moves(additions, fixed, now, *, collecting=False):
     reserved = {profile['official_host'] for profile in fixed + additions}
     for profile in additions:
         old = profile['official_host']
-        root = REVIEWED_MOVES.get((profile['id'], old))
-        if not root or not approved(profile, now) or profile['source_urls'] != ['https://' + old + '/']:
+        key = (profile['id'], old)
+        root = NEW_ROOT if key == MOVE_KEY else REVIEWED_MOVES.get(key)
+        original = OLD_ROOT if key == MOVE_KEY else 'https://' + old + '/'
+        if not root or not approved(profile, now) or profile['source_urls'] != [original]:
             continue
         host = urlsplit(root).hostname.removeprefix('www.')
         if (d.canonical_url(root) != root or urlsplit(root).path != '/' or urlsplit(root).query
                 or d.shared_host(host) or excluded(dict(organizer=profile['name'], source_url=root))
                 or any(h == host or h.endswith('.'+host) or host.endswith('.'+h) for h in reserved)):
+            continue
+        if key == MOVE_KEY:
+            # Keep the original obligation until both passes confirm the move.
+            profile['_pending_root'] = root
+            reserved.add(host)
             continue
         if collecting:
             # Discovery checks within the normal per-site worker budget. Its
@@ -152,3 +182,24 @@ def apply_reviewed_moves(additions, fixed, now, *, collecting=False):
             continue
         profile.update(official_host=host, identity_url=root, source_urls=[root])
         reserved.add(host)
+
+
+def verify_collected_move(observations, now):
+    """Activate only on an authenticated successful scan plus independent proof."""
+    from mosque_affiliations import REGISTRY, approved
+    from cloud_discovery import read_page, REPORT, SKIPPED_MOSQUE_SOURCES
+    for p in REGISTRY['mosques']:
+        if p.get('_pending_root') != NEW_ROOT or not approved(p, now):
+            continue
+        if not any(row.get('source_url') == row.get('url') == NEW_ROOT for row, _ in observations):
+            continue
+        try:
+            if current_move() and matches_homepage(p, read_page(NEW_ROOT)):
+                p.update(official_host=urlsplit(NEW_ROOT).hostname, identity_url=NEW_ROOT,
+                         source_urls=[NEW_ROOT])
+                continue
+        except (OSError, ValueError, LookupError, HTTPException):
+            pass
+        # Do not re-scan the old seed or authorize a changed target.
+        SKIPPED_MOSQUE_SOURCES.update({OLD_ROOT, NEW_ROOT})
+        REPORT['page_scan_incomplete'] = True
