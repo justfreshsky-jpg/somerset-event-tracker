@@ -56,7 +56,7 @@ class Backup(ReviewedFixtures, unittest.TestCase):
 
     def publish(self, prior=None):
         prior = [self.prior] if prior is None else prior
-        with patch.object(c, 'read_page', self.get):
+        with patch.object(c, 'read_page', self.get), patch.object(c, 'read_exact_page', self.get):
             c.confirm_details(prior, self.deferrals, NOW)
         baseline = dict(version=2, sources=[dict(d.SOURCE, snapshot_at=self.prior['checked'])], events=prior)
         result = refresh.build_catalog([d.SOURCE], lambda *_: [], [baseline], NOW)
@@ -126,3 +126,34 @@ class Backup(ReviewedFixtures, unittest.TestCase):
         with patch.object(c.time, 'monotonic', side_effect=[0,31]):
             c.confirm_details(previous, self.deferrals, NOW)
         self.assertFalse(self.calls)
+
+    def test_denied_html_never_counts_even_with_exact_json(self):
+        for message in ('403 Forbidden', 'Please log in', 'Too many requests', 'Access denied'):
+            for url in (DETAIL, HOME):
+                with self.subTest(message=message, url=url), patch.dict(self.pages, {url:self.pages[url]+message}):
+                    self.assertEqual(self.publish()[0], 'partial')
+                    self.assertFalse(c.CONFIRMED_DETAILS)
+
+    def test_changed_path_cannot_supply_permanent_link_proof(self):
+        self.pages[DETAIL] = c.OrganizerRedirect(HOME+'other')
+        self.pages[HOME+'other'] = page(FACT)
+        self.assertEqual(self.publish()[0], 'partial')
+        self.assertEqual(self.calls, [DETAIL])
+        self.pages[DETAIL] = c.OrganizerRedirect(DETAIL+'/')
+        self.pages[DETAIL+'/'] = page(FACT)
+        self.assertEqual(self.publish()[0], 'ok')
+
+    def test_overrun_does_not_read_home_or_award_proof(self):
+        for slow in (DETAIL, HOME):
+            now = [0]
+            self.calls.clear()
+            def get(url):
+                if url == slow:
+                    now[0] = 31
+                return self.get(url)
+            with patch.object(c, 'read_page', get), patch.object(c, 'read_exact_page', get), \
+                    patch.object(c.time, 'monotonic', lambda: now[0]):
+                c.confirm_details([self.prior], self.deferrals, NOW)
+            self.assertFalse(c.CONFIRMED_DETAILS)
+            if slow == DETAIL:
+                self.assertEqual(self.calls, [DETAIL])
