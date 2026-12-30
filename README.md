@@ -76,10 +76,21 @@ timeouts. Midnight collection has at most one hour and stops before 03:20 Easter
 recovery collection has three minutes. A subprocess deadline adds 15 seconds for
 shutdown, inside the existing 65-minute discovery job limit. Failed
 reads remain partial coverage; they never become a healthy empty scan. Coverage
-also includes a monthly identity-review role for every approved organizer. Reviews
-older than 30 days count incomplete; approval expiry suppresses collection without
-removing the required role. Pending identities are excluded. This raises a genuine
-review failure rather than silently renewing an approval; reviews remain private.
+also includes one monthly identity check per approved organizer. After day 30,
+only a fresh match during a successful original automatic scan can cover an
+overdue identity. This check never renews the underlying approval. Pending
+identities stay excluded. Expired and held identities cannot pass or publish.
+
+The collector reuses the approved page and checks its exact destination, title
+and reviewed identifying details. Directory identities require the reviewed
+name and full address on the exact approved page. ISNA also requires the
+existing linked event parser to pass. Only MCMC needs an extra same-origin
+homepage read after its connected feed passes, under the same policy and
+deadline. A failed identity check leaves that obligation incomplete. The
+worker exports aggregate counts only. A manual scan, later publication or
+recovery cannot grant or carry forward a monthly match. On the next day an
+overdue identity must be checked again until its private review is renewed.
+The existing expiry, eligibility, conflict and access rules remain in force.
 The publisher expands structured URL candidates with 24 bounded workers. MCMC’s
 index role uses its existing official connected event feed; the publisher still
 verifies that feed independently. An empty connected feed is a valid empty scan.
