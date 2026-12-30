@@ -100,3 +100,11 @@ class CampusTests(unittest.TestCase):
         self.assertFalse(cloud.confirmed_cancellation(body, dict(row, time='2:00 PM'), events=events))
         with self.assertRaises(ValueError):
             cloud.structured_evidence(body, row, events=events)
+
+    def test_relative_cancellation_still_needs_an_explicit_match(self):
+        row, = cloud.event_records(HOME, HOME, LINK, page(), PROFILE)
+        body = page(status='EventCancelled').replace('calendar.google.com', 'example.org')
+        for link, confirmed in [('/events/example', True), ('/events/different', False), ('', False)]:
+            detail = body.replace(LINK, link)
+            events = cloud.event_objects(detail, PROFILE, page_url=LINK)
+            self.assertEqual(cloud.confirmed_cancellation(detail, row, events=events), confirmed)

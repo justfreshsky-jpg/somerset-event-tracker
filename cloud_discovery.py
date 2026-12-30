@@ -789,6 +789,10 @@ def event_objects(body, profile=None, *, page_url=None):
                 event = icpc_clock(body, event)
                 if event is None:
                     continue
+                # Cancellation requires an explicit occurrence link. Resolve
+                # relative links without inventing one for a missing URL.
+                if isinstance(link, str) and link.strip():
+                    event['url'] = link = target
         if clocks and isinstance(link, str):
             try:
                 link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
