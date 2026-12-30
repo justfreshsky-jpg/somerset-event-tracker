@@ -740,6 +740,47 @@ def icpc_detail(url):
     return bool(isinstance(url, str) and re.fullmatch(r'https://(?:www\.)?icpcnj\.org/events/[^/?#]+/?(?:[?#].*)?', url))
 
 
+def iscc_detail(row):
+    return (urlsplit(row['source_url']).hostname in ('isccpa.org', 'www.isccpa.org')
+            and row['tz'] == 'America/New_York' and row['state'] == 'PA'
+            and re.fullmatch(r'https://(?:www\.)?isccpa\.org/event/[a-z0-9-]+/?', row['url']))
+
+
+def iscc_time(row, body, *, source_events=None):
+    """ISCC's export and JSON can both mark Pennsylvania wall time UTC.
+    Match the exact occurrence to the visible detail before using either interpretation."""
+    from event_formats import visible_markup
+    events = event_objects(body)
+    if len(events) != 1 or clean_url(events[0].get('url') or '') != row['url']:
+        raise ValueError('Conflicting structured event evidence')
+    detail = dict(row, evidence_url=row['url'], venue_quote=row['venue'])
+    if structured_evidence(body, detail, events=events) is None:
+        raise ValueError('Conflicting structured event evidence')
+    visible = plain(visible_markup(body))
+    pattern = (r'Details Date: ([A-Za-z]+ \d{1,2}(?:, \d{4})?) Time: '
+               r'(\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b')
+    (day, first, last), = re.findall(pattern, visible, re.I)
+    zone = ZoneInfo(row['tz'])
+    date = d.iso_day(row['start'])
+    if (row['start'] != row['end'] or day not in (f'{date:%B} {date.day}', f'{date:%B} {date.day}, {date.year}')
+            or f'{day} @ {first} - {last}'.casefold() not in visible.casefold()):
+        raise ValueError('Conflicting structured event evidence')
+    start, end = (datetime.strptime(row['start']+' '+t, '%Y-%m-%d %I:%M %p').replace(tzinfo=zone)
+                  for t in (first, last))
+    if end <= start or any(t.utcoffset() != t.replace(fold=1).utcoffset() for t in (start, end)):
+        raise ValueError('Time not supported')
+    raw = tuple(event_date(events[0].get(key)) for key in ('startDate', 'endDate'))
+    if raw != (start, end) and raw != (start.replace(tzinfo=timezone.utc), end.replace(tzinfo=timezone.utc)):
+        raise ValueError('Time not supported')
+    if source_events is not None:
+        # A changed end time in either input could indicate a reschedule.
+        original, = [ev for ev in source_events if folded(str(ev.get('name', ''))) == folded(row['title'])
+                     and clean_url(urljoin(row['evidence_url'], ev.get('url') or '')) == row['url']]
+        if tuple(event_date(original.get(k)) for k in ('startDate', 'endDate')) != raw:
+            raise ValueError('Conflicting structured event evidence')
+    return clock_range(start, end)
+
+
 def clock_range(start, end):
     return ' – '.join(value.strftime('%I:%M %p').lstrip('0') for value in (start, end))
 
@@ -1410,7 +1451,13 @@ def verify(item, now, fetch=read_page):
                  status='scheduled', verified_at=now.isoformat())
     source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
                   identity_url=event['identity_url'], reviewed_at=now.isoformat())
-    return d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+    rows = d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+    # Only eligible, in-window occurrences reach this exact same-host check.
+    if rows and not prayer and iscc_detail(item):
+        detail = body if item['url'] == post_url else (
+            detail_page(item['url']) if fetch is read_page else fetch(item['url']))
+        rows[0]['time'] = iscc_time(item, detail, source_events=events)
+    return rows
 
 
 def verify_text(item, evidence):

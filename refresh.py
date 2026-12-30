@@ -65,19 +65,31 @@ def public_url(value):
     return value
 
 
+# Public campus names, checked against each organizer's own location list.
+# https://icpcnj.org/contact/  https://wvmuslim.org/contact-us/  https://icfbayarea.com/contact/
+CAMPUS_NAMES = {
+    'icpcnj.org': ('Islamic Center of Passaic County (ICPC)', {
+        ('NJ', 'clifton', '259 pershing rd'): 'ICPC Clifton',
+        ('NJ', 'paterson', '152 derrom ave'): 'ICPC Paterson',
+        ('NJ', 'prospect park', '190 haledon ave'): 'ICPC Masjid Younis'}),
+    'wvmuslim.org': ('West Valley Muslim Association (WVMA)', {
+        ('CA', 'cupertino', '20125 bollinger rd'): 'WVMA · Cupertino Islamic Center',
+        ('CA', 'los gatos', '16769 farley rd'): 'WVMA · Los Gatos Islamic Center'}),
+    'icfbayarea.com': ('Islamic Center of Fremont (ICF)', {
+        ('CA', 'fremont', '4039 irvington ave'): 'ICF Irvington',
+        ('CA', 'fremont', '42472 albrae st'): 'ICF Masjid Zakariya'}),
+}
+
+
 def campus_label(row):
-    """Display the actual venue after identity verification. See https://icpcnj.org/contact/."""
-    if urlsplit(row['source_url']).hostname not in ('icpcnj.org', 'www.icpcnj.org'):
+    """Only an exact venue match can turn a parent identity into a campus name."""
+    host = urlsplit(row['source_url']).hostname.removeprefix('www.')
+    if host not in CAMPUS_NAMES:
         return row['organizer']
     from event_formats import address_key
-    if row['state'] == 'NJ' and row['kind'] != 'online':
-        key = (address_key(row['city']), address_key(row['venue']))
-        campuses = {('clifton', '259 pershing rd'): 'ICPC Clifton',
-                    ('paterson', '152 derrom ave'): 'ICPC Paterson',
-                    ('prospect park', '190 haledon ave'): 'ICPC Masjid Younis'}
-        if key in campuses:
-            return campuses[key]
-    return 'Islamic Center of Passaic County (ICPC)'
+    parent, campuses = CAMPUS_NAMES[host]
+    key = (row['state'], address_key(row['city']), address_key(row['venue']))
+    return parent if row['kind'] == 'online' else campuses.get(key, parent)
 
 
 def normalize(event, source, checked):
@@ -131,10 +143,17 @@ def normalize(event, source, checked):
                     'registry_id', 'source_url', 'identity_url', 'evidence_url'):
             result[key] = reviewed[key]
         result['organizer'] = campus_label(reviewed)
+        # ICF's event template and official contact page disagree on the Albrae
+        # street number. Never send directions to either number by guessing.
+        from event_formats import address_key
+        host = urlsplit(reviewed['source_url']).hostname.removeprefix('www.')
+        if (host == 'icfbayarea.com' and result['state'] == 'CA' and address_key(result['city']) == 'fremont'
+                and address_key(result['venue'].split(',')[0]) == '42412 albrae st'):
+            result.update(venue='Confirm venue with organizer', coords=None)
         # Legacy snapshots have a start only, derived from the faulty metadata.
         # Retain the listing and its original expiry, but never repeat that clock.
-        from cloud_discovery import icpc_detail, UNKNOWN_TIME
-        if (icpc_detail(result['url']) and urlsplit(reviewed['source_url']).hostname in ('icpcnj.org', 'www.icpcnj.org')
+        from cloud_discovery import icpc_detail, iscc_detail, UNKNOWN_TIME
+        if ((host == 'icpcnj.org' and icpc_detail(result['url']) or iscc_detail(reviewed))
                 and re.fullmatch(r'\d{1,2}:\d\d [AP]M', result['time'])):
             result['time'] = UNKNOWN_TIME
     if source['id'] != discovery.SOURCE['id']:
