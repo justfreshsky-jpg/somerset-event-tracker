@@ -402,14 +402,18 @@ def announcement_urls(parser, source, get, sitemaps):
     return []
 
 
-def readable_page(body):
-    from cloud_discovery import plain
-    visible = plain(body)
+def challenge_text(visible):
     # Normal sites load reCAPTCHA scripts and describe it in a privacy footer.
     # Only the rendered text/title can establish an actual access challenge.
     challenge = r'just a moment|verify you are human|checking your browser|access denied|complete the security check|(?:solve|complete) (?:the )?captcha'
+    return bool(re.search(challenge, visible, re.I))
+
+
+def readable_page(body):
+    from cloud_discovery import plain
+    visible = plain(body)
     return (len(visible) >= 50 and re.search(r'<(?:html|main|body)\b', body, re.I)
-            and not re.search(challenge, visible, re.I))
+            and not challenge_text(visible))
 
 
 def published_calendar_urls(root, source, get):

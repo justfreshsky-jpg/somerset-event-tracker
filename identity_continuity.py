@@ -88,13 +88,13 @@ def mcmc_settings(body):
 
 
 def matches(profile, url, body):
-    from cloud_collect import readable_page
+    from cloud_collect import challenge_text, readable_page
     from cloud_discovery import folded, plain
     from dynamic_organizers import matches_homepage
     if urlsplit(url).hostname.removeprefix('www.') != profile['official_host']:
         return False
     visible = visible_markup(body)
-    if re.search(r'access denied|verify you are human|just a moment|security check|checking your browser', plain(visible), re.I):
+    if challenge_text(plain(visible)) or re.search(r'security check', plain(visible), re.I):
         return False
     if profile.get('_directory_profile'):
         return (url == profile['source_urls'][-1] and not profile.get('_pending_root')

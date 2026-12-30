@@ -64,6 +64,7 @@ class Monthly(unittest.TestCase):
         for invalid in (body.replace('<script>', '<!--<script>').replace('</script>', '</script>-->'),
                         body.replace('<script>', '<template><script>').replace('</script>', '</script></template>'),
                         body.replace('<html>', '<html>Access denied'),
+                        body.replace('<html>', '<html>Please complete the captcha'),
                         body.replace('1000','2000',1),body.replace('MCMCData','Fake'),
                         body.replace('https://mcmcnj.org','https://other.example.org'),
                         body.replace(';</script>',';malicious();</script>')):
@@ -99,3 +100,12 @@ class Monthly(unittest.TestCase):
             self.assertIs(c.recover_collection(result,[m.OLD_ROOT]),result)
             self.assertEqual(calls,[m.NEW_ROOT+'robots.txt'])
             self.assertEqual(p['source_urls'],[m.OLD_ROOT])
+
+    def test_isna_challenge_never_proves_identity_despite_expected_asset(self):
+        from identity_continuity import matches
+        p = profile('isna')
+        body = ('<html><head><title>Islamic Society of North America - ISNA</title></head>'
+                '<body><script src="/assets/index-abcd.js"></script></body></html>')
+        self.assertTrue(matches(p, p['identity_url'], body))
+        for message in ('Solve captcha', 'Please complete the captcha', 'Access denied'):
+            self.assertFalse(matches(p, p['identity_url'], body.replace('<body>', '<body>'+message)))
