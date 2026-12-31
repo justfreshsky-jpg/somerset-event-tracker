@@ -56,6 +56,32 @@ class StoreNotices(unittest.TestCase):
         self.assertEqual(self.collect(apple(version='1.1.8'), play('1.1.7'), b'bad', self.prior), self.prior)
         self.assertEqual(self.collect(), self.base)
 
+    def test_us_apple_lookup_lag_and_hold(self):
+        other = 'https://itunes.apple.com/lookup?bundleId=com.ummahnear.mobile&country=us'
+        for primary, fallback, expected in [
+            (apple(version='1.1.5'), apple(version='1.1.6'), '1.1.6'),
+            (None, apple(version='1.1.6'), '1.1.6'),
+            (apple(version='1.1.5'), apple(trackId=99), '1.1.5'),
+            (apple(version='1.1.5'), apple(bundleId='another'), '1.1.5'),
+            (apple(version='1.1.5'), apple(version='1.1.5-beta'), '1.1.5'),
+            (apple(version='1.1.5'), apple(currentVersionReleaseDate='2999-01-01T00:00:00Z'), '1.1.5'),
+            (apple(version='1.1.6'), None, '1.1.6'),
+        ]:
+            calls = []
+            def fetch(url):
+                calls.append(url)
+                reply = {m.LIVE: json.dumps(self.base).encode(), m.APPLE: primary,
+                         other: fallback, m.PLAY: play()}[url]
+                if reply is None:
+                    raise TimeoutError
+                return reply
+            actual = m.refresh(self.base, {}, {}, fetch)
+            self.assertEqual(actual, {'ios': expected, 'android': '1.2.0'})
+            self.assertLessEqual(len(calls), 4)
+            calls.clear()
+            self.assertEqual(m.refresh(self.base, {}, {'ios': 'hold'}, fetch)['ios'], '1.1.5')
+            self.assertEqual(calls, [m.LIVE, m.PLAY])
+
     def test_apple_rejects_unconfirmed_versions(self):
         for bad in [apple(bundleId='other'), apple(sellerName='other'), apple(trackId=1),
                     apple(currentVersionReleaseDate='2999-01-01T00:00:00Z'),

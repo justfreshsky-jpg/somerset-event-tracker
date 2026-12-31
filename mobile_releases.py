@@ -15,6 +15,7 @@ from source_policy import RejectRedirect, checked_body
 PACKAGE = 'com.ummahnear.mobile'
 APPLE_ID = 6846975780
 APPLE = f'https://itunes.apple.com/lookup?id={APPLE_ID}&country=us'
+APPLE_BUNDLE = f'https://itunes.apple.com/lookup?bundleId={PACKAGE}&country=us'
 PLAY = f'https://play.google.com/store/apps/details?id={PACKAGE}&hl=en_US&gl=US'
 LIVE = 'https://events.ummahnear.com/mobile-releases.json'
 SITE = Path('site/mobile-releases.json')
@@ -57,7 +58,7 @@ def save(path, values):
 
 
 def read(url):
-    limit = {APPLE: 256_000, PLAY: 2_500_000, LIVE: 128}[url]
+    limit = {APPLE: 256_000, APPLE_BUNDLE: 256_000, PLAY: 2_500_000, LIVE: 128}[url]
     req = Request(url, headers={'User-Agent': 'UmmahNear/1.0 (+https://ummahnear.com/)',
                                 'Cache-Control': 'no-cache', 'Accept-Language': 'en-US'})
     deadline = time.monotonic() + 6
@@ -151,8 +152,17 @@ def refresh(base, cache, pins, fetch):
                     result[key] = pin
                 print(f'{key} automatic advance paused')
                 continue
-            confirmed = parse(fetch(url))
-            result[key] = max(prior, confirmed, key=number)
+            # The US ID lookup can lag the bundle lookup after release.
+            # Both must independently identify the same free production app.
+            for endpoint in ((url, APPLE_BUNDLE) if key == 'ios' else (url,)):
+                try:
+                    confirmed = parse(fetch(endpoint))
+                    if number(confirmed) > number(prior):
+                        result[key] = confirmed
+                        break
+                except Exception:
+                    if endpoint != APPLE:
+                        raise
         except Exception:
             # Never echo store HTML, exception bodies or request details to Actions.
             print(f'::warning::{key} release unconfirmed. Keeping prior advisory.')
