@@ -56,6 +56,32 @@ class StoreNotices(unittest.TestCase):
         self.assertEqual(self.collect(apple(version='1.1.8'), play('1.1.7'), b'bad', self.prior), self.prior)
         self.assertEqual(self.collect(), self.base)
 
+    def test_us_apple_lookup_lag_and_hold(self):
+        other = 'https://itunes.apple.com/lookup?bundleId=com.ummahnear.mobile&country=us'
+        for primary, fallback, expected in [
+            (apple(version='1.1.5'), apple(version='1.1.6'), '1.1.6'),
+            (None, apple(version='1.1.6'), '1.1.6'),
+            (apple(version='1.1.5'), apple(trackId=99), '1.1.5'),
+            (apple(version='1.1.5'), apple(bundleId='another'), '1.1.5'),
+            (apple(version='1.1.5'), apple(version='1.1.5-beta'), '1.1.5'),
+            (apple(version='1.1.5'), apple(currentVersionReleaseDate='2999-01-01T00:00:00Z'), '1.1.5'),
+            (apple(version='1.1.6'), None, '1.1.6'),
+        ]:
+            calls = []
+            def fetch(url):
+                calls.append(url)
+                reply = {m.LIVE: json.dumps(self.base).encode(), m.APPLE: primary,
+                         other: fallback, m.PLAY: play()}[url]
+                if reply is None:
+                    raise TimeoutError
+                return reply
+            actual = m.refresh(self.base, {}, {}, fetch)
+            self.assertEqual(actual, {'ios': expected, 'android': '1.2.0'})
+            self.assertLessEqual(len(calls), 4)
+            calls.clear()
+            self.assertEqual(m.refresh(self.base, {}, {'ios': 'hold'}, fetch)['ios'], '1.1.5')
+            self.assertEqual(calls, [m.LIVE, m.PLAY])
+
     def test_apple_rejects_unconfirmed_versions(self):
         for bad in [apple(bundleId='other'), apple(sellerName='other'), apple(trackId=1),
                     apple(currentVersionReleaseDate='2999-01-01T00:00:00Z'),
@@ -120,6 +146,33 @@ class StoreNotices(unittest.TestCase):
                 m.main()
             self.assertEqual(m.SITE.read_bytes(), expected)
             self.assertEqual(out.read_text(), '')
+
+    def test_interrupted_refresh_preserves_live_hold_and_withdrawal(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, {'IOS_NOTICE_PIN': 'hold',
+                'ANDROID_NOTICE_PIN': '1.1.5'}, clear=True), \
+                patch.object(sys, 'argv', ['notices', '--refresh']), \
+                patch.object(m, 'SITE', Path(root)/'site/notice.json'), \
+                patch.object(m, 'CACHE', Path(root)/'cache/notice.json'):
+            m.save(m.SITE, self.prior)
+            m.save(m.CACHE, self.prior)
+            with patch.object(m, 'read', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), dict(self.prior, android='1.1.5'))
+            m.save(m.SITE, self.prior)
+            del os.environ['ANDROID_NOTICE_PIN']
+            def stalled(url):
+                if url == m.LIVE:
+                    return json.dumps(self.base).encode()
+                m.stop_lookup(None, None)
+            with patch.object(m, 'read', side_effect=stalled):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), self.base)
+            m.save(m.SITE, self.prior)
+            with patch.object(m, 'read', side_effect=[json.dumps(self.base).encode(), KeyboardInterrupt]), \
+                    self.assertRaises(KeyboardInterrupt):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), self.base)
+            self.assertEqual(m.decode(m.CACHE.read_bytes()), self.prior)
 
     def test_publication_order(self):
         workflow = (Path(__file__).resolve().parents[1]/'.github/workflows/pages.yml').read_text()

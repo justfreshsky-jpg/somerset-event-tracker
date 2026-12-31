@@ -684,7 +684,7 @@ links for review. They cannot grant organizer access, publish events or read mai
 
 ## Optional phone update notice
 
-Each normal Pages publication refreshes `site/mobile-releases.json` from the public US Apple lookup and the signed-out Google Play US listing. Phones compare the two version strings locally. No device identifiers, credentials, links, user records or app submissions enter this check. Publication does not need a per-version PR. Run `python3 mobile_releases.py --preview` for a read-only comparison.
+Each normal Pages publication refreshes `site/mobile-releases.json` from the public US Apple lookup and the signed-out Google Play US listing. If the numeric Apple lookup fails or has no advance, one US bundle-ID lookup runs under the same identity, price and release-date checks. A hold or pin bypasses both. Phones compare the two version strings locally. No device identifiers, credentials, links, user records or app submissions enter this check. Publication does not need a per-version PR. Run `python3 mobile_releases.py --preview` for a read-only comparison.
 
 Use full US production distribution for automatic announcements. The public Play listing does not disclose rollout percentage. **Before** any staged, restricted or exceptional rollout, set the affected repository variable (`ANDROID_NOTICE_PIN` or `IOS_NOTICE_PIN`) to the last generally available version. Keep it pinned until full US availability is verified. Use a known earlier version for withdrawal, or `hold` to freeze. Clear the variable to resume automatic advancement. A pin cannot announce a newer version. Never use a review, test or beta build as rollout evidence.
 
