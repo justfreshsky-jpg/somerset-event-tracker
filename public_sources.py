@@ -478,9 +478,48 @@ def parse_jummah(source_id, body, now):
     return [row]
 
 
+def _priority_pages(key, read):
+    """Serial reads inside one adapter, with no extra policy or host attempts."""
+    last = None
+    retried = False
+
+    def page(url):
+        nonlocal last, retried
+        if last is not None:
+            wait = 1 - (time.monotonic() - last)
+            if wait > 0:
+                time.sleep(wait)
+        try:
+            return read(url)
+        except HTTPError as error:
+            # A 502 on the actual GET, never a robots response, rate limit,
+            # redirect or instruction to back off. Retry that exact path only.
+            if (key != 'isbr' or retried or not _single_attempt or error.code != 502
+                    or error.geturl() != url or not re.fullmatch(r'https://isbri[.]org/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+/?', url)
+                    or any(h.lower() in {'retry-after', 'location', 'www-authenticate', 'cf-mitigated'}
+                           for h in error.headers or ())
+                    or time.monotonic() + 15 > _first_read_deadline):
+                raise
+            retried = True
+            time.sleep(5)
+            try:
+                return read(url)
+            except (OSError, IncompleteRead) as second:
+                # Never pass an exhausted gateway retry to a second worker.
+                if _temporary_transport(second) or isinstance(second, IncompleteRead):
+                    raise error from second
+                raise
+        finally:
+            last = time.monotonic()
+    return page
+
+
 def fetch_events(source_id, now, *, mosque_reader=None, prior_events=(), prior_report=None):
     if source_id in {s["id"] for s in CENTRAL_MOSQUES}:
-        return fetch_central_mosque(source_id, now, mosque_reader or read_public)
+        read = mosque_reader or read_public
+        if source_id in {'ichc', 'isbr'}:
+            read = _priority_pages(source_id, read)
+        return fetch_central_mosque(source_id, now, read)
     if source_id in {source['id'] for source in NATIONAL}:
         return fetch_national(source_id, now, read_public)
     if source_id == DISCOVERY['id']:

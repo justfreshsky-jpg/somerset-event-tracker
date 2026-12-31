@@ -201,9 +201,10 @@ class SplitReads(unittest.TestCase):
         self.assertEqual({s['id']:s['status'] for s in result['sources']},
                          {'mcmc':'ok','mcmc-jummah':'error','icna-national':'ok',
                           'iceb':'error','iceb-jummah':'error','mcnj-website':'error','icmc-mercer':'error',
-                          'ismc':'error','mcsc':'error','tawheed-edison':'error'})
+                          'ismc':'error','mcsc':'error','tawheed-edison':'error',
+                          'isbr':'error','ichc':'error'})
         self.assertEqual(health_receipt.effective_coverage(result['sources'],NOW.isoformat(),ENV),
-                         {'required':10,'successful':2})
+                         {'required':12,'successful':2})
 
     def test_missing_expected_transfer_blocks_hosts_before_page_review(self):
         from mosque_coverage import inspect

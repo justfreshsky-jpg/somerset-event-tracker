@@ -163,9 +163,9 @@ The December 3 ISNA scan passed a later read-only check; its earlier manual fail
 cannot be diagnosed exactly because that older collector discarded its exception.
 This recovery change does not turn that failed scan into successful coverage.
 
-The existing discovery runner checks ten priority roles immediately before
+The existing discovery runner checks twelve priority roles immediately before
 publication. They cover MCMC and ICEB events and Friday times, ICNA national,
-MCNJ, ICMC Mercer, ISMC, MCSC and Tawheed Edison. Five workers share the same
+MCNJ, ICMC Mercer, ISMC, MCSC, Tawheed Edison, ICHC and ISBR. Five workers share the same
 65-second budget. Required calendars precede optional site audits. Audits reuse
 the verified calendar result for its required pages, including verified empty
 calendars, and do not retry a failed adapter.
@@ -181,6 +181,11 @@ A timeout leaves the role for the publisher on a different runner. Its direct
 GET omits the already spent immediate retry. Only the bounded late pass may
 recheck an inconclusive robots response. A valid policy must allow the page.
 Rate limits, challenges and explicit access denials do not qualify.
+ICHC and ISBR calendar reads are spaced a second apart. Only on the first
+pass, a 502 on an ISBR calendar page may retry the same path once after five
+seconds if the shared deadline allows a full read. No policy retry, alternate
+host or repeat calendar scan is allowed for this error. Backoff instructions
+and access stops still apply. ICHC's schedule year limits its projections.
 Failures keep still-valid listings with the original expiry. The 04:05 pass
 can reuse the verified 03:30 results under the existing receipt checks and
 does not start another early read. There is no new schedule, job or artifact.
