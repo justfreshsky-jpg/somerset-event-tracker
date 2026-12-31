@@ -237,6 +237,19 @@ jobs:
         with:
           path: .cache/mcgp-expired.json
           key: expired-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .cache/mobile-releases.json
+          key: phone-notice-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: phone-notice-v1-
+      - name: Check public US phone releases independently
+        id: notice
+        continue-on-error: true
+        env:
+          IOS_NOTICE_PIN: ${{ vars.IOS_NOTICE_PIN }}
+          ANDROID_NOTICE_PIN: ${{ vars.ANDROID_NOTICE_PIN }}
+        run: timeout 30s python3 mobile_releases.py --refresh
       - id: upload
         uses: actions/upload-pages-artifact@v3
         with:
@@ -257,6 +270,16 @@ jobs:
             const deploy = require('./tools/deploy-pages.cjs');
             await deploy({github, core, context, artifactId: process.env.PAGES_ARTIFACT_ID,
               attempt: process.env.GITHUB_RUN_ATTEMPT, buildVersion: process.env.PAGES_BUILD_VERSION});
+      - name: Compare the served phone advisory with the uploaded bytes
+        id: verified-notice
+        continue-on-error: true
+        run: timeout 40s python3 mobile_releases.py --verify
+      - uses: actions/cache/save@v4
+        if: steps.notice.outputs.changed == 'true' && steps.verified-notice.outcome == 'success'
+        continue-on-error: true
+        with:
+          path: .cache/mobile-releases.json
+          key: phone-notice-v1-${{ github.run_id }}-${{ github.run_attempt }}
   receipt:
     needs: [due, verify, publish]
     if: always() && needs.due.outputs.refresh == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
