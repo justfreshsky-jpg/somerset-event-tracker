@@ -19,12 +19,12 @@ EASTERN = ZoneInfo('America/New_York')
 # so Friday and event reads share a policy check and all access stops.
 GROUPS = (('mcmc', 'mcmc-jummah'), ('icna-national',), ('iceb', 'iceb-jummah'),
           ('mcnj-website',), ('icmc-mercer',),
-          ('ismc',), ('mcsc',), ('tawheed-edison',))
+          ('ismc',), ('mcsc',), ('tawheed-edison',), ('ichc',), ('isbr',))
 # These lightweight adapters also accept organizer-issued, same-site detail links.
 # Never allow a query, alternate host, dot segments or redirects in a transfer.
 DETAIL = {
     **{source['id']: re.compile(re.escape(source['url']) + r'(?:[a-zA-Z0-9_-]+/){0,5}[a-zA-Z0-9_-]+(?:\.html?)?/?')
-       for source in public.CENTRAL_MOSQUES if source['id'] in {'ismc', 'mcsc', 'tawheed-edison'}},
+       for source in public.CENTRAL_MOSQUES if source['id'] in {'ismc', 'mcsc', 'tawheed-edison', 'ichc', 'isbr'}},
     'iceb': re.compile(r'https://www\.icebnj\.net/events/[a-zA-Z0-9_-]+/?'),
     'mcnj-website': re.compile(r'https://mcnjonline\.com/events/[a-z0-9-]+/'),
     'icmc-mercer': re.compile(r'https://icmcmasjid\.org/(?:[a-zA-Z0-9_-]+/){0,5}[a-zA-Z0-9_-]+/?'),
