@@ -186,10 +186,14 @@ def snapshots(catalog):
         return {}
     if catalog.get("version") == 2:
         return {s["id"]: {"last_success": s.get("last_success"),
-                          "snapshot_at": s.get("snapshot_at"),
+                          # A newer partial or empty community snapshot may
+                          # withdraw a program without advancing last_success.
+                          "snapshot_at": ((catalog.get('generated_at') or s.get('last_success'))
+                                          if s['id']=='community-discovery' else s.get('snapshot_at')),
                           "events": [e for e in catalog.get("events", []) if e.get("source_id") == s["id"]]}
                 for s in catalog.get("sources", []) if s.get("id") and
-                (s.get("last_success") or (s['id'] == discovery.SOURCE['id'] and s.get('snapshot_at')))}
+                (s.get("last_success") or (s['id'] == discovery.SOURCE['id'] and s.get('snapshot_at'))
+                 or (s['id']=='community-discovery' and catalog.get('generated_at')))}
     if catalog.get("checked") and isinstance(catalog.get("events"), list):
         return {"nbic": {"last_success": catalog["checked"], "events": [
             dict(e, start=e["date"], end=e["date"], state="NJ", tz="America/New_York", kind="local")
@@ -325,11 +329,14 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
             continue
         for key, snapshot in candidates.items():
             try:
-                revision = 'snapshot_at' if key == discovery.SOURCE['id'] else 'last_success'
+                revision = 'snapshot_at' if key in (discovery.SOURCE['id'], 'community-discovery') else 'last_success'
                 if stamp(snapshot[revision]) > now:
                     continue
                 if key not in previous or stamp(snapshot[revision]) > stamp(previous[key][revision]):
                     previous[key] = snapshot
+                elif key == 'community-discovery' and stamp(snapshot[revision]) == stamp(previous[key][revision]):
+                    present = {e['id'] for e in snapshot['events']}
+                    previous[key]['events'] = [e for e in previous[key]['events'] if e['id'] in present]
                 elif key == 'isna' and stamp(snapshot[revision]) == stamp(previous[key][revision]):
                     # An incomplete directory can remove withdrawn URLs without
                     # advancing verification. Never resurrect them from a tie.
@@ -378,8 +385,12 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                                 events.append(kept)
                         except (ValueError, TypeError, KeyError, AttributeError):
                             continue
+                    # A dated, empty partial replaces withdrawn rows without
+                    # reporting the failed read as a new verification.
+                    prior = previous.get(source['id'], {}).get('last_success')
+                    oldest = min((e['checked'] for e in events), key=stamp, default=prior)
                     record.update(status='partial', message='Community program evidence incomplete.',
-                                  last_success=min((e['checked'] for e in events), default=None))
+                                  last_success=oldest)
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES

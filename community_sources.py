@@ -2,6 +2,7 @@
 import json
 import re
 from datetime import date, datetime, timedelta
+from http.client import HTTPException
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo('America/New_York')
@@ -111,6 +112,56 @@ def window(now):
     return today, today + timedelta(days=59)
 
 
+def check_details(node, rule, text):
+    from event_formats import address_key
+    key, _, _, point = HOSTS[rule['organizer']]
+    online = rule.get('online')
+    if (re.search(r'\b(?:new|changed|updated|different) (?:time|venue|address|location)\b|'
+                  r'\b(?:time|venue|address|location) (?:has )?changed\b|\b(?:moved to|relocated)\b',text,re.I)
+            or online and re.search(r'\b(?:in[- ]person only|no online|not (?:virtual|online))\b',text,re.I)
+            or not online and re.search(r'\b(?:online|virtual) only\b',text,re.I)):
+        raise ValueError('Changed community attendance details')
+    first = rule['clock'][0] * 60 + rule['clock'][1]
+    for hour, minute, half in re.findall(r'(?<![\d:])(\d{1,2})(?::(\d\d))?\s*([ap])\.?m\b',text,re.I):
+        minute = int(minute or 0)
+        clock = (int(hour)%12 + (12 if half.lower() == 'p' else 0))*60 + minute
+        if not 1 <= int(hour) <= 12 or minute >= 60 or clock not in (first,first+rule['duration']):
+            raise ValueError('Conflicting community clock')
+    if online:
+        if re.search(r'\b(?:location|venue|address)\s*:\s*\d',text,re.I):
+            raise ValueError('Conflicting online location')
+        # The Zoom listing repeats the host's own address. Validate it
+        # when present, but never attach it to the online occurrence.
+        if node.get('address') in (None, '', '!undefined'):
+            return
+    # The platform uses municipal names and may drop a leading zero.
+    # These alternatives are tied to an exact street and matching map point.
+    if key == 'mcmc':
+        streets = {'1000 hoes ln','1000 hoes ln e'}
+        towns = {'piscataway nj 8854','piscataway nj 08854'}
+        labels = {'muslim center of middlesex county','mcmc'}
+        other = r'\b(?:MCNJ|Fords|15 (?:South|S) (?:Second|2nd))\b'
+    else:
+        streets = {'15 s 2nd st'}
+        towns = {'woodbridge township nj 08863','fords nj 08863'}
+        labels = {'muslim community of new jersey masjid','mcnj'}
+        other = r'\b(?:MCMC|Piscataway|1000 Hoes)\b'
+    place = node.get('address')
+    if not isinstance(place,dict):
+        raise ValueError('Community venue missing')
+    street, _, town = str(place.get('formatted_address','')).partition(',')
+    coords = (place.get('lat'), place.get('lng'))
+    if (address_key(street) not in streets or address_key(town) not in towns
+            or address_key(str(place.get('display_label',''))) not in labels
+            or place.get('timeZone') != ZONE.key
+            or not all(type(a) in (float,int) and abs(a-b) < .001 for a,b in zip(coords,point))
+            or re.search(other,text,re.I)):
+        raise ValueError('Conflicting community venue')
+    for claim in re.findall(r'\b\d{1,6}\s+(?:[\w.-]+\s+){1,5}(?:street|st|lane|ln|rd|road|drive|dr|avenue|ave|blvd|boulevard)\b',text,re.I):
+        if address_key(claim) not in streets:
+            raise ValueError('Conflicting community street')
+
+
 def parse_program(body, url, now):
     from public_sources import event, cancelled, plain
     node = context(body).get('node')
@@ -125,14 +176,7 @@ def parse_program(body, url, now):
         return []  # A new program needs review; a directory date alone is insufficient.
     if node.get('related', {}).get('url') != rule['organizer'] or not all(x in text for x in rule['evidence']):
         raise ValueError('Reviewed community program facts changed')
-    venue_claim = plain(text)
-    others = (r'\b(?:MCNJ|Fords|15 (?:South|S) (?:Second|2nd))\b'
-              if HOSTS[rule['organizer']][0] == 'mcmc'
-              else r'\b(?:MCMC|Piscataway|1000 Hoes)\b')
-    if (re.search(others, venue_claim, re.I)
-            or re.search(r'\b(?:relocated|moved to|new (?:location|venue)|venue changed)\b', venue_claim, re.I)
-            or not rule.get('online') and re.search(r'\b(?:online|virtual) only\b', venue_claim, re.I)):
-        raise ValueError('Conflicting community venue')
+    check_details(node,rule,plain(text))
     props = node.get('props') or {}
     if props.get('timeZone') != 'America/New_York' or props.get('scheduleStatus'):
         raise ValueError('Community schedule needs review')
@@ -152,7 +196,7 @@ def parse_program(body, url, now):
     if anchor == reviewed:
         if schedule.get('timeZone') != ZONE.key:
             raise ValueError('Community series timezone missing')
-    elif stamp(anchor).date().isoformat() != rule['anchor']:
+    elif stamp(anchor).isoformat(timespec='minutes')[:16] != reviewed:
         raise ValueError('Community season anchor changed')
     dates = schedule.get('dates')
     if not isinstance(dates, list):
@@ -161,9 +205,15 @@ def parse_program(body, url, now):
     # Reviewed Fall 2026 programs are not rolled into another season forever.
     horizon = min(horizon, date.fromisoformat(rule.get('until', '2027-01-27')))
     rows = {}
+    withdrawn = set()
     for occurrence in dates:
         first = stamp(occurrence['dt'])
         if not today <= first.date() <= horizon:
+            continue
+        if (occurrence.get('status') not in (None,'','scheduled','published','active','confirmed')
+                or occurrence.get('cancelled') or occurrence.get('canceled')
+                or occurrence.get('isCancelled') or occurrence.get('isCanceled')):
+            withdrawn.add(first.date().isoformat())
             continue
         if (first.weekday() != rule['weekday'] or (first.hour, first.minute) != rule['clock']
                 or occurrence.get('duration') != rule['duration']):
@@ -177,7 +227,7 @@ def parse_program(body, url, now):
             raise ValueError('Community program identity changed')
         row['note'] = rule['note'] + ' Listed recurring session; confirm holiday changes with organizer.'
         rows[day] = row
-    return list(rows.values())
+    return [row for day,row in rows.items() if day not in withdrawn]
 
 
 class ProgramBatch(list):
@@ -207,10 +257,10 @@ def discover_programs(now, read):
             node = context(body).get('node')
             if not isinstance(node, dict):
                 raise ValueError('Missing event details')
-        except (OSError, ValueError, TypeError, AttributeError):
+        except (OSError, HTTPException, ValueError, TypeError, AttributeError):
             results.unavailable.add(title)
             continue
-        if node.get('title') != title:
+        if node.get('status') == 'published' and node.get('title') != title:
             results.disputed.add(title)
             continue
         try:

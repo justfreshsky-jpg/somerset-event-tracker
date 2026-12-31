@@ -56,7 +56,11 @@ class CommunityIdentity(unittest.TestCase):
         for slug, notice in [('event-2efskc','Now at MCNJ, 15 South 2nd Street, Fords'),
                              ('event-gpju10','1000 Hoes Ln E, Piscataway'),
                              ('event-gpju10','New location: 125 Example Road'),
-                             ('event-2efskc','Now online only')]:
+                             ('event-2efskc','Now online only'),
+                             ('event-2efskc','Time changed to 3:00 PM'),
+                             ('event-2efskc','Starts 4:45 PM'),
+                             ('event-gpju10','Venue: 317 Example Ave, Iselin, NJ.'),
+                             ('event-b7hhwt','In person only. No online attendance.')]:
             node, url = fixture(slug)
             node['body'] += ' ' + notice
             with self.subTest(slug=slug,notice=notice), self.assertRaises(ValueError):
@@ -84,6 +88,51 @@ class CommunityIdentity(unittest.TestCase):
         for key in ('checked','verified_at','expires_at'):
             self.assertEqual(result['events'][0][key], rows[1][key])
 
+    def test_occurrence_withdrawn_or_conflicting_live_address(self):
+        node,url=fixture()
+        node['props']['schedule'][0]['dates'][0]['status']='cancelled'
+        self.assertEqual(programs.parse_program(page(dict(node=node)), url, NOW),[])
+        for change in [dict(formatted_address='317 Example Ave, Iselin NJ, 08830'),
+                       dict(lat=40.5298305, lng=-74.3151899),
+                       dict(display_label='Muslim Community of New Jersey Masjid')]:
+            node,url=fixture()
+            node['address']={**node.get('address',{}),**change}
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                programs.parse_program(page(dict(node=node)),url,NOW)
+
+    def test_withdrawn_sessions_cannot_return_after_a_second_outage(self):
+        from http.client import IncompleteRead
+        rows = [published(),published('event-gpju10')]
+        old = dict(version=2,generated_at=NOW.isoformat(),events=rows,
+                   sources=[dict(SOURCE,last_success=NOW.isoformat())])
+        def outage(*args):
+            raise IncompleteRead(b'')
+        for empty in (False, True):
+            def read(url):
+                if url in {programs.BASE + path for path in programs.DISCOVERY_PAGES}:
+                    return page(dict(events=[]))
+                if url.endswith('gpju10') and not empty or url.endswith('b7hhwt'):
+                    return outage()
+                node,_ = fixture()
+                node['status']='cancelled'
+                return page(dict(node=node))
+            withdrawn = refresh.build_catalog([SOURCE],lambda key,now:programs.discover_programs(now,read),
+                                              [old],NOW.replace(hour=12))
+            self.assertEqual(withdrawn['sources'][0]['status'],'partial')
+            self.assertEqual(withdrawn['sources'][0]['last_success'],NOW.isoformat())
+            for baselines in ([old,withdrawn],[withdrawn,old]):
+                result=refresh.build_catalog([SOURCE],outage,baselines,NOW.replace(hour=13))
+                self.assertEqual([e['id'] for e in result['events']], [] if empty else [rows[1]['id']])
+
+    def test_zoom_may_repeat_the_matching_organizer_address_but_never_publishes_it(self):
+        node,url=fixture('event-b7hhwt')
+        node['address']=fixture()[0]['address']
+        row,=programs.parse_program(page(dict(node=node)),url,NOW)
+        self.assertEqual((row['kind'],row['city'],row['state'],row['coords']),('online','','',None))
+        node['address']=fixture('event-gpju10')[0]['address']
+        with self.assertRaises(ValueError):
+            programs.parse_program(page(dict(node=node)),url,NOW)
+
     def test_changed_meeting_format_cannot_inherit_physical_address(self):
         node,url=fixture()
         node['props']['presence']='online'
@@ -110,7 +159,10 @@ class Quality(unittest.TestCase):
     def test_bad_rows_do_not_block_an_unrelated_event(self):
         for change in [dict(organizer='Masjid Younis'),dict(city='Paterson'),
                        dict(state='NY'),dict(coords=[0,0]),dict(coords=[40.91756,-74.13988]),
-                       dict(status='postponed'),dict(status='cancelled'),dict(time='25:70 PM'),
+                       dict(status='postponed'),dict(status='cancelled'),dict(time='25:70 PM'),dict(time='14 PM'),
+                       dict(kind='jummah',start='2027-01-01',end='2027-01-01',validUntil='2026-12-31'),
+                       dict(venue='259 Pershing Road, Clifton, NJ',coords=[40.91756,-74.13988],
+                            organizer='Islamic Center of Passaic County (ICPC)'),
                        dict(time='8:00 PM EST (PST)'),dict(tz='America/Chicago'),
                        dict(start='2027-02-29'),dict(end='2026-12-02'),dict(url='https://127.0.0.1/x'),
                        dict(url='https://script.google.com/a'),dict(url='https://example.org/path?token=x'),

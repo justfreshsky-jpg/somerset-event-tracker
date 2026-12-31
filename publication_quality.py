@@ -36,6 +36,9 @@ def clock_matches(row, zone, day):
     for h, m, half in re.findall(r'(?<!\d)(\d+):(\d+)\s*([ap]m)?', shown, re.I):
         if len(m) != 2 or int(m) >= 60 or not (1 <= int(h) <= 12 if half else 0 <= int(h) <= 23):
             return False
+    for hour in re.findall(r'(?<![\d:])(\d+)\s*[ap]\.?m\b',shown,re.I):
+        if not 1 <= int(hour) <= 12:
+            return False
     # A zone abbreviation printed in addition to the structured zone must
     # agree. Do not invent a clock for a program announced as "after Isha".
     labels = set(re.findall(r'\b(?:[ECMP][SD]T|AK[SD]T|HST)\b', shown.upper()))
@@ -59,6 +62,8 @@ def issue(row, now, campuses, campus_label):
     if last < first or not clock_matches(row, zone, first):
         return 'clock'
     until = min(last, discovery.iso_day(row.get('validUntil',row['end'])))
+    if until < first:
+        return 'expiry'
     if row['kind'] == 'jummah' and ('validUntil' not in row or first.weekday() != 4):
         return 'friday'
     start = discovery.instant(row['verified_at'])
@@ -85,13 +90,15 @@ def issue(row, now, campuses, campus_label):
         if host in campuses:
             if row['organizer'] != campus_label(row):
                 return 'campus'
-            expected = CAMPUS_POINTS.get(row['organizer'])
-            if point and expected and sum((a-b)**2 for a,b in zip(expected,point)) >= .001**2:
-                return 'point'
             street = address_key(row['venue'].split(',')[0])
-            for state, city, known in campuses[host][1]:
-                if street == known and (row['state'],address_key(row['city'])) != (state,city):
+            for (state, city, known), label in campuses[host][1].items():
+                if street != known:
+                    continue
+                if (row['state'],address_key(row['city'])) != (state,city):
                     return 'campus'
+                expected = CAMPUS_POINTS.get(label)
+                if point and expected and sum((a-b)**2 for a,b in zip(expected,point)) >= .001**2:
+                    return 'point'
         if row['kind']=='online' and discovery.fayetteville_event(row['url']):
             return 'format'
     return None

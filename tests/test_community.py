@@ -16,11 +16,21 @@ def page(data):
 
 def program(title=TITLE):
     rule = PROGRAMS[title]
-    return {'title': title, 'status': 'published', 'visibility': 'public',
+    address = None
+    if not rule.get('online'):
+        if rule['city']=='Fords':
+            address=dict(formatted_address='15 S 2nd St, Woodbridge Township NJ, 08863',
+                         display_label='Muslim Community of New Jersey Masjid',lat=40.5298305,lng=-74.3151899)
+        else:
+            address=dict(formatted_address='1000 Hoes Lane, Piscataway NJ, 8854',
+                         display_label='Muslim Center of Middlesex County',lat=40.5296791,lng=-74.4681556)
+        address['timeZone']='America/New_York'
+    anchor = rule['anchor'] + 'T%02d:%02d' % rule['clock']
+    return {'title': title, 'status': 'published', 'visibility': 'public', 'address':address,
             'related': {'url': rule['organizer']}, 'body': ' '.join(rule['evidence']),
             'props': {'timeZone': 'America/New_York', 'scheduleStatus': [],
                       'presence': 'online' if rule.get('online') else 'physical',
-                      'schedule': [{'rule': {'dtstart': rule['anchor'] + 'T16:00:00Z'},
+                      'schedule': [{'rule': {'dtstart': anchor}, 'timeZone': 'America/New_York',
                                     'dates': [{'dt': '2026-12-06T18:30:00Z', 'duration': 30}]}]}}
 
 
