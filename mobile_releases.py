@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
@@ -132,41 +133,58 @@ def play_version(raw):
     return version
 
 
-def refresh(base, cache, pins, fetch):
-    result = base.copy()
+def pinned(prior, pins):
+    result = prior.copy()
+    for key in PLATFORMS:
+        pin = pins.get(key)
+        if pin and pin != 'hold':
+            try:
+                if number(pin) <= number(prior[key]):
+                    result[key] = pin
+            except ValueError:
+                pass  # An invalid pin still freezes advancement.
+    return result
+
+
+def refresh(base, cache, pins, fetch, checkpoint=None):
+    result = pinned(cache or base, pins)
+    if checkpoint:
+        checkpoint(result)
     try:
         live = decode(fetch(LIVE))
     except Exception:
         print('::warning::Mobile advisory read unavailable. Using validated fallback.')
-        live = {}
-    for key, url, parse in [('ios', APPLE, apple_version), ('android', PLAY, play_version)]:
-        # The served version may have been intentionally rolled back.
-        # A superseded cache must never undo that decision.
-        prior = (live or cache or base)[key]
-        result[key] = prior
-        pin = pins.get(key)
-        try:
-            if pin:
-                if pin != 'hold':
-                    require(number(pin) <= number(prior))
-                    result[key] = pin
-                print(f'{key} automatic advance paused')
-                continue
-            # The US ID lookup can lag the bundle lookup after release.
-            # Both must independently identify the same free production app.
-            for endpoint in ((url, APPLE_BUNDLE) if key == 'ios' else (url,)):
-                try:
-                    confirmed = parse(fetch(endpoint))
-                    if number(confirmed) > number(prior):
-                        result[key] = confirmed
-                        break
-                except Exception:
-                    if endpoint != APPLE:
-                        raise
-        except Exception:
-            # Never echo store HTML, exception bodies or request details to Actions.
-            print(f'::warning::{key} release unconfirmed. Keeping prior advisory.')
+    else:
+        # A live withdrawal takes precedence over an older cache.
+        result = pinned(live, pins)
+        if checkpoint:
+            checkpoint(result)
+    for key, endpoints, parse in [('ios', (APPLE, APPLE_BUNDLE), apple_version),
+                                  ('android', (PLAY,), play_version)]:
+        if pins.get(key):
+            print(f'{key} automatic advance paused')
+            continue
+        # A US ID lookup can lag the bundle lookup. Validate both identically.
+        for endpoint in endpoints:
+            try:
+                confirmed = parse(fetch(endpoint))
+                if number(confirmed) > number(result[key]):
+                    result[key] = confirmed
+                    break
+            except Exception:
+                if endpoint == endpoints[-1]:
+                    print(f'::warning::{key} release unconfirmed. Keeping prior advisory.')
+        if checkpoint:
+            checkpoint(result)
     return result
+
+
+class NoticeDeadline(BaseException):
+    """Interrupt blocking I/O outside the per-endpoint fallback handlers."""
+
+
+def stop_lookup(signum, frame):
+    raise NoticeDeadline()
 
 
 def verify(expected):
@@ -197,10 +215,21 @@ def main():
     except (OSError, ValueError):
         cache = None
     pins = {key: os.getenv(key.upper() + '_NOTICE_PIN') for key in PLATFORMS}
-    updated = refresh(base, cache, pins, read)
+    # Leave five seconds before the workflow timeout. An interruption keeps
+    # the last complete, pinned file and never promotes it to the cache.
+    previous = signal.signal(signal.SIGALRM, stop_lookup)
+    try:
+        signal.alarm(25)
+        updated = refresh(base, cache, pins, read,
+                          (lambda values: save(SITE, values)) if args.refresh else None)
+    except NoticeDeadline:
+        print('::warning::Store deadline reached. No cache update.')
+        return
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
     print('Mobile advisory', updated)
     if args.refresh:
-        save(SITE, updated)
         if updated != cache:
             save(CACHE, updated)
             if os.getenv('GITHUB_OUTPUT'):

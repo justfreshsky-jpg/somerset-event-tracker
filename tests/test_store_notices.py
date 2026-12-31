@@ -147,6 +147,33 @@ class StoreNotices(unittest.TestCase):
             self.assertEqual(m.SITE.read_bytes(), expected)
             self.assertEqual(out.read_text(), '')
 
+    def test_interrupted_refresh_preserves_live_hold_and_withdrawal(self):
+        with TemporaryDirectory() as root, patch.dict(os.environ, {'IOS_NOTICE_PIN': 'hold',
+                'ANDROID_NOTICE_PIN': '1.1.5'}, clear=True), \
+                patch.object(sys, 'argv', ['notices', '--refresh']), \
+                patch.object(m, 'SITE', Path(root)/'site/notice.json'), \
+                patch.object(m, 'CACHE', Path(root)/'cache/notice.json'):
+            m.save(m.SITE, self.prior)
+            m.save(m.CACHE, self.prior)
+            with patch.object(m, 'read', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), dict(self.prior, android='1.1.5'))
+            m.save(m.SITE, self.prior)
+            del os.environ['ANDROID_NOTICE_PIN']
+            def stalled(url):
+                if url == m.LIVE:
+                    return json.dumps(self.base).encode()
+                m.stop_lookup(None, None)
+            with patch.object(m, 'read', side_effect=stalled):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), self.base)
+            m.save(m.SITE, self.prior)
+            with patch.object(m, 'read', side_effect=[json.dumps(self.base).encode(), KeyboardInterrupt]), \
+                    self.assertRaises(KeyboardInterrupt):
+                m.main()
+            self.assertEqual(m.decode(m.SITE.read_bytes()), self.base)
+            self.assertEqual(m.decode(m.CACHE.read_bytes()), self.prior)
+
     def test_publication_order(self):
         workflow = (Path(__file__).resolve().parents[1]/'.github/workflows/pages.yml').read_text()
         body = workflow.split('\n  publish:')[1].split('\n  receipt:')[0]
