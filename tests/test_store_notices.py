@@ -77,6 +77,15 @@ class StoreNotices(unittest.TestCase):
                          dict(self.base, android='1.2.0'))
         self.assertEqual(self.collect(apple(), play(), pins={'ios': 'typo', 'android': '9.9.9'}), self.base)
 
+    def test_withdrawn_versions_are_not_restored_from_an_older_cache(self):
+        live = json.dumps(self.base).encode()
+        for pins in [{}, {'android': 'hold'}, {'android': self.prior['android']}]:
+            self.assertEqual(self.collect(served=live, cache=self.prior, pins=pins), self.base)
+        ambiguous = b'{"ios":"1.1.5","ios":"9.9.9","android":"1.1.7"}'
+        self.assertEqual(self.collect(served=ambiguous, cache=self.prior), self.prior)
+        with self.assertRaises(ValueError):
+            m.decode(ambiguous)
+
     def test_version_file_and_destination(self):
         for bad in [b'{}', b'x'*129, b'{"ios":"1.2.3","android":"1.1.1","id":1}',
                     b'{"ios":"1.2","android":"1.2.3"}', b'{"ios":"1.2.3","android":"2.03.0"}']:

@@ -32,9 +32,15 @@ def number(value):
     return tuple(map(int, value.split('.')))
 
 
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(pairs) == len(obj))
+    return obj
+
+
 def decode(raw):
     require(len(raw) <= 128)
-    values = json.loads(raw)
+    values = json.loads(raw, object_pairs_hook=unique_object)
     require(isinstance(values, dict) and set(values) == set(PLATFORMS))
     for value in values.values():
         number(value)
@@ -63,7 +69,7 @@ def read(url):
 
 
 def apple_version(raw):
-    info = json.loads(raw)
+    info = json.loads(raw, object_pairs_hook=unique_object)
     require(info['resultCount'] == 1)
     app, = info['results']
     require(app['kind'] == 'software' and app['trackId'] == APPLE_ID
@@ -95,12 +101,12 @@ class PlayPage(HTMLParser):
 
     def handle_data(self, data):
         if self.script == 'application/ld+json':
-            entry = json.loads(data)
+            entry = json.loads(data, object_pairs_hook=unique_object)
             if entry.get('@type') == 'SoftwareApplication':
                 self.metadata.append(entry)
         elif self.script is not None and data.startswith("AF_initDataCallback({key: 'ds:5',"):
             payload = data.split('data:', 1)[1].rsplit(', sideChannel:', 1)[0]
-            self.products.append(json.loads(payload)[1][2])
+            self.products.append(json.loads(payload, object_pairs_hook=unique_object)[1][2])
 
 
 def play_version(raw):
@@ -133,7 +139,9 @@ def refresh(base, cache, pins, fetch):
         print('::warning::Mobile advisory read unavailable. Using validated fallback.')
         live = {}
     for key, url, parse in [('ios', APPLE, apple_version), ('android', PLAY, play_version)]:
-        prior = max(base[key], live.get(key, base[key]), (cache or base)[key], key=number)
+        # The served version may have been intentionally rolled back.
+        # A superseded cache must never undo that decision.
+        prior = (live or cache or base)[key]
         result[key] = prior
         pin = pins.get(key)
         try:
