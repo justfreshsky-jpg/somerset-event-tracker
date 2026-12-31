@@ -129,6 +129,12 @@ def normalize(event, source, checked):
               "venue": str(event.get("venue", ""))[:160], "coords": coords,
               "organizer": source["name"], "url": public_url(event.get("url") or source["url"]),
               "checked": checked, "status": status}
+    if source['id'] == 'community-discovery':
+        from community_sources import program_identity
+        owner = program_identity(result)
+        if not owner or event.get('organizer_id', owner[0]) != owner[0]:
+            return None
+        result['organizer'] = owner[1]
     if event.get("note"):
         result["note"] = str(event["note"])[:300]
     if "validUntil" in event:
@@ -358,6 +364,22 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                         remember_cancellation(cancellations, row, source, now)
             events = [item for row in rows if (item := normalize(row, source, verified))]
             record.update(last_success=verified, status="ok")
+            if source['id'] == 'community-discovery':
+                from community_sources import ProgramBatch
+                if isinstance(rows, ProgramBatch) and (rows.unavailable or rows.disputed):
+                    # Restore only unreadable programs. Changed, cancelled or
+                    # disputed sessions do not inherit an old venue or clock.
+                    for old_row in previous.get(source['id'], {}).get('events', []):
+                        if old_row.get('title') not in rows.unavailable:
+                            continue
+                        try:
+                            kept = normalize(old_row, source, old_row['checked'])
+                            if kept and stamp(kept['checked']) <= now < stamp(kept['expires_at']):
+                                events.append(kept)
+                        except (ValueError, TypeError, KeyError, AttributeError):
+                            continue
+                    record.update(status='partial', message='Community program evidence incomplete.',
+                                  last_success=min((e['checked'] for e in events), default=None))
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
@@ -431,7 +453,8 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                     held = (error.held_urls if source['id'] == 'isna' and isinstance(error, IncompleteDirectory)
                             else ())
                     events = [item for row in old["events"] if not held or row['url'] not in held
-                              if (item := normalize(row, source, old["last_success"]))]
+                              if (item := normalize(row, source, row['checked'] if source['id']=='community-discovery'
+                                                    else old["last_success"]))]
                     record["last_success"] = old["last_success"]
                     if source['id'] == discovery.SOURCE['id']:
                         record['snapshot_at'] = old['snapshot_at']
@@ -530,6 +553,11 @@ def deduplicate_sources(events, sources):
         result.append(event)
         add(event)
     return result
+
+
+def check_publication(catalog):
+    from publication_quality import screen
+    return screen(catalog, CAMPUS_NAMES, campus_label, cancellation_key)
 
 
 def coverage(catalog, previous):
@@ -644,8 +672,6 @@ def publish_catalog():
     catalog['discovery'] = dict(REPORT)
     from mosque_affiliations import apply
     apply(catalog, now)
-    for source in catalog['sources']:
-        source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     catalog['mosques'] = [
         {key: mosque[key] for key in ('id', 'name', 'url', 'city', 'address')}
         for mosque in roster if not mosque.get('directory_link_retired')
@@ -657,6 +683,8 @@ def publish_catalog():
     import venue_points
     venue_points.apply(catalog, now)
     approvals.add_places(catalog['state_directory'], saved, now)
+    withheld = check_publication(catalog)
+    print('Publication checks, withheld by reason:', withheld)
     coverage(catalog, previous)
     # Required calendar reads have priority over optional site audits.
     catalog['mosque_source_coverage'] = review(now, read_page, sources=catalog['sources'])

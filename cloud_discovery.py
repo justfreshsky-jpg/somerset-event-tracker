@@ -861,8 +861,15 @@ def event_objects(body, profile=None, *, page_url=None):
         event = normalize_location(event, profile) if profile else event
         # This calendar emits VirtualLocation even for mc_no-location.
         place = event.get('location')
-        if clocks and isinstance(place, dict) and place.get('@type') == 'VirtualLocation':
-            continue
+        # Keep explicit withdrawals available for the exact cancellation check.
+        if (isinstance(place, dict) and place.get('@type') == 'VirtualLocation'
+                and event.get('eventStatus') != 'https://schema.org/EventCancelled'):
+            mode = str(event.get('eventAttendanceMode','')).rsplit('/',1)[-1]
+            if (clocks or place.get('address') or place.get('geo')
+                    or mode in ('OfflineEventAttendanceMode','MixedEventAttendanceMode')
+                    or re.search(r'\b(?:in[- ]person only|no online (?:option|attendance)|not (?:online|virtual))\b',
+                                 plain(str(event.get('description',''))), re.I)):
+                continue
         accepted.append(event)
     result = accepted
     return [{**e, 'eventStatus': e.get('eventStatus', 'https://schema.org/EventScheduled')} for e in result]

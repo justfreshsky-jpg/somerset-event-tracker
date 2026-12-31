@@ -718,3 +718,25 @@ independent fresh Census match using the existing time and lookup allowance.
 Conflicting, ambiguous or missing coordinates stay out of distance results.
 Directory coverage, successful source reads and published programs remain
 separate counts. Roll back by reverting the source commit through review.
+
+### Publication checks for event cards
+
+The shared program reader matches each reviewed organizer page to its
+individual program, place, format, date and clock. Each public card names
+only its host. On a failed detail read, only that program can reuse its
+eligible prior dates, with their original verification and expiry. Changed
+or conflicting details are withheld. Other programs can still publish.
+
+Before export, the publisher checks fresh and retained occurrences together
+after approval and location resolution. It checks link safety, clock and
+zone consistency, freshness, withdrawals, known campus/address/point
+conflicts and contradictory attendance evidence. It collapses duplicate
+facts and withholds conflicting occurrences. A held conflict marks its
+source partial. Check the aggregate reasons in the build log, the source
+counts and the served state files. These checks neither infer an address
+from a mosque name nor independently verify a source's claims.
+
+Use synthetic tests in tests/test_publication_quality.py for changed
+venues, mixed outages and retained occurrences. To revert, restore the
+previous reviewed publisher through the normal release workflow. Leave
+the previous verification dates and cancellation history in place.
