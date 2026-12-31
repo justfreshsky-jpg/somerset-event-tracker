@@ -99,7 +99,7 @@ def confirmed_cancellation(body, item, *, official_post=False, events=None):
         return False
     if events is None:
         try:
-            events = event_objects(body, reviewed_identity(item))
+            events = event_objects(body, reviewed_identity(item), page_url=item['evidence_url'])
         except (ValueError, TypeError):
             return False
     matches = []
@@ -694,7 +694,100 @@ class FayettevilleClocks(HTMLParser):
             return None
 
 
-def event_objects(body, profile=None):
+def icpc_clock(body, event):
+    """ICPC's MEC JSON-LD can apply the local offset twice. Require the
+    visible occurrence and its own Add to Calendar link to agree instead."""
+    from event_formats import visible_markup
+    try:
+        visible = visible_markup(body)
+        if any(visible.count('mec-single-event-' + field) != 1 for field in ('date', 'time')):
+            return None
+        block = visible.split('mec-single-event-date', 1)[1].split('>', 1)[1][:2500]
+        (day, first, last), = re.findall(
+            r'\bDate (\w+ \d{1,2} \d{4}) Time (\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b',
+            plain(block), re.I)
+        zone = ZoneInfo('America/New_York')
+        start, end = (datetime.strptime(day+' '+shown, '%b %d %Y %I:%M %p').replace(tzinfo=zone)
+                      for shown in (first, last))
+        if end <= start:
+            return None
+        for key, local in [('startDate', start), ('endDate', end)]:
+            if local.utcoffset() != local.replace(fold=1).utcoffset():
+                return None
+            raw = event_date(event[key])
+            # Accept a corrected source or the specific double conversion.
+            if not raw.tzinfo:
+                return None
+            if raw != local and (raw.utcoffset() != local.utcoffset()
+                                 or raw.astimezone(timezone.utc).replace(tzinfo=None) != local.replace(tzinfo=None)):
+                return None
+        # Cancelled pages may remove the calendar button. They still need
+        # an exact occurrence match in confirmed_cancellation and cannot publish.
+        if event.get('eventStatus') != 'https://schema.org/EventCancelled':
+            query, = re.findall(r"""\bhref=["']https://calendar\.google\.com/calendar/render\?([^"']+)["']""", visible)
+            params = parse_qs(html.unescape(query), max_num_fields=24)
+            title, = params['text']
+            stamps = '/'.join(t.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ') for t in (start, end))
+            if (params.get('action') != ['TEMPLATE'] or html.unescape(title) != event['name']
+                    or params['location'] != [event['location']['address']] or params['dates'] != [stamps]):
+                return None
+        return dict(event, startDate=start.isoformat(), endDate=end.isoformat())
+    except (KeyError, TypeError, IndexError, OverflowError, ValueError):
+        return None
+
+
+def icpc_detail(url):
+    return bool(isinstance(url, str) and re.fullmatch(r'https://(?:www\.)?icpcnj\.org/events/[^/?#]+/?(?:[?#].*)?', url))
+
+
+def iscc_detail(row):
+    return (urlsplit(row['source_url']).hostname in ('isccpa.org', 'www.isccpa.org')
+            and row['tz'] == 'America/New_York' and row['state'] == 'PA'
+            and re.fullmatch(r'https://(?:www\.)?isccpa\.org/event/[a-z0-9-]+/?', row['url']))
+
+
+def iscc_time(row, body, *, source_events=None):
+    """ISCC's export and JSON can both mark Pennsylvania wall time UTC.
+    Match the exact occurrence to the visible detail before using either interpretation."""
+    from event_formats import restricted, visible_markup
+    visible = plain(visible_markup(body))
+    if restricted(visible):
+        raise ValueError('Restricted announcement')
+    events = event_objects(body)
+    if len(events) != 1 or clean_url(events[0].get('url') or '') != row['url']:
+        raise ValueError('Conflicting structured event evidence')
+    detail = dict(row, evidence_url=row['url'], venue_quote=row['venue'])
+    if structured_evidence(body, detail, events=events) is None:
+        raise ValueError('Conflicting structured event evidence')
+    pattern = (r'Details Date: ([A-Za-z]+ \d{1,2}(?:, \d{4})?) Time: '
+               r'(\d{1,2}:\d\d [ap]m) [-–] (\d{1,2}:\d\d [ap]m)\b')
+    (day, first, last), = re.findall(pattern, visible, re.I)
+    zone = ZoneInfo(row['tz'])
+    date = d.iso_day(row['start'])
+    if (row['start'] != row['end'] or day not in (f'{date:%B} {date.day}', f'{date:%B} {date.day}, {date.year}')
+            or f'{day} @ {first} - {last}'.casefold() not in visible.casefold()):
+        raise ValueError('Conflicting structured event evidence')
+    start, end = (datetime.strptime(row['start']+' '+t, '%Y-%m-%d %I:%M %p').replace(tzinfo=zone)
+                  for t in (first, last))
+    if end <= start or any(t.utcoffset() != t.replace(fold=1).utcoffset() for t in (start, end)):
+        raise ValueError('Time not supported')
+    raw = tuple(event_date(events[0].get(key)) for key in ('startDate', 'endDate'))
+    if raw != (start, end) and raw != (start.replace(tzinfo=timezone.utc), end.replace(tzinfo=timezone.utc)):
+        raise ValueError('Time not supported')
+    if source_events is not None:
+        # A changed end time in either input could indicate a reschedule.
+        original, = [ev for ev in source_events if folded(str(ev.get('name', ''))) == folded(row['title'])
+                     and clean_url(urljoin(row['evidence_url'], ev.get('url') or '')) == row['url']]
+        if tuple(event_date(original.get(k)) for k in ('startDate', 'endDate')) != raw:
+            raise ValueError('Conflicting structured event evidence')
+    return clock_range(start, end)
+
+
+def clock_range(start, end):
+    return ' – '.join(value.strftime('%I:%M %p').lstrip('0') for value in (start, end))
+
+
+def event_objects(body, profile=None, *, page_url=None):
     from event_formats import events, independent_cards, normalize_location, text_events
     if profile and profile.get('_chapter'):
         from public_programs import program_events
@@ -728,6 +821,21 @@ def event_objects(body, profile=None):
             except (ValueError, TypeError, AttributeError):
                 pass
         link = event.get('url')
+        if host == 'icpcnj.org':
+            try:
+                target = clean_url(urljoin(page_url or 'https://icpcnj.org/', link or ''))
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if icpc_detail(target) or icpc_detail(page_url):
+                if len(result) != 1 or profile.get('tz') != 'America/New_York':
+                    continue
+                event = icpc_clock(body, event)
+                if event is None:
+                    continue
+                # Cancellation requires an explicit occurrence link. Resolve
+                # relative links without inventing one for a missing URL.
+                if isinstance(link, str) and link.strip():
+                    event['url'] = link = target
         if clocks and isinstance(link, str):
             try:
                 link = urljoin('https://' + d.FAYETTEVILLE_HOST + '/', link)
@@ -842,7 +950,7 @@ def event_records(source, identity, url, body, profile):
     if not timezone_name:
         raise ValueError('Structured event timezone missing')
     records = []
-    for event in event_objects(body, profile):
+    for event in event_objects(body, profile, page_url=url):
         try:
             if not isinstance(event.get('name'), str) or not isinstance(event.get('url') or url, str):
                 continue
@@ -859,6 +967,8 @@ def event_records(source, identity, url, body, profile):
             else:
                 start, end = start.astimezone(ZoneInfo(timezone_name)), end.astimezone(ZoneInfo(timezone_name))
                 timing = start.strftime('%I:%M %p').lstrip('0')
+                if icpc_detail(detail) and same_organizer_url(source, detail):
+                    timing = clock_range(start, end)
             place = event.get('location', {})
             if not isinstance(place, dict): continue
             address = place.get('address', {}); online = place.get('@type') == 'VirtualLocation'
@@ -912,7 +1022,7 @@ def normalize_candidate(item):
 def structured_evidence(body, item, cancelled=False, *, events=None):
     """Read the matching Event object, never unrelated JSON or another card."""
     if events is None:
-        events = event_objects(body, reviewed_identity(item))
+        events = event_objects(body, reviewed_identity(item), page_url=item['evidence_url'])
     matches, conflict, ambiguous_status = [], False, False
     for event in events:
         try:
@@ -993,7 +1103,10 @@ def structured_evidence(body, item, cancelled=False, *, events=None):
             raise ValueError('Venue, town or state not supported')
     if item['time'] != UNKNOWN_TIME:
         clock = re.sub(r'\s+', '', item['time'].casefold()).replace(':00', '')
-        if not dates[0].tzinfo or clock != dates[0].strftime('%I:%M%p').lstrip('0').lower().replace(':00', ''):
+        if icpc_detail(item['url']) and same_organizer_url(item['source_url'], item['url']):
+            if not all(t.tzinfo for t in dates) or item['time'] != clock_range(*dates):
+                raise ValueError('Time range not supported')
+        elif not dates[0].tzinfo or clock != dates[0].strftime('%I:%M%p').lstrip('0').lower().replace(':00', ''):
             raise ValueError('Time not supported')
     return plain(str(event['name'])) + ' ' + description
 
@@ -1005,7 +1118,7 @@ def official_coordinates(body, item, profile, *, events=None):
         return None
     matches = []
     if events is None:
-        events = event_objects(body, profile)
+        events = event_objects(body, profile, page_url=item['evidence_url'])
     for event in events:
         if folded(str(event.get('name', ''))) != folded(item['title']):
             continue
@@ -1286,7 +1399,7 @@ def verify(item, now, fetch=read_page):
             raise ValueError('Official website does not link to announcement')
     if not official_post:
         body = readable_document(fetch(post_url), post_url)
-    events = event_objects(body, profile)
+    events = event_objects(body, profile, page_url=item['evidence_url'])
     if confirmed_cancellation(body, item, official_post=official_post, events=events):
         raise VerifiedCancellation('Official event explicitly cancelled')
     scoped = structured_evidence(body, item, events=events)
@@ -1324,7 +1437,7 @@ def verify(item, now, fetch=read_page):
     if re.search(r'\b(cancelled|canceled|postponed|rescheduled)\b', evidence, re.I):
         raise ValueError('Possible cancellation or reschedule needs review')
     if scoped is None:
-        if item['url'] != item['evidence_url']:
+        if item['url'] != item['evidence_url'] or icpc_detail(post_url):
             raise ValueError('Event link requires matching structured evidence')
         verify_text(item, evidence)
     if item['kind'] == 'online':
@@ -1340,7 +1453,13 @@ def verify(item, now, fetch=read_page):
                  status='scheduled', verified_at=now.isoformat())
     source = dict(id=event['registry_id'], name=event['organizer'], url=event['source_url'],
                   identity_url=event['identity_url'], reviewed_at=now.isoformat())
-    return d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+    rows = d.validate_manifest(dict(version=1, sources=[source], candidates=[], events=[event]), now)
+    # Only eligible, in-window occurrences reach this exact same-host check.
+    if rows and not prayer and iscc_detail(item):
+        detail = body if item['url'] == post_url else (
+            detail_page(item['url']) if fetch is read_page else fetch(item['url']))
+        rows[0]['time'] = iscc_time(item, detail, source_events=events)
+    return rows
 
 
 def verify_text(item, evidence):
