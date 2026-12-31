@@ -694,3 +694,27 @@ Each normal Pages publication refreshes `site/mobile-releases.json` from the pub
 Use full US production distribution for automatic announcements. The public Play listing does not disclose rollout percentage. **Before** any staged, restricted or exceptional rollout, set the affected repository variable (`ANDROID_NOTICE_PIN` or `IOS_NOTICE_PIN`) to the last generally available version. Keep it pinned until full US availability is verified. Use a known earlier version for withdrawal, or `hold` to freeze. Clear the variable to resume automatic advancement. A pin cannot announce a newer version. Never use a review, test or beta build as rollout evidence.
 
 Each store must match this product and its free US offer. Unavailable or changed responses retain the previous verified version from the live file or restored cache, with the reviewed file as the initial fallback. A readback after deploy compares the exact bytes. Check the Actions warnings if either listing or readback fails. The next publication checks again. The optional notice is independent of the calendar receipt and uses no separate timer.
+
+### Nationwide program and venue checks
+
+The collector keeps the primary source pass ahead of all optional expansion.
+An organizer can advertise a single event sitemap through a same-host sitemap
+index. Only a declared event partition at the site root qualifies. Follow at
+most one child, with its own access checks, no recursion or redirects.
+A successful news feed without event links can coexist with this index.
+A refusal or a broken feed stops optional expansion along that path.
+Direct public program slugs can use the existing optional slots. Each site
+rotates up to four at a time. After three slots per source, at most 384 extra leads fit across the batch.
+
+A public URL alone grants nothing. Both extraction and verification resolve
+a shared venue only within its own JSON-LD graph, using a unique Place ID,
+a local fragment or the exact evidence URL plus that fragment. Never fetch
+a reference. The original organizer, cancellation and expiry checks apply.
+
+Exact single-event ticket metadata and a small set of independently checked
+public addresses can resolve missing venue points. Off-site points require
+the matching organizer and street, source and identity links, and an
+independent fresh Census match using the existing time and lookup allowance.
+Conflicting, ambiguous or missing coordinates stay out of distance results.
+Directory coverage, successful source reads and published programs remain
+separate counts. Roll back by reverting the source commit through review.

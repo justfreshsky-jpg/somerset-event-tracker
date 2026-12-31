@@ -108,37 +108,58 @@ EVENT_TYPES = {'Event', 'SocialEvent', 'EducationEvent', 'BusinessEvent', 'Child
 JSON_LD = re.compile(r"""<script\b[^>]*\stype\s*=\s*(?:"application/ld\+json(?:;[^"]*)?"|'application/ld\+json(?:;[^']*)?'|application/ld\+json(?=[\s>]))[^>]*>(.*?)</script\s*>""", re.S | re.I)
 
 
-def events(body):
+def events(body, *, page_url=None):
     if 'BEGIN:VCALENDAR' in body[:1000]: return calendar_events(body)
     found = []
-    def visit(value):
+
+    def local_id(value):
+        if not isinstance(value, str):
+            return None
+        if page_url and value.startswith(page_url + '#'):
+            value = value[len(page_url):]
+        return value if re.fullmatch(r'#[A-Za-z0-9_.:-]{1,128}', value) else None
+
+    def graph_places(graph):
+        # Count every definition in this scope, even within an unsupported
+        # wrapper. Bare ID references never count and subgraphs stand alone.
+        places = {}
+        todo = [graph]
+        while todo:
+            node = todo.pop()
+            if isinstance(node, list):
+                todo.extend(node)
+            elif isinstance(node, dict):
+                key = local_id(node.get('@id'))
+                if key and len(node) > 1:
+                    places[key] = node if key not in places else None
+                todo.extend(v for k, v in node.items() if k != '@graph')
+        return places
+
+    def visit(value, places):
         if isinstance(value, list):
-            for item in value: visit(item)
+            for item in value:
+                visit(item, places)
         elif isinstance(value, dict):
-            types = value.get('@type', []); types = [types] if isinstance(types, str) else types
+            types = value.get('@type', [])
+            types = [types] if isinstance(types, str) else types
             if isinstance(types, list) and any(isinstance(t, str) and re.sub(r'^https?://schema\.org/', '', t) in EVENT_TYPES for t in types):
+                loc = value.get('location')
+                if isinstance(loc, dict) and set(loc) == {'@id'}:
+                    place = places.get(local_id(loc['@id']))
+                    if place and place.get('@type') == 'Place':
+                        value = dict(value, location={k: place[k] for k in ('name','address','geo','@type') if k in place})
                 found.append(value)
-            for key in ('@graph','itemListElement','item','subEvent','mainEntity','event','events'):
-                visit(value.get(key))
+            # Resolve only unique definitions from this graph. Each nested
+            # graph starts empty, even if its parent uses the same fragment.
+            if '@graph' in value:
+                graph = value['@graph']
+                visit(graph, graph_places(graph))
+            for key in ('itemListElement','item','subEvent','mainEntity','event','events'):
+                if key in value:
+                    visit(value[key], places)
     for script in JSON_LD.findall(body):
         try:
-            root = json.loads(script)
-            # A Place is often defined once in the same JSON-LD graph. Never
-            # dereference a remote ID or pick between duplicate definitions.
-            graph = root.get('@graph') if isinstance(root, dict) else None
-            if isinstance(graph, list):
-                places = {}
-                for node in graph:
-                    key = node.get('@id') if isinstance(node, dict) else None
-                    if isinstance(key, str) and key.startswith('#') and len(key) > 1:
-                        places[key] = node if key not in places else None
-                for node in graph:
-                    loc = node.get('location') if isinstance(node, dict) else None
-                    if isinstance(loc, dict) and set(loc) == {'@id'} and isinstance(loc['@id'], str):
-                        place = places.get(loc['@id'])
-                        if place and place.get('@type') == 'Place':
-                            node['location'] = {k: place[k] for k in ('name','address','geo','@type') if k in place}
-            visit(root)
+            visit(json.loads(script), {})
         except (ValueError, TypeError): continue
     parser = Microdata(); parser.feed(body); found.extend(parser.events)
     # Equivalent representations must not count as conflicting separate events.

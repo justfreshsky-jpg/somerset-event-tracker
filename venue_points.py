@@ -112,6 +112,25 @@ def matches(row, venue):
     return bool(a and a == b or name_key(row['name']) == name_key(venue['name']))
 
 
+# Reviewed public address points (2026-12-31), rounded by UmmahNear to six
+# decimals. These are only venue facts for existing approvals, never registry
+# entries. A matching live Census street near the point is still required.
+REVIEWED_VENUES = {
+    # City of Cupertino, Address Points Primary, OBJECTID 5435
+    # https://gis.cupertino.org/cupgis/rest/services/Public/Address_Points_Primary/FeatureServer/0
+    ('directory-6625a49afb14e9c33227', 'https://wvmuslim.org/',
+     'CA', 'Cupertino', '20125 Bollinger Rd.'): (37.310932, -122.025662),
+    # Pasadena GIS, Los Angeles County CAMS, OBJECTID 278675
+    # https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/eGIS_Addressing_ADDRESS_POINTSv2/FeatureServer/0
+    ('directory-a441a7be2afb302d0eba', 'https://islamiccenter.com/',
+     'CA', 'Pasadena', '500 E. Colorado Blvd'): (34.145372, -118.140094),
+    # NJ Office of GIS, PointAddress, North Brunswick NJ 08902
+    # https://geo.nj.gov/arcgis/rest/services/Tasks/NJ_Geocode/GeocodeServer
+    ('almaghrib-new-jersey', 'https://www.almaghrib.org/events/new-jersey',
+     'NJ', 'North Brunswick Township', '445 Georges Road'): (40.473756, -74.449418),
+}
+
+
 def enrich(events, roster, rows, lookup=census):
     sites = {v['id']: v for v in roster}
     deadline = time.monotonic() + 18
@@ -119,10 +138,24 @@ def enrich(events, roster, rows, lookup=census):
     index = {}
     for row in rows:
         key = (row['state'], town(row['city']), route(row['address']))
-        if key[2] and row.get('coords'):
-            index.setdefault(key, []).append(row)
-    lookups = 0
+        if key[2]:
+            matches_here = index.setdefault(key, [])
+            if row.get('coords'):
+                matches_here.append(row)
+    deferred = []
     recovered = set()
+
+    def corroborate(key, address, city, state, point):
+        if key not in cache and len(cache) < 12 and time.monotonic() < deadline:
+            try:
+                cache[key] = lookup(address.split(',')[0], city, state)
+            except (OSError, ValueError, TypeError, KeyError):
+                cache[key] = None
+        check = cache.get(key)
+        if check and sum((a-b)**2 for a,b in zip(point, check)) < .001**2:
+            return coordinates(*point)
+        return None
+
     for event in events:
         if event.get('coords') is not None or event['kind'] == 'online':
             continue
@@ -140,6 +173,13 @@ def enrich(events, roster, rows, lookup=census):
             continue
         key = (event['state'], town(event['city']), route(address))
         rows_here = index.get(key, [])
+        if key not in index and event['source_id'] == 'daily-discovery' and event['kind'] == 'local':
+            origin = event.get('source_url')
+            point = REVIEWED_VENUES.get((event.get('organizer_id'), origin, event['state'],
+                                        event['city'], event['venue']))
+            if (point and event.get('identity_url') == origin
+                    and (event.get('url') or '').startswith('https://' + urlsplit(origin).netloc + '/')):
+                deferred.append((event, key, point))
         if len(rows_here) != 1:
             continue
         row = rows_here[0]
@@ -152,17 +192,15 @@ def enrich(events, roster, rows, lookup=census):
             # independent US Census street match within about a city block.
             if street(address) != street(row['address']):
                 continue
-            if key not in cache and lookups < 12 and time.monotonic() < deadline:
-                lookups += 1
-                try:
-                    cache[key] = lookup(row['address'].split(',')[0], row['city'], row['state'])
-                except (OSError, ValueError, TypeError, KeyError):
-                    cache[key] = None
-            check = cache.get(key)
-            point = coordinates(*row['coords']) if check and sum(
-                (a-b)**2 for a,b in zip(row['coords'],check)) < .001**2 else None
+            point = corroborate(key, row['address'], row['city'], row['state'], row['coords'])
         if point:
             event['coords'] = point
+            recovered.add(key)
+    # Existing directory matches get first use of the shared time and request budget.
+    for event, key, point in deferred:
+        checked = corroborate(key, event['venue'].rstrip('.'), event['city'], event['state'], point)
+        if checked:
+            event['coords'] = checked
             recovered.add(key)
     return len(recovered)
 

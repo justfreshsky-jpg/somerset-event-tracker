@@ -41,12 +41,37 @@ def structured_events(body):
     return result
 
 
+def icmc_point(body, item, url):
+    """Eventbrite puts this single event's coordinates in the page head, outside JSON-LD."""
+    from source_policy import TICKET
+    place = item['location']
+    address = place['address']
+    if (not TICKET.fullmatch(url) or item.get('url') != url or place.get('geo') is not None
+            or address['addressLocality'] != 'Rockaway'
+            or address['streetAddress'] != '1 Mannino Drive, Rockaway, NJ 07866'
+            or address.get('postalCode', '07866') != '07866'):
+        return None
+    head, end, _ = body.partition('</head>')
+    if not end or head.count('event:location:latitude') != 1 or head.count('event:location:longitude') != 1:
+        return None
+    values = dict(re.findall(r'<meta property="event:location:(latitude|longitude)" content="(-?\d{1,3}\.\d{1,10})"', head))
+    if len(values) != 2:
+        return None
+    lat, lon = float(values['latitude']), float(values['longitude'])
+    # The on-site listing must agree with both https://icmcnj.com/contactus/
+    # and the NJ Office of GIS PointAddress for 1 Mannino Drive (2026-12-31).
+    if (lat - 40.893714)**2 + (lon + 74.519960)**2 < .0001**2:
+        return [lat, lon]
+    return None
+
+
 def parse_listing(body, source_id, url, now):
     from public_sources import event, plain, cancelled
     rows = []
     zone = ZoneInfo('America/New_York')
     today = now.astimezone(zone).date().isoformat()
-    for item in structured_events(body):
+    items = structured_events(body)
+    for item in items:
         if item.get('eventStatus', '').rsplit('/', 1)[-1] != 'EventScheduled' or cancelled(item['name']):
             continue
         first = datetime.fromisoformat(item['startDate'].replace('Z', '+00:00'))
@@ -75,6 +100,8 @@ def parse_listing(body, source_id, url, now):
         # them regional routed them to the non-mosque publication gate.
         if source_id == 'icmc-listings':
             kind = 'local'
+            if len(items) == 1:
+                coords = icmc_point(body, item, url)
         if source_id == 'mcnj-community':
             if 'Sundays after Maghrib at MCNJ' not in item.get('description', '') or '15 S 2nd St' not in venue:
                 raise ValueError('MCNJ program changed')
