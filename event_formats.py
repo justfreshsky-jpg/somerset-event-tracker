@@ -119,6 +119,22 @@ def events(body, *, page_url=None):
             value = value[len(page_url):]
         return value if re.fullmatch(r'#[A-Za-z0-9_.:-]{1,128}', value) else None
 
+    def graph_places(graph):
+        # Count every definition in this scope, even within an unsupported
+        # wrapper. Bare ID references never count and subgraphs stand alone.
+        places = {}
+        todo = [graph]
+        while todo:
+            node = todo.pop()
+            if isinstance(node, list):
+                todo.extend(node)
+            elif isinstance(node, dict):
+                key = local_id(node.get('@id'))
+                if key and len(node) > 1:
+                    places[key] = node if key not in places else None
+                todo.extend(v for k, v in node.items() if k != '@graph')
+        return places
+
     def visit(value, places):
         if isinstance(value, list):
             for item in value:
@@ -137,13 +153,7 @@ def events(body, *, page_url=None):
             # graph starts empty, even if its parent uses the same fragment.
             if '@graph' in value:
                 graph = value['@graph']
-                direct = {}
-                if isinstance(graph, list):
-                    for node in graph:
-                        key = local_id(node.get('@id')) if isinstance(node, dict) else None
-                        if key:
-                            direct[key] = node if key not in direct else None
-                visit(graph, direct)
+                visit(graph, graph_places(graph))
             for key in ('itemListElement','item','subEvent','mainEntity','event','events'):
                 if key in value:
                     visit(value[key], places)

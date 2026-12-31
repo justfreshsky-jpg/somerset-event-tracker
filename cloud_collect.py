@@ -250,7 +250,12 @@ def detail_link(url):
                           urlsplit(url).path, re.I))
 
 
-def event_links(body, source, *, feeds=None, optional=None):
+def action_path(path):
+    return re.search(r'(?<![a-z])(?:cancel|delete|unsubscribe|logout|login|account|admin|'
+                     r'private|members|sign[-_]?(?:in|out)|checkout|payment)(?![a-z])', path, re.I)
+
+
+def event_links(body, source, *, feeds=None, optional=None, programs=None):
     parser = Links()
     parser.feed(body)
     result = {}
@@ -265,7 +270,7 @@ def event_links(body, source, *, feeds=None, optional=None):
             parts = urlsplit(url)
             if not same_organizer_url(source, url) or re.search(r'\.(?:jpe?g|gif|zip|webp|svg|mp4)$', parts.path, re.I):
                 continue
-            if re.search(r'/(?:login|logout|wp-admin|delete|unsubscribe|account|sign-in|sign-out)(?:/|$)', parts.path, re.I):
+            if action_path(parts.path):
                 continue
             if parts.path.lower().endswith('.png'):
                 if (optional is not None and len(optional)<40 and not parts.query
@@ -304,19 +309,16 @@ def event_links(body, source, *, feeds=None, optional=None):
             elif re.search(r'event|calendar|program|announcement|conference|convention|'
                            r'/(?:workshops?|lectures?|classes|halaqas?)(?:[?]|/)', parts.path + '?' + parts.query, re.I):
                 result[url] = 3
-            elif (optional is not None and path in parser.anchors and len(optional) < 40
-                  and public_post(url) and program_post(url) and '?' not in path
-                  and not re.search(r'(?<![a-z])(?:cancel|delete|unsubscribe|logout|login|account|admin|'
-                                    r'private|members|sign[-_]?(?:in|out)|checkout|payment)(?![a-z])', parts.path, re.I)
-                  and re.fullmatch(r'/[a-z0-9]+(?:[-_][a-z0-9]+){1,14}/?', parts.path, re.I | re.ASCII)):
-                # A directly linked program slug is an optional lead only.
-                optional.add(url)
             elif path in parser.labels and not parts.query and re.fullmatch(r'/[a-zA-Z0-9_/-]{1,150}',parts.path):
                 if optional is not None:
                     if len(optional) < 40:
                         optional.add(url)
                 else:
                     result.setdefault(url, 4)
+            elif (programs is not None and path in parser.anchors and len(programs) < 40
+                  and public_post(url) and program_post(url) and '?' not in path
+                  and re.fullmatch(r'/[a-z0-9]+(?:[-_][a-z0-9]+){1,14}/?', parts.path, re.I | re.ASCII)):
+                programs.add(url)
         except ValueError:
             continue
     # Rank before truncation so a long menu cannot hide its own index.
@@ -348,6 +350,8 @@ def calendar_sitemap_links(body, source, *, details=False):
 def public_post(url, *, feed=False):
     """Keep action paths, private endpoints and documents out of feed expansion."""
     parts = urlsplit(url)
+    if action_path(parts.path):
+        return False
     if parts.query and not (feed and parts.query in {'feed=rss2','feed=rss','feed=atom'}):
         return False
     return (re.fullmatch(r'/[\w./-]{0,360}', parts.path, re.ASCII)
@@ -713,7 +717,8 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None, ident
         raise ValueError('Unreadable source')
     feeds = set()
     optional_links = set()
-    links = [u for u in event_links(body, actual, feeds=feeds, optional=optional_links) if same_organizer_url(actual, u)]
+    programs = set()
+    links = [u for u in event_links(body, actual, feeds=feeds, optional=optional_links, programs=programs) if same_organizer_url(actual, u)]
     # The verifier can confirm a flyer against the reviewed seed, not an
     # arbitrary second parent. Keep only directly advertised documents.
     direct = optional_links.copy()
@@ -769,7 +774,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None, ident
                             (detail_link(u) or calendar_feed(u) or calendar_index(u))]
                 if actual == 'https://iagd.net/' and final == actual + 'our-events':
                     failed.add(d.canonical_url(actual + 'events'))
-                candidates = [final] + event_links(page, final, optional=optional_links) + siblings + candidates
+                candidates = [final] + event_links(page, final, optional=optional_links, programs=programs) + siblings + candidates
                 break
             except PageTooLarge as error:
                 # Only a readable seed can nominate a fallback. Reserve one
@@ -837,7 +842,7 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None, ident
     urls.sort(key=lambda u: (0 if d.canonical_url(u) == d.canonical_url(actual) else
                              1 if u == final else 5 if u in optional_links else 2 if calendar_feed(u) else 3 if detail_link(u) else 4))
     rows = [{'source_url': actual, 'url': u} for u in urls if same_organizer_url(actual, u)]
-    if defer is not None and (can_expand or links or optional_links):
+    if defer is not None and (can_expand or links or optional_links or programs):
         def additional():
             # One callback per seed. Combine news and deeper pages before
             # rotation so neither can displace the other permanently.
@@ -854,6 +859,9 @@ def scan(seed, deadline, defer=None, *, late=False, alternate_export=None, ident
                     primary.append(item)
                 elif program_post(link) or detail_link(link):
                     extra.append(item)
+            # Protect previous index/feed slots. New program slugs join
+            # the optional rotation only after the ordinary lead pass.
+            extra.extend({'source_url': actual, 'url': u} for u in sorted(programs - seen - failed))
             return primary + rotate_details(extra)
         defer(additional)
     return rows[:3]

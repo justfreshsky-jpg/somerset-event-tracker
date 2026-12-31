@@ -30,7 +30,8 @@ class SharedVenue(unittest.TestCase):
 
     def test_graph_references_do_not_cross_containers_or_choose_between_places(self):
         main = {'mainEntity':meetings()}
-        for graph in ([HALL, HALL, main], [HALL,{'@graph':[main]}],
+        for graph in ([HALL, HALL, main],
+                      [HALL,{'mainEntity':dict(HALL,address={'streetAddress':'999 Outside Ave'})},main], [HALL,{'@graph':[main]}],
                       [HALL,{'event':meetings(HOME+'wrong#hall')}],
                       [HALL,dict(HALL, **{'@id':PAGE+'#hall'}), main],
                       [dict(HALL,address={'streetAddress':'112 Main St'}),main],
@@ -60,6 +61,22 @@ class LinkedPrograms(unittest.TestCase):
         self.assertCountEqual(rows,[HOME,HOME+'event/youth-program',HOME+'event/iftar'])
         self.assertEqual(calls.count(child),1)
         self.assertNotIn(HOME+'event/iftar',calls)
+
+    def test_sitemap_and_feed_ignore_private_and_action_links(self):
+        child=HOME+'event-sitemap.xml'
+        paths=['event/'+v for v in ('cancel','payment','checkout','private-iftar','iftar-unsubscribe')]
+        doc='<urlset>'+''.join('<url><loc>'+HOME+s+'</loc></url>' for s in paths)+'</urlset>'
+        self.assertEqual(run(self.pages(child,doc))[0],[HOME])
+        from test_overnight_programs import NEWS, FEED, rss
+        self.assertEqual(run({HOME:HEADER+NEWS,FEED:rss(*paths)})[0],[HOME])
+
+    def test_program_slugs_never_take_feed_slots(self):
+        from test_overnight_programs import NEWS, FEED, rss
+        html = HEADER+NEWS+'<a href="/summer-iftar">Learn more</a><a href="/fall-retreat">Learn more</a>'
+        pages = {HOME:html, FEED:rss('/event/program','/event/older')}
+        primary=[HOME,HOME+'event/program',HOME+'event/older']
+        self.assertEqual(run(pages,include_extra=False)[0],primary)
+        self.assertEqual(run(pages)[0][:3],primary)
 
     def test_empty_public_news_feed_and_event_map_can_coexist(self):
         from test_overnight_programs import NEWS, FEED, rss
