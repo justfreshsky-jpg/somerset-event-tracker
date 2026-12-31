@@ -134,9 +134,14 @@ def evidence(event, now=None):
     source_id = event.get('source_id')
     host = (urlsplit(event.get('source_url', '')).hostname or '').removeprefix('www.')
     if source_id == 'community-discovery':
-        venue = event.get('venue', '')
-        source_id = ('mcnj-community' if '15 South 2nd Street' in venue else
-                     'mcmc' if '1000 Hoes Lane' in venue else None)
+        # This approval lookup also serves venue-only callers. Full occurrence
+        # validation happens both on normalization and before publication.
+        from community_sources import PROGRAMS, HOSTS
+        owners = {HOSTS[r['organizer']][0] for r in PROGRAMS.values()
+                  if r['venue'] == event.get('venue') and bool(r.get('online')) == (event.get('kind') == 'online')}
+        if len(owners) != 1:
+            return None
+        return next((p['id'] for p in REGISTRY['mosques'] if p['id'] in owners and approved(p, now)), None)
     for mosque in REGISTRY['mosques']:
         if not approved(mosque, now):
             continue

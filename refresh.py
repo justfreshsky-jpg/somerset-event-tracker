@@ -129,6 +129,12 @@ def normalize(event, source, checked):
               "venue": str(event.get("venue", ""))[:160], "coords": coords,
               "organizer": source["name"], "url": public_url(event.get("url") or source["url"]),
               "checked": checked, "status": status}
+    if source['id'] == 'community-discovery':
+        from community_sources import program_identity
+        owner = program_identity(result)
+        if not owner or event.get('organizer_id', owner[0]) != owner[0]:
+            return None
+        result['organizer'] = owner[1]
     if event.get("note"):
         result["note"] = str(event["note"])[:300]
     if "validUntil" in event:
@@ -180,10 +186,14 @@ def snapshots(catalog):
         return {}
     if catalog.get("version") == 2:
         return {s["id"]: {"last_success": s.get("last_success"),
-                          "snapshot_at": s.get("snapshot_at"),
+                          # A newer partial or empty community snapshot may
+                          # withdraw a program without advancing last_success.
+                          "snapshot_at": ((catalog.get('generated_at') or s.get('last_success'))
+                                          if s['id']=='community-discovery' else s.get('snapshot_at')),
                           "events": [e for e in catalog.get("events", []) if e.get("source_id") == s["id"]]}
                 for s in catalog.get("sources", []) if s.get("id") and
-                (s.get("last_success") or (s['id'] == discovery.SOURCE['id'] and s.get('snapshot_at')))}
+                (s.get("last_success") or (s['id'] == discovery.SOURCE['id'] and s.get('snapshot_at'))
+                 or (s['id']=='community-discovery' and catalog.get('generated_at')))}
     if catalog.get("checked") and isinstance(catalog.get("events"), list):
         return {"nbic": {"last_success": catalog["checked"], "events": [
             dict(e, start=e["date"], end=e["date"], state="NJ", tz="America/New_York", kind="local")
@@ -319,11 +329,14 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
             continue
         for key, snapshot in candidates.items():
             try:
-                revision = 'snapshot_at' if key == discovery.SOURCE['id'] else 'last_success'
+                revision = 'snapshot_at' if key in (discovery.SOURCE['id'], 'community-discovery') else 'last_success'
                 if stamp(snapshot[revision]) > now:
                     continue
                 if key not in previous or stamp(snapshot[revision]) > stamp(previous[key][revision]):
                     previous[key] = snapshot
+                elif key == 'community-discovery' and stamp(snapshot[revision]) == stamp(previous[key][revision]):
+                    present = {e['id'] for e in snapshot['events']}
+                    previous[key]['events'] = [e for e in previous[key]['events'] if e['id'] in present]
                 elif key == 'isna' and stamp(snapshot[revision]) == stamp(previous[key][revision]):
                     # An incomplete directory can remove withdrawn URLs without
                     # advancing verification. Never resurrect them from a tie.
@@ -358,6 +371,26 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                         remember_cancellation(cancellations, row, source, now)
             events = [item for row in rows if (item := normalize(row, source, verified))]
             record.update(last_success=verified, status="ok")
+            if source['id'] == 'community-discovery':
+                from community_sources import ProgramBatch
+                if isinstance(rows, ProgramBatch) and (rows.unavailable or rows.disputed):
+                    # Restore only unreadable programs. Changed, cancelled or
+                    # disputed sessions do not inherit an old venue or clock.
+                    for old_row in previous.get(source['id'], {}).get('events', []):
+                        if old_row.get('title') not in rows.unavailable:
+                            continue
+                        try:
+                            kept = normalize(old_row, source, old_row['checked'])
+                            if kept and stamp(kept['checked']) <= now < stamp(kept['expires_at']):
+                                events.append(kept)
+                        except (ValueError, TypeError, KeyError, AttributeError):
+                            continue
+                    # A dated, empty partial replaces withdrawn rows without
+                    # reporting the failed read as a new verification.
+                    prior = previous.get(source['id'], {}).get('last_success')
+                    oldest = min((e['checked'] for e in events), key=stamp, default=prior)
+                    record.update(status='partial', message='Community program evidence incomplete.',
+                                  last_success=oldest)
             if source['id'] == discovery.SOURCE['id']:
                 record['snapshot_at'] = checked
                 from cloud_discovery import UNAVAILABLE_URLS, CANCELLED_EVENTS, REPORT, SKIPPED_MOSQUE_SOURCES
@@ -431,7 +464,8 @@ def build_catalog(sources, fetcher, catalogs, now, *, earlier=None, initial=None
                     held = (error.held_urls if source['id'] == 'isna' and isinstance(error, IncompleteDirectory)
                             else ())
                     events = [item for row in old["events"] if not held or row['url'] not in held
-                              if (item := normalize(row, source, old["last_success"]))]
+                              if (item := normalize(row, source, row['checked'] if source['id']=='community-discovery'
+                                                    else old["last_success"]))]
                     record["last_success"] = old["last_success"]
                     if source['id'] == discovery.SOURCE['id']:
                         record['snapshot_at'] = old['snapshot_at']
@@ -530,6 +564,11 @@ def deduplicate_sources(events, sources):
         result.append(event)
         add(event)
     return result
+
+
+def check_publication(catalog):
+    from publication_quality import screen
+    return screen(catalog, CAMPUS_NAMES, campus_label, cancellation_key)
 
 
 def coverage(catalog, previous):
@@ -644,8 +683,6 @@ def publish_catalog():
     catalog['discovery'] = dict(REPORT)
     from mosque_affiliations import apply
     apply(catalog, now)
-    for source in catalog['sources']:
-        source['event_count'] = sum(e['source_id'] == source['id'] for e in catalog['events'])
     catalog['mosques'] = [
         {key: mosque[key] for key in ('id', 'name', 'url', 'city', 'address')}
         for mosque in roster if not mosque.get('directory_link_retired')
@@ -657,6 +694,8 @@ def publish_catalog():
     import venue_points
     venue_points.apply(catalog, now)
     approvals.add_places(catalog['state_directory'], saved, now)
+    withheld = check_publication(catalog)
+    print('Publication checks, withheld by reason:', withheld)
     coverage(catalog, previous)
     # Required calendar reads have priority over optional site audits.
     catalog['mosque_source_coverage'] = review(now, read_page, sources=catalog['sources'])
