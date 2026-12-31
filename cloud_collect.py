@@ -304,6 +304,13 @@ def event_links(body, source, *, feeds=None, optional=None):
             elif re.search(r'event|calendar|program|announcement|conference|convention|'
                            r'/(?:workshops?|lectures?|classes|halaqas?)(?:[?]|/)', parts.path + '?' + parts.query, re.I):
                 result[url] = 3
+            elif (optional is not None and path in parser.anchors and len(optional) < 40
+                  and public_post(url) and program_post(url) and '?' not in path
+                  and not re.search(r'(?<![a-z])(?:cancel|delete|unsubscribe|logout|login|account|admin|'
+                                    r'private|members|sign[-_]?(?:in|out)|checkout|payment)(?![a-z])', parts.path, re.I)
+                  and re.fullmatch(r'/[a-z0-9]+(?:[-_][a-z0-9]+){1,14}/?', parts.path, re.I | re.ASCII)):
+                # A directly linked program slug is an optional lead only.
+                optional.add(url)
             elif path in parser.labels and not parts.query and re.fullmatch(r'/[a-zA-Z0-9_/-]{1,150}',parts.path):
                 if optional is not None:
                     if len(optional) < 40:
@@ -356,9 +363,36 @@ def program_post(url):
                           urlsplit(url).path, re.I))
 
 
+def _event_partition(body, source):
+    """Only a declared, same-host event sitemap. No guessing or recursion."""
+    import xml.etree.ElementTree as ET
+    if re.search(r'<!DOCTYPE|<!ENTITY', body, re.I):
+        return None
+    root = ET.fromstring(body)
+    if root.tag.rsplit('}', 1)[-1] != 'sitemapindex':
+        return None
+    event_map = (r'/(?:wp-sitemap-posts-(?:tribe_events|events?)-[1-9][0-9]{0,3}'
+                 r'|(?:tribe_events|events?)-sitemap[0-9]{0,4})\.xml')
+    children = {}
+    for node in root:
+        if node.tag.rsplit('}', 1)[-1] != 'sitemap':
+            continue
+        locations = [child.text for child in node if child.tag.rsplit('}', 1)[-1] == 'loc']
+        if len(locations) != 1 or not locations[0]:
+            continue
+        link = locations[0].strip()
+        parts = urlsplit(link)
+        if (re.fullmatch(event_map, parts.path) and parts.hostname == urlsplit(source).hostname
+                and d.canonical_url(link) == link and not parts.query and same_organizer_url(source, link)):
+            children[link] = None
+    if children:
+        return list(children)[datetime.now(EASTERN).date().toordinal() % len(children)]
+
+
 def announcement_urls(parser, source, get, sitemaps):
     """An advertised feed supplies URLs only. Keep a healthy homepage on failure."""
     import xml.etree.ElementTree as ET
+    articles = []
     for href in parser.feeds[:3]:
         try:
             url = d.canonical_url(urljoin(source, href))
@@ -389,17 +423,26 @@ def announcement_urls(parser, source, get, sitemaps):
                     if (urlsplit(page).hostname == urlsplit(source).hostname and public_post(page)
                             and page not in (source, url, actual) and same_organizer_url(source, page)):
                         links.append(page)
-            return sorted(dict.fromkeys(links), key=lambda page: not program_post(page))[:40]
+            articles = sorted(dict.fromkeys(links), key=lambda page: not program_post(page))[:40]
+            if not sitemaps or any(program_post(u) or calendar_index(u) or detail_link(u) for u in articles):
+                return articles
+            # A valid general-news feed can coexist with an event sitemap.
+            # Only a successful read may reach this fallback.
+            break
         except (ValueError, OSError, ET.ParseError, http.client.HTTPException):
             return []
     if sitemaps:
         try:
             body, _ = get(sitemaps[0])
-            return [url for url in calendar_sitemap_links(body,source, details=True)
-                    if url != source and same_organizer_url(source,url)][:40]
-        except (ValueError, OSError, http.client.HTTPException):
-            return []
-    return []
+            child = _event_partition(body, source)
+            if child and child != sitemaps[0]:
+                body, _ = get(child, allow_redirects=False)
+            candidates = [url for url in calendar_sitemap_links(body, source, details=True)
+                          if url != source and same_organizer_url(source, url)]
+            return list(dict.fromkeys(candidates + articles))[:40]
+        except (ValueError, OSError, ET.ParseError, http.client.HTTPException):
+            return articles
+    return articles
 
 
 def challenge_text(visible):
@@ -491,7 +534,7 @@ def report_limits(output, gaps):
 def rotate_details(rows):
     if not rows:
         return []
-    start = datetime.now(EASTERN).date().toordinal() % len(rows)
+    start = datetime.now(EASTERN).date().toordinal() * EXTRA_PER_SITE % len(rows)
     return (rows[start:] + rows[:start])[:EXTRA_PER_SITE]
 
 

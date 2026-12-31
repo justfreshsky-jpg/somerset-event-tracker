@@ -795,7 +795,7 @@ def event_objects(body, profile=None, *, page_url=None):
         if not result:
             return []
     else:
-        result = events(body)
+        result = events(body, page_url=page_url)
     if result:
         if not (profile and profile.get('_chapter')):
             result.extend(independent_cards(body, profile, result))
